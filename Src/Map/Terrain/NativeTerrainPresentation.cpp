@@ -158,10 +158,10 @@ namespace MiniMapTerrainSource
         return &*coverage_;
     }
 
-    /** Application policy only: provisional FE1 XY margin and agreed interpolated five-level Z bands. */
+    /** Applies the existing provisional FE1 XY margin and calibrated five-level selection Z bands. */
     bool NativeTerrainPresentation::RegisterForgottenEngineProvider()
     {
-        constexpr std::array edges{3844.753, 5374.529, 5974.529, 6574.529, 7174.529, 9244.753};
+        constexpr std::array edges{3844.753, 5474.529, 5974.529, 6674.529, 7174.529, 9244.753};
         if (forgottenCaptureDefinitions_.size() != alternateRegistrations_.size()) return false;
         for (std::size_t index = 0; index < forgottenCaptureDefinitions_.size(); ++index)
         {
@@ -502,8 +502,14 @@ namespace MiniMapTerrainSource
     bool NativeTerrainPresentation::UpdateSelection(const MiniMapMap::PresentationSample& sample,
         const MiniMapMap::Transform& transform, bool& reconcile)
     {
-        service_.UpdatePlayerPosition({session_,
-            {sample.Character.WorldX, sample.Character.WorldY, sample.Character.WorldZ}});
+        const bool retainAirborneForgottenEngineSelection = sample.InForgottenEngine &&
+            sample.CharacterMovementStateAvailable && !sample.CharacterGrounded && selection_ &&
+            IsForgottenEngineSelection(selection_->Provider);
+        if (!retainAirborneForgottenEngineSelection)
+        {
+            service_.UpdatePlayerPosition({session_,
+                {sample.Character.WorldX, sample.Character.WorldY, sample.Character.WorldZ}});
+        }
         const auto selected = service_.GetSelection();
         if (!selected || (selected->Provider != registration_ &&
             !IsForgottenEngineSelection(selected->Provider))) return false;

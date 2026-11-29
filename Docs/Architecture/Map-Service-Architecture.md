@@ -16,6 +16,12 @@ BuildingLayer -> BuildingCollectorV2 -> immutable Section publications
 
 These internal C++ contracts separate MiniMap's acquisition, preparation and drawing responsibilities. Capture uses Unreal facilities; lifecycle/bootstrap and some map paths depend on the AlienX integration.
 
+Terrain capture definitions own both native capture dimensions and published image dimensions, plus the desired output encoding. The generic Terrain Service applies these settings without distinguishing indoor from outdoor sources. Capture and output extents may match or use an integer equal-axis downsampling ratio; downsampling averages linear HDR samples before the existing output transfer. Supported immutable image encodings are BC1 and tightly packed row-major RGBA8 with opaque alpha. The existing `.terrain` v2 record stores the encoding identifier and uses encoding-specific fixed-size tiles; BC1 identifier 1 and payload layout remain unchanged, while RGBA8 uses identifier 2. RGBA8 follows the same acquisition, cache, publication, texture receipt and retirement paths and uploads directly through `ITextures::UploadRGBA`.
+
+Generic terrain capture definitions may optionally supply oriented world-XY inclusion boxes. The capture service applies their union to registered published-resolution pixel centers before constructing the final encoded payload; an empty collection preserves unmasked output. This geometry changes only image pixels and has no effect on private-world residency, actor/component admission, collision, lighting or capture retirement. Game-specific calibration remains owned by `Src/Map/Terrain` integration.
+
+The Forgotten Engine indoor presentation is game-specific: while its terrain transform is active, the terrain renderer first fills the map viewport with opaque black, then draws the selected terrain image. `MiniMapUI` subsequently draws the remaining map overlays; it omits the BuildingMap sprite layer indoors because those XY-only building sprites have no Forgotten Engine floor selection. The black backing is viewport-fixed and is not a terrain image, cache entry or retained texture.
+
 ## Ownership and lifecycle
 
 | Owner | Responsibility and lifetime |

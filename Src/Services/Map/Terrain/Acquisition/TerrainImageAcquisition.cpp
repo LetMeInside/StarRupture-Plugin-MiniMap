@@ -279,7 +279,7 @@ namespace Services::Map::Terrain::Acquisition
         {
             const auto& retrieval = std::get<ITerrainDataProvider::RetrievalSource>(description_.Acquisition);
             identity = {inspection_.Source, inspection_.Locator.Value,
-                inspection_.WidthPixels, inspection_.HeightPixels, inspection_.Encoding,
+                inspection_.WidthPixels, inspection_.HeightPixels, TerrainImage::Encoding::Bc1,
                 inspection_.SRgb, retrieval.ImageRegistration, inspection_.Page};
             if (identity.IsValid()) cacheKey_ = std::move(identity);
         }
@@ -384,11 +384,14 @@ namespace Services::Map::Terrain::Acquisition
             WaitForCaptureOutputOrReportUnavailable(service, definition, std::move(reason));
             return;
         }
-        auto image = TerrainService::IngestBc1(definition.Source, parameters_.WidthPixels,
-            parameters_.HeightPixels, GetRequestedRegistration(), definition.SRgb, std::move(blocks));
+        auto image = definition.OutputEncoding == TerrainImage::Encoding::Rgba8
+            ? TerrainService::IngestRgba8(definition.Source, parameters_.WidthPixels,
+                parameters_.HeightPixels, GetRequestedRegistration(), definition.SRgb, std::move(blocks))
+            : TerrainService::IngestBc1(definition.Source, parameters_.WidthPixels,
+                parameters_.HeightPixels, GetRequestedRegistration(), definition.SRgb, std::move(blocks));
         if (!image)
         {
-            Fail("Cached capture tile failed canonical BC1 admission.");
+            Fail("Cached capture tile failed encoded payload admission.");
             return;
         }
         preparedImage_ = std::make_shared<const TerrainImage>(*image);
@@ -418,11 +421,14 @@ namespace Services::Map::Terrain::Acquisition
             WaitForCaptureOutputOrReportUnavailable(service, definition, std::move(reason));
             return;
         }
-        auto fullImage = TerrainService::IngestBc1(definition.Source, definition.WidthPixels,
-            definition.HeightPixels, definition.ImageRegistration, definition.SRgb, std::move(page));
+        auto fullImage = definition.OutputEncoding == TerrainImage::Encoding::Rgba8
+            ? TerrainService::IngestRgba8(definition.Source, definition.WidthPixels,
+                definition.HeightPixels, definition.ImageRegistration, definition.SRgb, std::move(page))
+            : TerrainService::IngestBc1(definition.Source, definition.WidthPixels,
+                definition.HeightPixels, definition.ImageRegistration, definition.SRgb, std::move(page));
         if (!fullImage)
         {
-            Fail("Cached capture page failed canonical BC1 admission.");
+            Fail("Cached capture page failed encoded payload admission.");
             return;
         }
         auto image = TerrainService::ExtractImage(*fullImage, parameters_.PixelX, parameters_.PixelY,
@@ -441,7 +447,8 @@ namespace Services::Map::Terrain::Acquisition
         const ITerrainDataProvider::CaptureDefinition& definition, std::vector<std::uint8_t>& page,
         TerrainService::CacheResult& result)
     {
-        const auto pageByteCount = TerrainImage::CalculateByteCount(definition.WidthPixels, definition.HeightPixels);
+        const auto pageByteCount = TerrainImage::CalculateByteCount(definition.WidthPixels,
+            definition.HeightPixels, definition.OutputEncoding);
         if (!pageByteCount)
         {
             result.Status = TerrainService::CacheStatus::InvalidInput;
@@ -449,8 +456,13 @@ namespace Services::Map::Terrain::Acquisition
         }
         page.resize(*pageByteCount);
         const std::uint32_t tilesPerAxis = definition.WidthPixels / Cache::TerrainCacheIdentity::TileDimension;
-        const std::size_t pageRowBytes = (static_cast<std::size_t>(definition.WidthPixels) / 4u) * 8u;
-        const std::size_t tileRowBytes = (Cache::TerrainCacheIdentity::TileDimension / 4u) * 8u;
+        const bool isRgba8 = definition.OutputEncoding == TerrainImage::Encoding::Rgba8;
+        const std::size_t rowsPerTile = isRgba8 ? Cache::TerrainCacheIdentity::TileDimension :
+            Cache::TerrainCacheIdentity::TileDimension / 4u;
+        const std::size_t pageRowBytes = isRgba8 ? static_cast<std::size_t>(definition.WidthPixels) * 4u :
+            (static_cast<std::size_t>(definition.WidthPixels) / 4u) * 8u;
+        const std::size_t tileRowBytes = isRgba8 ? Cache::TerrainCacheIdentity::TileDimension * 4u :
+            (Cache::TerrainCacheIdentity::TileDimension / 4u) * 8u;
         for (std::uint32_t tileY = 0; tileY < tilesPerAxis; ++tileY)
         {
             for (std::uint32_t tileX = 0; tileX < tilesPerAxis; ++tileX)
@@ -471,16 +483,27 @@ namespace Services::Map::Terrain::Acquisition
                 {
                     return false;
                 }
-                for (std::size_t row = 0; row < Cache::TerrainCacheIdentity::TileDimension / 4u; ++row)
-                {
-                    const std::size_t destinationOffset =
-                        (static_cast<std::size_t>(tileY *
-                            (Cache::TerrainCacheIdentity::TileDimension / 4u)) + row) * pageRowBytes +
-                        tileX * tileRowBytes;
-                    const std::size_t sourceOffset = row * tileRowBytes;
-                    std::copy_n(tile.data() + sourceOffset, tileRowBytes, page.data() + destinationOffset);
-                }
+                if (!CopyCaptureCacheTileRows(tile, tileX, tileY, rowsPerTile,
+                    pageRowBytes, tileRowBytes, page)) return false;
             }
+        }
+        return true;
+    }
+
+    /** Copies one validated tile's encoded rows into its page offset without decoding or conversion. */
+    bool TerrainImageAcquisition::CopyCaptureCacheTileRows(std::span<const std::uint8_t> tile,
+        std::uint32_t tileX, std::uint32_t tileY, std::size_t rowsPerTile,
+        std::size_t pageRowBytes, std::size_t tileRowBytes, std::vector<std::uint8_t>& page)
+    {
+        if (tile.size() != rowsPerTile * tileRowBytes) return false;
+        for (std::size_t row = 0; row < rowsPerTile; ++row)
+        {
+            const std::size_t destinationOffset =
+                (static_cast<std::size_t>(tileY) * rowsPerTile + row) * pageRowBytes +
+                static_cast<std::size_t>(tileX) * tileRowBytes;
+            const std::size_t sourceOffset = row * tileRowBytes;
+            if (destinationOffset > page.size() || tileRowBytes > page.size() - destinationOffset) return false;
+            std::copy_n(tile.data() + sourceOffset, tileRowBytes, page.data() + destinationOffset);
         }
         return true;
     }
@@ -603,7 +626,7 @@ namespace Services::Map::Terrain::Acquisition
         if (cacheKey_)
         {
             const auto image = sourceImage_;
-            const auto bytes = image->GetCompressedBytes();
+            const auto bytes = image->GetPayloadBytes();
             const auto result = service.StoreCachePage(*cacheKey_, bytes.data(), bytes.size()
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
                 , service.imageRequestTrace_ ? &service.imageRequestTrace_->Cache : nullptr
@@ -664,17 +687,21 @@ namespace Services::Map::Terrain::Acquisition
             const auto expectedRegistration = GetRequestedRegistration();
             if (image.GetIdentity() != capture->Source ||
                 image.GetWidthPixels() != parameters_.WidthPixels ||
-                image.GetHeightPixels() != parameters_.HeightPixels || image.IsSRgb() != capture->SRgb ||
+                image.GetHeightPixels() != parameters_.HeightPixels || image.GetEncoding() != capture->OutputEncoding ||
+                image.IsSRgb() != capture->SRgb ||
                 registration.Origin.X != expectedRegistration.Origin.X ||
                 registration.Origin.Y != expectedRegistration.Origin.Y ||
                 registration.U.X != expectedRegistration.U.X ||
                 registration.U.Y != expectedRegistration.U.Y ||
                 registration.V.X != expectedRegistration.V.X ||
                 registration.V.Y != expectedRegistration.V.Y ||
-                !Processing::TerrainBc1Codec::Validate(image.GetCompressedBytes(),
-                    image.GetWidthPixels(), image.GetHeightPixels()))
+                !TerrainImage::CalculateByteCount(image.GetWidthPixels(), image.GetHeightPixels(),
+                    image.GetEncoding()) ||
+                (image.GetEncoding() == TerrainImage::Encoding::Bc1 &&
+                    !Processing::TerrainBc1Codec::Validate(image.GetPayloadBytes(),
+                        image.GetWidthPixels(), image.GetHeightPixels())))
             {
-                Fail("Cached capture image no longer matches its admitted definition.");
+                Fail("Cached capture image no longer matches its admitted definition or encoding.");
                 return;
             }
             Publish(service, preparedImage_);

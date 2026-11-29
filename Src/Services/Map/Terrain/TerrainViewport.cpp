@@ -1,5 +1,5 @@
-// Implements generic multi-image BC1 presentation using existing texture receipts and canvas contracts.
-// CPU decoding is temporary; backend resource retirement remains entirely with the supplied ledger.
+// Implements generic multi-image BC1/RGBA8 presentation using existing texture receipts and canvas contracts.
+// BC1 decoding is temporary; backend resource retirement remains entirely with the supplied ledger.
 #include "TerrainViewport.h"
 #include "Processing/TerrainBc1Codec.h"
 #include <cmath>
@@ -44,7 +44,8 @@ namespace Services::Map::Terrain
         const auto& a = left.GetRegistration();
         const auto& b = right.GetRegistration();
         return left.GetIdentity() == right.GetIdentity() && left.GetWidthPixels() == right.GetWidthPixels() &&
-            left.GetHeightPixels() == right.GetHeightPixels() && left.IsSRgb() == right.IsSRgb() &&
+            left.GetHeightPixels() == right.GetHeightPixels() && left.GetEncoding() == right.GetEncoding() &&
+            left.IsSRgb() == right.IsSRgb() &&
             a.Origin.X == b.Origin.X && a.Origin.Y == b.Origin.Y && a.U.X == b.U.X && a.U.Y == b.U.Y &&
             a.V.X == b.V.X && a.V.Y == b.V.Y;
     }
@@ -150,21 +151,28 @@ namespace Services::Map::Terrain
         if (!textures_.Available()) return UploadResult::Unavailable;
         const auto context = slot->Context;
         const auto regionId = slot->RegionId;
-        std::vector<std::uint8_t> pixels;
+        std::vector<std::uint8_t> decodedPixels;
         const auto& image = *slot->DesiredImage;
+        std::span<const std::uint8_t> uploadPixels;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         PresentationTrace::Scope decoding(presentationTrace_, PresentationTrace::Activity::Decode);
 #endif
-        const bool decoded = Processing::TerrainBc1Codec::Decode(image.GetCompressedBytes(), image.GetWidthPixels(),
-            image.GetHeightPixels(), pixels, true);
+        const bool valid = image.GetEncoding() == TerrainImage::Encoding::Bc1
+            ? Processing::TerrainBc1Codec::Decode(image.GetPayloadBytes(), image.GetWidthPixels(),
+                image.GetHeightPixels(), decodedPixels, true)
+            : image.GetEncoding() == TerrainImage::Encoding::Rgba8 &&
+                TerrainImage::CalculateByteCount(image.GetWidthPixels(), image.GetHeightPixels(),
+                    TerrainImage::Encoding::Rgba8) == std::optional<std::size_t>(image.GetPayloadBytes().size());
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         decoding.End();
 #endif
-        if (!decoded)
+        if (!valid)
         {
             slot->UploadAttempted = true;
             return UploadResult::Rejected;
         }
+        uploadPixels = image.GetEncoding() == TerrainImage::Encoding::Rgba8
+            ? image.GetPayloadBytes() : std::span<const std::uint8_t>(decodedPixels);
         presentations_.emplace_back();
         auto& candidate = presentations_.back();
         candidate.Image = slot->DesiredImage;
@@ -174,7 +182,7 @@ namespace Services::Map::Terrain
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         PresentationTrace::Scope uploading(presentationTrace_, PresentationTrace::Activity::Upload);
 #endif
-        const auto result = textures_.UploadRGBA(pixels, size, {{}, size}, candidate.Owner);
+        const auto result = textures_.UploadRGBA(uploadPixels, size, {{}, size}, candidate.Owner);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         uploading.End();
 #endif

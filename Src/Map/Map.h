@@ -42,6 +42,8 @@ namespace MiniMapMap
         int32_t TrackingObjectIndex = -1; // Reconciliation identity, never an object pointer.
         bool DroneActive = false;
         bool InForgottenEngine = false;
+        bool CharacterMovementStateAvailable = false; // True only when the current typed movement component is valid.
+        bool CharacterGrounded = false; // Current physical character state; consumed only by FE selection policy.
         bool Valid = false;
     };
 

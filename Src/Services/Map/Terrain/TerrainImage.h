@@ -1,4 +1,4 @@
-// Defines immutable canonical BC1 storage, content identity and affine world XY registration.
+// Defines immutable encoded terrain storage, content identity and affine world XY registration.
 // This value has no acquisition, session, file-cache, GPU or native resource ownership.
 #pragma once
 
@@ -15,10 +15,16 @@
 
 namespace Services::Map::Terrain
 {
-    /** Owns validated BC1 mip-zero bytes and placement; copies share immutable block storage. */
+    /** Owns validated mip-zero pixels in one supported encoding; copies share immutable storage. */
     class TerrainImage final
     {
     public:
+        /** Identifies the packed byte representation retained by an immutable image. */
+        enum class Encoding : std::uint32_t
+        {
+            Bc1 = 1, // Stable .terrain record identifier and existing BC1 representation.
+            Rgba8 = 2 // Stable .terrain record identifier for tightly packed row-major RGBA8.
+        };
         /** Identifies source content independently of service sessions and requests. */
         struct Identity
         {
@@ -96,36 +102,54 @@ namespace Services::Map::Terrain
         };
 
         static constexpr std::uint32_t MaximumDimensionPixels = 16384;
-        static constexpr std::size_t MaximumCompressedBytes = 64u * 1024u * 1024u;
+        static constexpr std::size_t MaximumPayloadBytes = 64u * 1024u * 1024u;
+        static constexpr std::size_t MaximumCompressedBytes = MaximumPayloadBytes;
 
-        /** Validates content/placement and takes exclusive mutable access to the moved BC1 allocation.
+        /** Validates content/placement and takes exclusive mutable access to moved BC1 bytes.
          * Throws invalid_argument for invalid identity, registration, dimensions or block length.
          * The caller must relinquish mutable aliases to compressedBytes after successful transfer.
          */
         TerrainImage(Identity identity, std::uint32_t widthPixels, std::uint32_t heightPixels,
             Registration registration, bool sRgb, std::vector<std::uint8_t>&& compressedBytes)
+            : TerrainImage(std::move(identity), widthPixels, heightPixels, registration, sRgb,
+                Encoding::Bc1, std::move(compressedBytes))
+        {
+        }
+
+        /** Validates exact encoding-specific storage, including opaque RGBA8 alpha, and takes its allocation. */
+        TerrainImage(Identity identity, std::uint32_t widthPixels, std::uint32_t heightPixels,
+            Registration registration, bool sRgb, Encoding encoding, std::vector<std::uint8_t>&& payloadBytes)
             : identity_(std::move(identity))
             , widthPixels_(widthPixels)
             , heightPixels_(heightPixels)
             , registration_(registration)
             , sRgb_(sRgb)
+            , encoding_(encoding)
         {
-            const auto requiredBytes = CalculateByteCount(widthPixels, heightPixels);
+            const auto requiredBytes = CalculateByteCount(widthPixels, heightPixels, encoding);
             if (!identity_.IsValid() || !registration_.IsValid() || !requiredBytes ||
                 !IsValidSourceDimensions(widthPixels, heightPixels) ||
-                compressedBytes.size() != *requiredBytes)
+                payloadBytes.size() != *requiredBytes)
             {
-                throw std::invalid_argument("Terrain image requires valid identity, registration and exact BC1 storage.");
+                throw std::invalid_argument("Terrain image requires valid identity, registration and exact encoded storage.");
             }
-            storage_ = std::make_shared<const Storage>(std::move(compressedBytes));
+            if (encoding == Encoding::Rgba8)
+            {
+                for (std::size_t alphaOffset = 3; alphaOffset < payloadBytes.size(); alphaOffset += 4)
+                {
+                    if (payloadBytes[alphaOffset] != 255)
+                        throw std::invalid_argument("Terrain RGBA8 pixels must have opaque alpha.");
+                }
+            }
+            storage_ = std::make_shared<const Storage>(std::move(payloadBytes));
         }
 
-        /** Copies metadata and shares the same immutable compressed allocation. */
+        /** Copies metadata and shares the same immutable encoded allocation. */
         TerrainImage(const TerrainImage&) = default;
-        /** Replaces this value with another valid image, sharing its compressed allocation. */
+        /** Replaces this value with another valid image, sharing its immutable encoded allocation. */
         TerrainImage& operator=(const TerrainImage&) = default;
 
-        /** Requires complete canonical source/tile dimensions; cache persistence has narrower eligibility. */
+        /** Requires canonical 256-pixel tile dimensions and the existing bounded source allocation. */
         static bool IsValidSourceDimensions(std::uint32_t width, std::uint32_t height) noexcept
         {
             return width > 0 && height > 0 && width % 256u == 0 && height % 256u == 0 &&
@@ -136,15 +160,29 @@ namespace Services::Map::Terrain
         static std::optional<std::size_t> CalculateByteCount(
             std::uint32_t widthPixels, std::uint32_t heightPixels) noexcept
         {
+            return CalculateByteCount(widthPixels, heightPixels, Encoding::Bc1);
+        }
+
+        /** Calculates checked packed bytes for BC1 blocks or row-major RGBA8 pixels. */
+        static std::optional<std::size_t> CalculateByteCount(std::uint32_t widthPixels,
+            std::uint32_t heightPixels, Encoding encoding) noexcept
+        {
             if (widthPixels == 0 || heightPixels == 0 ||
                 widthPixels > MaximumDimensionPixels || heightPixels > MaximumDimensionPixels)
             {
                 return std::nullopt;
             }
+            if (encoding == Encoding::Rgba8)
+            {
+                const std::size_t pixels = static_cast<std::size_t>(widthPixels) * heightPixels;
+                if (pixels > MaximumPayloadBytes / 4u) return std::nullopt;
+                return pixels * 4u;
+            }
+            if (encoding != Encoding::Bc1) return std::nullopt;
             const std::size_t blocksX = (static_cast<std::size_t>(widthPixels) + 3u) / 4u;
             const std::size_t blocksY = (static_cast<std::size_t>(heightPixels) + 3u) / 4u;
             const std::size_t rowBytes = blocksX * 8u;
-            if (blocksY > MaximumCompressedBytes / rowBytes) return std::nullopt;
+            if (blocksY > MaximumPayloadBytes / rowBytes) return std::nullopt;
             return rowBytes * blocksY;
         }
 
@@ -159,11 +197,15 @@ namespace Services::Map::Terrain
         {
             return ((static_cast<std::size_t>(widthPixels_) + 3u) / 4u) * 8u;
         }
-        /** Borrows compressed bytes while this image or a copy retains their shared allocation. */
+        /** Returns the retained encoding without interpreting or copying its bytes. */
+        Encoding GetEncoding() const noexcept { return encoding_; }
+        /** Borrows the exact packed encoding while this image or a copy retains shared storage. */
+        std::span<const std::uint8_t> GetPayloadBytes() const noexcept { return storage_->Bytes; }
+        /** Retains the former BC1-specific spelling for callers that validate a known BC1 source. */
         std::span<const std::uint8_t> GetCompressedBytes() const noexcept { return storage_->Bytes; }
         /** Returns validated world registration, borrowed for this image value's lifetime. */
         const Registration& GetRegistration() const noexcept { return registration_; }
-        /** Reports the image's color interpretation without changing its BC1 storage format. */
+        /** Reports the image's color interpretation without changing its stored encoding. */
         bool IsSRgb() const noexcept { return sRgb_; }
 
     private:
@@ -180,6 +222,7 @@ namespace Services::Map::Terrain
         std::uint32_t heightPixels_;
         Registration registration_;
         bool sRgb_;
+        Encoding encoding_;
         std::shared_ptr<const Storage> storage_;
     };
 }

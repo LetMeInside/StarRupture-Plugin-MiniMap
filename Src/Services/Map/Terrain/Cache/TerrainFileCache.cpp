@@ -131,7 +131,7 @@ namespace Services::Map::Terrain::Cache
         Activity store(trace, TerrainService::CacheActivity::Store);
         std::vector<std::uint8_t> metadata;
         std::uint64_t fileBytes = 0;
-        const auto expectedBytes = TerrainImage::CalculateByteCount(key.Width, key.Height);
+        const auto expectedBytes = TerrainImage::CalculateByteCount(key.Width, key.Height, key.Encoding);
         if (!source || !expectedBytes || size != *expectedBytes ||
             !TerrainCacheRecord::Describe(key, metadata, fileBytes)) return {Status::InvalidInput};
         std::filesystem::path directory;
@@ -153,7 +153,7 @@ namespace Services::Map::Terrain::Cache
         std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
         if (!stream) return {Status::OpenFailure};
         const bool written = TerrainCacheRecord::Write(stream, key, metadata,
-            {source, *TerrainImage::CalculateByteCount(key.Width, key.Height)}, trace);
+            {source, *TerrainImage::CalculateByteCount(key.Width, key.Height, key.Encoding)}, trace);
         stream.close();
         if (written && stream && MoveFileExW(temporary.c_str(), file.c_str(),
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return {Status::Stored};

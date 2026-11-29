@@ -176,7 +176,8 @@ namespace
                 std::lock_guard<std::mutex> lock(g_buildingLayerMutex);
                 buildingLayer = g_buildingLayer;
             }
-            if (buildingLayer != nullptr)
+            // BuildingMap sprites carry no FE floor selection and otherwise project surface buildings indoors.
+            if (buildingLayer != nullptr && !transform.InForgottenEngine)
             {
                 buildingLayer->Render(ui, transform, settings.Buildings.ShowLayer
 #if defined(_DEBUG)

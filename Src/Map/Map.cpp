@@ -3,6 +3,7 @@
 #include "Map.h"
 #include "../Config/Config.h"
 #include "SDK/Chimera_classes.hpp"
+#include "SDK/Chimera_parameters.hpp"
 #include "SDK/Chimera_structs.hpp"
 #include "SDK/Engine_classes.hpp"
 #include "SDK/Engine_parameters.hpp"
@@ -182,6 +183,23 @@ namespace
     class BuildingDroneTracking final
     {
     public:
+        /** Reads grounded state through a checked reflected SDK call and a live movement component. */
+        static bool TryReadGroundedState(SDK::ACrCharacterPlayerBase* character, bool& grounded)
+        {
+            grounded = false;
+            if (!MiniMapMap::PlayerFieldAccessors::IsObjectRegistered(character) || !character->Class ||
+                !MiniMapMap::PlayerFieldAccessors::IsObjectRegistered(character->Class)) return false;
+            auto* function = character->Class->GetFunction(
+                "CrCharacterPlayerBase", "GetCrMovementComponent");
+            if (!MiniMapMap::PlayerFieldAccessors::IsObjectRegistered(function)) return false;
+            SDK::Params::CrCharacterPlayerBase_GetCrMovementComponent parameters{};
+            character->ProcessEvent(function, &parameters);
+            auto* movement = parameters.ReturnValue;
+            if (!IsObject<SDK::UCrCharacterMovementComponent>(movement)) return false;
+            grounded = movement->IsMovingOnGround();
+            return true;
+        }
+
         /**
          * Updates the sample when the selected building drone is fully validated.
          * @param player The already validated local controller, character, and pawn.
@@ -368,6 +386,15 @@ namespace MiniMapMap
         sample.WorldGeneration = GetWorldGeneration();
         sample.TrackingRevision = settings.Revision;
         sample.InForgottenEngine = native->player.isPlayerInForgottenEngine(player.Character);
+        if (sample.InForgottenEngine)
+        {
+            bool grounded = false;
+            if (BuildingDroneTracking::TryReadGroundedState(player.Character, grounded))
+            {
+                sample.CharacterMovementStateAvailable = true;
+                sample.CharacterGrounded = grounded;
+            }
+        }
         sample.Tracking = sample.Character;
         const int32_t* trackingObjectIndex = MiniMap::MapRuntimeAccess::Field<int32_t>(
             player.Character, g_objectIndexOffset);

@@ -1,4 +1,4 @@
-// Coordinates terrain selection, immutable BC1 delivery and opaque private capture-session requests.
+// Coordinates terrain selection, immutable encoded-image delivery and opaque private capture-session requests.
 // Native capture and residency operations remain owned by the existing capture session classes.
 #include "TerrainService.h"
 #include "Acquisition/TerrainImageAcquisition.h"
@@ -63,7 +63,7 @@ namespace Services::Map::Terrain
         auto admittedDefinition = definition;
         bool retainDiagnosticPixels = false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        retainDiagnosticPixels = exportCaptureDiagnostics_;
+        retainDiagnosticPixels = exportCaptureDiagnostics_ && HasDistinctPreCompressionDiagnostic(definition);
 #endif
         if (!privateStreaming_->RequestCapture(definition, session_->Generation, retainDiagnosticPixels))
             return false;
@@ -105,8 +105,11 @@ namespace Services::Map::Terrain
         const auto persistenceEnd = std::chrono::steady_clock::now();
         if (exportCaptureDiagnostics_)
         {
-            const auto diagnosticPixels = privateStreaming_->TakeCompletedDiagnosticPixels();
-            ExportPreCompressionCapture(diagnosticPixels, definition);
+            if (HasDistinctPreCompressionDiagnostic(definition))
+            {
+                const auto diagnosticPixels = privateStreaming_->TakeCompletedDiagnosticPixels();
+                ExportPreCompressionCapture(diagnosticPixels, definition);
+            }
             if (privateCaptureBatch_.Status == CaptureBatchStatus::Running)
                 ExportCompletedCapture(*image, definition);
         }
@@ -135,6 +138,15 @@ namespace Services::Map::Terrain
     {
         exportCaptureDiagnostics_ = enabled;
     }
+
+    /** Retains pre-compression views only when they differ from lossless published RGBA8 pixels. */
+    bool TerrainService::HasDistinctPreCompressionDiagnostic(
+        const ITerrainDataProvider::CaptureDefinition& definition) noexcept
+    {
+        const bool identicalResolution = definition.CaptureWidthPixels == definition.WidthPixels &&
+            definition.CaptureHeightPixels == definition.HeightPixels;
+        return definition.OutputEncoding != TerrainImage::Encoding::Rgba8 || !identicalResolution;
+    }
 #endif
 
     /** Associates captures through stable output metadata and the provider's established page naming. */
@@ -143,12 +155,12 @@ namespace Services::Map::Terrain
         Cache::TerrainCacheIdentity& identity) const
     {
         identity = {definition.Source, definition.Source.SourceId,
-            definition.WidthPixels, definition.HeightPixels, ITerrainSourceRetrieval::SourceEncoding::Bc1,
+            definition.WidthPixels, definition.HeightPixels, definition.OutputEncoding,
             definition.SRgb, definition.ImageRegistration, definition.Page};
         return identity.IsValid();
     }
 
-    /** Requires exact output, placement, interpretation, dimensions and canonical packed blocks. */
+    /** Requires exact output, placement, interpretation, encoding and canonical payload length. */
     bool TerrainService::MatchesCaptureDefinition(const TerrainImage& image,
         const ITerrainDataProvider::CaptureDefinition& definition) const
     {
@@ -161,8 +173,12 @@ namespace Services::Map::Terrain
             image.IsSRgb() == definition.SRgb && actual.Origin.X == expected.Origin.X &&
             actual.Origin.Y == expected.Origin.Y && actual.U.X == expected.U.X && actual.U.Y == expected.U.Y &&
             actual.V.X == expected.V.X && actual.V.Y == expected.V.Y &&
-            Processing::TerrainBc1Codec::Validate(image.GetCompressedBytes(), definition.WidthPixels,
-                definition.HeightPixels);
+            image.GetEncoding() == definition.OutputEncoding &&
+            TerrainImage::CalculateByteCount(definition.WidthPixels, definition.HeightPixels,
+                image.GetEncoding()) == std::optional<std::size_t>(image.GetPayloadBytes().size()) &&
+            (image.GetEncoding() != TerrainImage::Encoding::Bc1 ||
+                Processing::TerrainBc1Codec::Validate(image.GetPayloadBytes(), definition.WidthPixels,
+                    definition.HeightPixels));
     }
 
     /** Keeps valid image ownership independent from cache admission, naming or filesystem failure. */
@@ -173,8 +189,8 @@ namespace Services::Map::Terrain
         {
             Cache::TerrainCacheIdentity identity;
             if (!CreateCaptureCacheIdentity(definition, identity)) return {CacheStatus::InvalidInput};
-            const auto blocks = image.GetCompressedBytes();
-            return StoreCachePage(identity, blocks.data(), blocks.size());
+            const auto payload = image.GetPayloadBytes();
+            return StoreCachePage(identity, payload.data(), payload.size());
         }
         catch (...)
         {
@@ -310,16 +326,26 @@ namespace Services::Map::Terrain
         }
     }
 
-    /** Decodes canonical BC1 and saves the same opaque RGB interpretation used by TerrainViewport. */
+    /** Saves the exact opaque presentation pixels, decoding only when immutable storage is BC1. */
     bool TerrainService::WriteCaptureDiagnosticPng(const std::filesystem::path& path,
         const TerrainImage& image, const std::string& sourceId) noexcept
     {
         try
         {
-            std::vector<std::uint8_t> rgba;
-            if (!Processing::TerrainBc1Codec::Decode(image.GetCompressedBytes(), image.GetWidthPixels(),
-                image.GetHeightPixels(), rgba, true))
-                throw std::runtime_error("BC1 decode failed");
+            std::vector<std::uint8_t> decodedRgba;
+            std::span<const std::uint8_t> rgba;
+            if (image.GetEncoding() == TerrainImage::Encoding::Bc1)
+            {
+                if (!Processing::TerrainBc1Codec::Decode(image.GetPayloadBytes(), image.GetWidthPixels(),
+                    image.GetHeightPixels(), decodedRgba, true))
+                    throw std::runtime_error("BC1 decode failed");
+                rgba = std::span<const std::uint8_t>(decodedRgba);
+            }
+            else if (image.GetEncoding() == TerrainImage::Encoding::Rgba8 &&
+                TerrainImage::CalculateByteCount(image.GetWidthPixels(), image.GetHeightPixels(),
+                    TerrainImage::Encoding::Rgba8) == std::optional<std::size_t>(image.GetPayloadBytes().size()))
+                rgba = image.GetPayloadBytes();
+            else throw std::runtime_error("unsupported terrain image encoding");
             return WriteCaptureDiagnosticRgbaPng(path, rgba, image.GetWidthPixels(),
                 image.GetHeightPixels(), sourceId);
         }
@@ -327,13 +353,13 @@ namespace Services::Map::Terrain
         {
             if (auto* log = MiniMap::Services::TryLog())
                 MiniMap::Services::Logf(*log, MiniMap::Services::Level::Warn,
-                    "MiniMap: terrain capture diagnostic export failed source=%s format=BC1 PNG",
+                    "MiniMap: terrain capture diagnostic export failed source=%s format=opaque PNG",
                     sourceId.c_str());
             return false;
         }
     }
 
-    /** Writes transient pre-BC1 and supersampled samples under the configured diagnostics subtree. */
+    /** Writes masked published-resolution and native-capture samples under the diagnostics subtree. */
     void TerrainService::ExportPreCompressionCapture(const Capture::TerrainCaptureDiagnosticPixels& pixels,
         const ITerrainDataProvider::CaptureDefinition& definition) const noexcept
     {
@@ -342,8 +368,8 @@ namespace Services::Map::Terrain
         {
             if (pixels.FinalWidthPixels != definition.WidthPixels ||
                 pixels.FinalHeightPixels != definition.HeightPixels ||
-                pixels.SupersampledWidthPixels != definition.WidthPixels * 2u ||
-                pixels.SupersampledHeightPixels != definition.HeightPixels * 2u)
+                pixels.CaptureWidthPixels != definition.CaptureWidthPixels ||
+                pixels.CaptureHeightPixels != definition.CaptureHeightPixels)
                 throw std::runtime_error("capture diagnostic dimensions do not match the admitted definition");
             std::filesystem::path diagnosticsDirectory;
             std::wstring baseName;
@@ -353,11 +379,15 @@ namespace Services::Map::Terrain
             WriteCaptureDiagnosticRgbPng(diagnosticsDirectory / (baseName + L".png"),
                 pixels.FinalRgbPixels, pixels.FinalWidthPixels, pixels.FinalHeightPixels,
                 definition.Source.SourceId);
-            const auto supersampledRgb = Capture::TerrainImageCapture::EncodeSupersampledDiagnosticRgb(
-                pixels.SupersampledLinearRgb, definition.SRgb);
-            WriteCaptureDiagnosticRgbPng(diagnosticsDirectory / (baseName + L"_Supersampled.png"),
-                supersampledRgb, pixels.SupersampledWidthPixels,
-                pixels.SupersampledHeightPixels, definition.Source.SourceId);
+            auto captureRgb = Capture::TerrainImageCapture::EncodeCaptureDiagnosticRgb(
+                pixels.CaptureLinearRgb, definition.SRgb);
+            if (!Capture::TerrainImageCapture::ApplyInclusionMask(captureRgb,
+                pixels.CaptureWidthPixels, pixels.CaptureHeightPixels,
+                definition.ImageRegistration, definition.InclusionBoxes))
+                throw std::runtime_error("capture-resolution terrain diagnostic mask is invalid");
+            WriteCaptureDiagnosticRgbPng(diagnosticsDirectory / (baseName + L"_CaptureResolution.png"),
+                captureRgb, pixels.CaptureWidthPixels, pixels.CaptureHeightPixels,
+                definition.Source.SourceId);
         }
         catch (const std::exception& error)
         {
@@ -375,7 +405,7 @@ namespace Services::Map::Terrain
         }
     }
 
-    /** Writes canonical BC1 bytes and their decoded PNG under the configured diagnostics subtree. */
+    /** Writes the canonical encoded bytes and exact presentation PNG under the diagnostics subtree. */
     void TerrainService::ExportCompletedCapture(const TerrainImage& image,
         const ITerrainDataProvider::CaptureDefinition& definition) const noexcept
     {
@@ -387,9 +417,11 @@ namespace Services::Map::Terrain
             if (!GetCaptureDiagnosticPath(definition, diagnosticsDirectory, baseName))
                 throw std::runtime_error("terrain cache root or page identity is unavailable");
             std::filesystem::create_directories(diagnosticsDirectory);
-            WriteCaptureDiagnosticFile(diagnosticsDirectory / (baseName + L".bc1"),
-                image.GetCompressedBytes(), definition.Source.SourceId, "bc1");
-            WriteCaptureDiagnosticPng(diagnosticsDirectory / (baseName + L".bc1.png"),
+            const bool isBc1 = image.GetEncoding() == TerrainImage::Encoding::Bc1;
+            const std::wstring encodingName = isBc1 ? L".bc1" : L".rgba8";
+            WriteCaptureDiagnosticFile(diagnosticsDirectory / (baseName + encodingName),
+                image.GetPayloadBytes(), definition.Source.SourceId, isBc1 ? "bc1" : "rgba8");
+            WriteCaptureDiagnosticPng(diagnosticsDirectory / (baseName + encodingName + L".png"),
                 image, definition.Source.SourceId);
         }
         catch (const std::exception& error)
@@ -966,14 +998,18 @@ namespace Services::Map::Terrain
             left.Source.ContentRevision == right.Source.ContentRevision && left.Page == right.Page &&
             HasSameCaptureResidency(left, right) &&
             left.ExcludedStaticMeshAssets == right.ExcludedStaticMeshAssets &&
+            left.InclusionBoxes == right.InclusionBoxes &&
             leftCapture.Minimum.X == rightCapture.Minimum.X && leftCapture.Minimum.Y == rightCapture.Minimum.Y &&
             leftCapture.Minimum.Z == rightCapture.Minimum.Z && leftCapture.Maximum.X == rightCapture.Maximum.X &&
             leftCapture.Maximum.Y == rightCapture.Maximum.Y && leftCapture.Maximum.Z == rightCapture.Maximum.Z &&
             leftRegistration.Origin.X == rightRegistration.Origin.X &&
             leftRegistration.Origin.Y == rightRegistration.Origin.Y && leftRegistration.U.X == rightRegistration.U.X &&
             leftRegistration.U.Y == rightRegistration.U.Y && leftRegistration.V.X == rightRegistration.V.X &&
-            leftRegistration.V.Y == rightRegistration.V.Y && left.WidthPixels == right.WidthPixels &&
+            leftRegistration.V.Y == rightRegistration.V.Y &&
+            left.CaptureWidthPixels == right.CaptureWidthPixels &&
+            left.CaptureHeightPixels == right.CaptureHeightPixels && left.WidthPixels == right.WidthPixels &&
             left.HeightPixels == right.HeightPixels && left.SRgb == right.SRgb &&
+            left.OutputEncoding == right.OutputEncoding &&
             left.OpaqueBackground == right.OpaqueBackground;
     }
 
@@ -1213,6 +1249,19 @@ namespace Services::Map::Terrain
         return TerrainImage(std::move(identity), width, height, registration, sRgb, std::move(blocks));
     }
 
+    /** Validates exact RGBA8 size and transfers the complete pixel allocation without copying. */
+    std::optional<TerrainImage> TerrainService::IngestRgba8(TerrainImage::Identity identity,
+        std::uint32_t width, std::uint32_t height, TerrainImage::Registration registration,
+        bool sRgb, std::vector<std::uint8_t>&& pixels)
+    {
+        const auto requiredBytes = TerrainImage::CalculateByteCount(width, height, TerrainImage::Encoding::Rgba8);
+        if (!identity.IsValid() || !registration.IsValid() ||
+            !TerrainImage::IsValidSourceDimensions(width, height) || !requiredBytes ||
+            pixels.size() != *requiredBytes) return std::nullopt;
+        return TerrainImage(std::move(identity), width, height, registration, sRgb,
+            TerrainImage::Encoding::Rgba8, std::move(pixels));
+    }
+
     /** Encodes transient RGB8 into the sole immutable canonical image allocation. */
     std::optional<TerrainImage> TerrainService::IngestRgb(TerrainImage::Identity identity,
         std::uint32_t width, std::uint32_t height, TerrainImage::Registration registration,
@@ -1242,10 +1291,26 @@ namespace Services::Map::Terrain
             static_cast<double>(x) / image.GetWidthPixels(), static_cast<double>(y) / image.GetHeightPixels()),
             {original.U.X * u, original.U.Y * u}, {original.V.X * v, original.V.Y * v}};
         if (!registration.IsValid()) return std::nullopt;
-        std::vector<std::uint8_t> blocks;
-        if (!Processing::TerrainBc1Codec::Extract(image.GetCompressedBytes(), image.GetWidthPixels(),
-            image.GetHeightPixels(), x, y, width, height, blocks)) return std::nullopt;
-        return TerrainImage(image.GetIdentity(), width, height, registration, image.IsSRgb(), std::move(blocks));
+        std::vector<std::uint8_t> payload;
+        if (image.GetEncoding() == TerrainImage::Encoding::Bc1)
+        {
+            if (!Processing::TerrainBc1Codec::Extract(image.GetPayloadBytes(), image.GetWidthPixels(),
+                image.GetHeightPixels(), x, y, width, height, payload)) return std::nullopt;
+        }
+        else if (image.GetEncoding() == TerrainImage::Encoding::Rgba8)
+        {
+            payload.resize(static_cast<std::size_t>(width) * height * 4u);
+            for (std::uint32_t row = 0; row < height; ++row)
+            {
+                const auto sourceOffset = (static_cast<std::size_t>(y + row) * image.GetWidthPixels() + x) * 4u;
+                const auto destinationOffset = static_cast<std::size_t>(row) * width * 4u;
+                std::copy_n(image.GetPayloadBytes().data() + sourceOffset,
+                    static_cast<std::size_t>(width) * 4u, payload.data() + destinationOffset);
+            }
+        }
+        else return std::nullopt;
+        return TerrainImage(image.GetIdentity(), width, height, registration, image.IsSRgb(),
+            image.GetEncoding(), std::move(payload));
     }
 
 #if defined(MODLOADER_CLIENT_BUILD)

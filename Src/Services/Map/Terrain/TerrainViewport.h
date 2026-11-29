@@ -1,4 +1,4 @@
-// Presents immutable BC1 deliveries through the application's existing texture ledger and canvas.
+// Presents immutable BC1 or RGBA8 deliveries through the existing texture ledger and canvas.
 // Owns independent image slots, upload receipts and shared viewport geometry; never acquires sources or caches.
 #pragma once
 
@@ -74,8 +74,8 @@ namespace Services::Map::Terrain
         DeliveryResult AcceptDelivery(const std::string& slotId, const TerrainImageDelivery& delivery);
         /** Attempts at most one image decode/upload for this declared slot, outside rendering.
          * Unchanged images are reused; failed/uncertain attempts are not retried for the same admitted
-         * image. A new request allows deliberate retry. Temporary opaque logical RGBA uses the existing
-         * 64 MiB decode bound and UploadRGBA API; no persistent RGBA or color reinterpretation.
+         * image. A new request allows deliberate retry. BC1 is decoded to temporary RGBA; stored RGBA8
+         * uploads directly through the same API, receipt ownership and retirement path.
          * Allocation failures propagate before native entry. The application controls admission timing.
          */
         UploadResult Upload(const std::string& slotId);

@@ -1,4 +1,4 @@
-// Owns terrain registrations, physical selection, explicitly advanced BC1 acquisition and CPU image delivery.
+// Owns terrain registrations, physical selection, explicitly advanced acquisition and encoded CPU image delivery.
 // Client builds also route opaque capture requests through the retained private streaming session.
 #pragma once
 #include <chrono>
@@ -130,6 +130,10 @@ namespace Services::Map::Terrain
         static std::optional<TerrainImage> IngestBc1(TerrainImage::Identity identity,
             std::uint32_t width, std::uint32_t height, TerrainImage::Registration registration,
             bool sRgb, std::vector<std::uint8_t>&& blocks);
+        /** Admits exact row-major RGBA8 without conversion; moves opaque pixel bytes into immutable storage. */
+        static std::optional<TerrainImage> IngestRgba8(TerrainImage::Identity identity,
+            std::uint32_t width, std::uint32_t height, TerrainImage::Registration registration,
+            bool sRgb, std::vector<std::uint8_t>&& pixels);
         /** Consumes borrowed RGB8 rows synchronously, encoding opaque BC1 before constructing an image.
          * Explicit byte stride includes row padding; final row needs only its logical RGB bytes.
          * Returns no image on invalid metadata/layout; retains no raw pixels or borrowed references.
@@ -309,7 +313,7 @@ namespace Services::Map::Terrain
             std::shared_ptr<Acquisition::TerrainImageAcquisition> state_;
         };
 
-        /** Queues BC1-only acquisition without source/IO operations. Invalid input returns a Failed handle.
+        /** Queues provider-defined acquisition without source/IO operations. Invalid input returns a Failed handle.
          * Existing registration and selection identity are mandatory. No providers are constructed.
          */
         ImageRequest RequestImage(ImageRequestParameters parameters);
@@ -430,10 +434,13 @@ namespace Services::Map::Terrain
         CacheResult PersistCaptureImage(const TerrainImage& image,
             const ITerrainDataProvider::CaptureDefinition& definition);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Exports validated immutable capture bytes and their canonical BC1 decode for diagnostics. */
+        /** Skips native-resolution diagnostics when identical opaque RGBA8 already preserves them exactly. */
+        static bool HasDistinctPreCompressionDiagnostic(
+            const ITerrainDataProvider::CaptureDefinition& definition) noexcept;
+        /** Exports validated immutable capture bytes and their decoded or direct RGBA presentation PNG. */
         void ExportCompletedCapture(const TerrainImage& image,
             const ITerrainDataProvider::CaptureDefinition& definition) const noexcept;
-        /** Exports transient pre-BC1 and supersampled RGB for one newly completed image. */
+        /** Exports transient published-resolution and native-capture RGB for one completed image. */
         void ExportPreCompressionCapture(const Capture::TerrainCaptureDiagnosticPixels& pixels,
             const ITerrainDataProvider::CaptureDefinition& definition) const noexcept;
         /** Builds the existing Diagnostics directory and safe page basename without touching the cache. */
@@ -451,7 +458,7 @@ namespace Services::Map::Terrain
         static bool WriteCaptureDiagnosticRgbaPng(const std::filesystem::path& path,
             std::span<const std::uint8_t> rgba, std::uint32_t width, std::uint32_t height,
             const std::string& sourceId) noexcept;
-        /** Decodes canonical BC1 and saves the exact opaque RGBA presentation as a PNG. */
+        /** Saves canonical BC1 decode or direct RGBA8 payload as an opaque PNG. */
         static bool WriteCaptureDiagnosticPng(const std::filesystem::path& path,
             const TerrainImage& image, const std::string& sourceId) noexcept;
 #endif

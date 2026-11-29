@@ -63,6 +63,10 @@ namespace Services::Map::Terrain::Acquisition
         bool LoadCaptureCacheTiles(TerrainService& service,
             const ITerrainDataProvider::CaptureDefinition& definition,
             std::vector<std::uint8_t>& page, TerrainService::CacheResult& result);
+        /** Copies one checked BC1 or RGBA8 tile into its existing row-major page allocation. */
+        static bool CopyCaptureCacheTileRows(std::span<const std::uint8_t> tile,
+            std::uint32_t tileX, std::uint32_t tileY, std::size_t rowsPerTile,
+            std::size_t pageRowBytes, std::size_t tileRowBytes, std::vector<std::uint8_t>& page);
 #endif
         /** Consumes one full-source retrieval synchronously, or shares the single validated reuse slot. */
         void Retrieve(TerrainService& service);

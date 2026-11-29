@@ -23,7 +23,7 @@ namespace MiniMapTerrainSource
         auto source = StarRuptureTerrainProvider::GetIdentity(configuration, tile);
         Services::Map::Terrain::Cache::TerrainCacheIdentity identity{source, source.SourceId,
             static_cast<std::uint32_t>(width), static_cast<std::uint32_t>(height),
-            Services::Map::Terrain::ITerrainSourceRetrieval::SourceEncoding::Bc1, sRgb,
+            Services::Map::Terrain::TerrainImage::Encoding::Bc1, sRgb,
             StarRuptureTerrainProvider::GetRegistration(tile),
             StarRuptureTerrainProvider::GetPageIdentity(configuration, tile)};
         if (!identity.IsValid()) return {};

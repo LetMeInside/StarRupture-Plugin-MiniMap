@@ -127,13 +127,38 @@ namespace Services::Map::Terrain
         /** Copies desired cooked-content capture inputs; creates/owns no world, job or native resource.
          * Data layer paths describe desired activated inputs. Runtime support and clipping require
          * independent validation before a later capture executor may admit this definition.
-         * Complete source dimensions must be positive multiples of 256; this does not imply cache eligibility.
+         * Native and published dimensions must be positive multiples of 256 and use an equal-axis integer ratio.
+         * Output encoding belongs to the provider; valid dimensions alone do not imply cache eligibility.
          * Page follows TerrainPageIdentity's naming contract. Source and Page identify this output, not
          * the shared residency set. The application supplies original persistent names and revisions;
          * an executor resolves native names and chooses temporary private package names separately.
          */
         struct CaptureDefinition
         {
+            /** Defines one oriented world-XY rectangle included in a captured image. */
+            struct InclusionBox
+            {
+                TerrainImage::Point Center;
+                TerrainImage::Point HalfExtents;
+                // Radians measured from positive world X toward positive world Y.
+                double OrientationRadians = 0.0;
+
+                /** Requires finite center/orientation and positive finite half extents. */
+                bool IsValid() const noexcept
+                {
+                    return Center.IsFinite() && HalfExtents.IsFinite() &&
+                        std::isfinite(OrientationRadians) && HalfExtents.X > 0.0 && HalfExtents.Y > 0.0;
+                }
+
+                /** Compares all calibrated box values for capture-definition identity. */
+                bool operator==(const InclusionBox& other) const noexcept
+                {
+                    return Center.X == other.Center.X && Center.Y == other.Center.Y &&
+                        HalfExtents.X == other.HalfExtents.X && HalfExtents.Y == other.HalfExtents.Y &&
+                        OrientationRadians == other.OrientationRadians;
+                }
+            };
+
             // Stable output identity is independent of coverage, shared cells and private instance names.
             // Revision must change with cooked content or any capture/output configuration affecting pixels.
             TerrainImage::Identity Source;
@@ -149,10 +174,18 @@ namespace Services::Map::Terrain
             Bounds StreamingBounds;
             Bounds CaptureBounds;
             TerrainImage::Registration ImageRegistration;
+            // Native target dimensions are independent of the published image extent below.
+            std::uint32_t CaptureWidthPixels = 0;
+            std::uint32_t CaptureHeightPixels = 0;
+            // Published canonical image extent consumed by cache requests and presentation.
             std::uint32_t WidthPixels = 0;
             std::uint32_t HeightPixels = 0;
+            // Selects immutable payload storage, cache tile layout and texture conversion.
+            TerrainImage::Encoding OutputEncoding = TerrainImage::Encoding::Bc1;
             bool SRgb = false;
             std::array<std::uint8_t, 3> OpaqueBackground{0, 0, 0};
+            // Empty preserves the current unmasked capture; otherwise pixels use the boxes' world-space union.
+            std::vector<InclusionBox> InclusionBoxes;
             // Exact case-sensitive top-level cooked static mesh object paths (/Mount/Package.Asset).
             // Each match suppresses the whole component for this capture, including all its instances.
             std::vector<std::string> ExcludedStaticMeshAssets;

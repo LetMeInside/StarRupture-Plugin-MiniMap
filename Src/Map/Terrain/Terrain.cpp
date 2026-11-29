@@ -559,6 +559,12 @@ namespace MiniMapTerrain
                 g_metersPerPixel, windowX, windowY, windowWidth, windowHeight, outTransform);
         }
         if (!outTransform.Valid) return false;
+        if (outTransform.InForgottenEngine)
+        {
+            // Fill independently from image coverage so unavailable rotated-image areas stay opaque.
+            ui.FilledRect(MiniMap::Services::DrawLayer::Window,
+                {windowX, windowY}, {windowX + windowWidth, windowY + windowHeight}, 0xFF000000u, 0.0f);
+        }
         if (g_registeredPresentation)
         {
             if (g_hasViewportAnchor && g_presentation.Valid &&

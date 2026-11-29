@@ -7,6 +7,7 @@
 #include "Services/Log.h"
 #include "SDK/Engine_classes.hpp"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <exception>
 #include <iterator>
@@ -48,12 +49,19 @@ namespace Services::Map::Terrain::Capture
     {
         const auto& bounds = definition.CaptureBounds;
         const auto& registration = definition.ImageRegistration;
-        std::uint32_t supersampledWidth = 0;
-        std::uint32_t supersampledHeight = 0;
+        std::uint32_t captureWidth = 0;
+        std::uint32_t captureHeight = 0;
         if (!bounds.IsValid() || !registration.IsValid() ||
+            !TerrainImage::CalculateByteCount(definition.WidthPixels, definition.HeightPixels,
+                definition.OutputEncoding) ||
             !TerrainImage::IsValidSourceDimensions(definition.WidthPixels, definition.HeightPixels) ||
-            !GetSupersampledDimensions(definition, supersampledWidth, supersampledHeight))
+            !GetCaptureDimensions(definition, captureWidth, captureHeight))
             return false;
+        for (const auto& inclusionBox : definition.InclusionBoxes)
+        {
+            if (!inclusionBox.IsValid())
+                return false;
+        }
         const double width = bounds.Maximum.X - bounds.Minimum.X;
         const double height = bounds.Maximum.Y - bounds.Minimum.Y;
         const double depth = bounds.Maximum.Z - bounds.Minimum.Z;
@@ -73,21 +81,24 @@ namespace Services::Map::Terrain::Capture
         return true;
     }
 
-    /** Doubles dimensions only when both final and internal extents pass the existing image bounds. */
-    bool TerrainImageCapture::GetSupersampledDimensions(
+    /** Requires integer equal-axis downsampling and validates both encoded image extents. */
+    bool TerrainImageCapture::GetCaptureDimensions(
         const ITerrainDataProvider::CaptureDefinition& definition,
         std::uint32_t& widthPixels, std::uint32_t& heightPixels) noexcept
     {
-        const auto maximumDimension = (std::numeric_limits<std::uint32_t>::max)() /
-            kCaptureSupersamplingFactor;
-        if (definition.WidthPixels > maximumDimension || definition.HeightPixels > maximumDimension)
+        if (!TerrainImage::IsValidSourceDimensions(definition.CaptureWidthPixels, definition.CaptureHeightPixels) ||
+            definition.CaptureWidthPixels < definition.WidthPixels ||
+            definition.CaptureHeightPixels < definition.HeightPixels ||
+            !definition.WidthPixels || !definition.HeightPixels ||
+            definition.CaptureWidthPixels % definition.WidthPixels ||
+            definition.CaptureHeightPixels % definition.HeightPixels)
             return false;
-        const auto supersampledWidth = definition.WidthPixels * kCaptureSupersamplingFactor;
-        const auto supersampledHeight = definition.HeightPixels * kCaptureSupersamplingFactor;
-        if (!TerrainImage::IsValidSourceDimensions(supersampledWidth, supersampledHeight))
+        const auto horizontalRatio = definition.CaptureWidthPixels / definition.WidthPixels;
+        const auto verticalRatio = definition.CaptureHeightPixels / definition.HeightPixels;
+        if (horizontalRatio != verticalRatio)
             return false;
-        widthPixels = supersampledWidth;
-        heightPixels = supersampledHeight;
+        widthPixels = definition.CaptureWidthPixels;
+        heightPixels = definition.CaptureHeightPixels;
         return true;
     }
 
@@ -188,8 +199,8 @@ namespace Services::Map::Terrain::Capture
         ConfigureProjection();
         ConfigureBackground();
         api->texture.initRenderTarget(target_,
-            definition_.WidthPixels * kCaptureSupersamplingFactor,
-            definition_.HeightPixels * kCaptureSupersamplingFactor,
+            definition_.CaptureWidthPixels,
+            definition_.CaptureHeightPixels,
             static_cast<std::uint8_t>(SDK::EPixelFormat::PF_FloatRGBA), true);
         component_->TextureTarget = target_;
         actor_->RootComponent = component_;
@@ -458,9 +469,7 @@ namespace Services::Map::Terrain::Capture
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         readbackStart_ = std::chrono::steady_clock::now();
 #endif
-        if (!readback_.Start(target_,
-            definition_.WidthPixels * kCaptureSupersamplingFactor,
-            definition_.HeightPixels * kCaptureSupersamplingFactor))
+        if (!readback_.Start(target_, definition_.CaptureWidthPixels, definition_.CaptureHeightPixels))
         {
             reason_ = "Native terrain render-target readback could not start.";
             RequestRetirement();
@@ -493,7 +502,7 @@ namespace Services::Map::Terrain::Capture
 #endif
             if (!CompleteImage())
             {
-                reason_ = "Terrain HDR readback or completed BC1 image validation failed.";
+                reason_ = "Terrain HDR readback or completed image validation failed.";
                 RequestRetirement();
                 return;
             }
@@ -511,83 +520,281 @@ namespace Services::Map::Terrain::Capture
         return static_cast<std::uint8_t>(std::lround(encoded * 255.0));
     }
 
-    /** Reduces each exact 2x2 source footprint to one opaque RGB output pixel. */
-    bool TerrainImageCapture::DownsampleRgb(std::span<const float> supersampledPixels,
-        std::uint32_t supersampledWidth, std::uint32_t supersampledHeight,
-        std::uint32_t finalWidth, std::uint32_t finalHeight, bool sRgb,
+    /** Converts or averages each integer native footprint into one opaque RGB or RGBA output pixel. */
+    bool TerrainImageCapture::DownsamplePixels(std::span<const float> capturePixels,
+        std::uint32_t captureWidth, std::uint32_t captureHeight,
+        std::uint32_t finalWidth, std::uint32_t finalHeight, bool sRgb, bool rgba8,
         std::vector<std::uint8_t>& finalPixels)
     {
-        if (finalWidth > (std::numeric_limits<std::uint32_t>::max)() / kCaptureSupersamplingFactor ||
-            finalHeight > (std::numeric_limits<std::uint32_t>::max)() / kCaptureSupersamplingFactor ||
-            supersampledWidth != finalWidth * kCaptureSupersamplingFactor ||
-            supersampledHeight != finalHeight * kCaptureSupersamplingFactor ||
+        if (!finalWidth || !finalHeight || captureWidth < finalWidth || captureHeight < finalHeight ||
+            captureWidth % finalWidth || captureHeight % finalHeight ||
+            captureWidth / finalWidth != captureHeight / finalHeight ||
             !TerrainImage::IsValidSourceDimensions(finalWidth, finalHeight) ||
-            !TerrainImage::IsValidSourceDimensions(supersampledWidth, supersampledHeight))
+            !TerrainImage::IsValidSourceDimensions(captureWidth, captureHeight))
             return false;
-        const auto sourceChannelCount = static_cast<std::size_t>(supersampledWidth) * supersampledHeight * 3u;
-        if (supersampledPixels.size() != sourceChannelCount)
+        const auto sourceChannelCount = static_cast<std::size_t>(captureWidth) * captureHeight * 3u;
+        if (capturePixels.size() != sourceChannelCount)
             return false;
-        std::vector<std::uint8_t> result(static_cast<std::size_t>(finalWidth) * finalHeight * 3u);
-        for (std::uint32_t y = 0; y < finalHeight; ++y)
-        {
-            for (std::uint32_t x = 0; x < finalWidth; ++x)
-            {
-                const auto destination = (static_cast<std::size_t>(y) * finalWidth + x) * 3u;
-                for (std::uint32_t channel = 0; channel < 3; ++channel)
-                {
-                    const auto first = (static_cast<std::size_t>(y * 2u) * supersampledWidth + x * 2u) * 3u + channel;
-                    const auto second = first + 3u;
-                    const auto third = first + static_cast<std::size_t>(supersampledWidth) * 3u;
-                    const auto fourth = third + 3u;
-                    const double average = (static_cast<double>(supersampledPixels[first]) +
-                        supersampledPixels[second] + supersampledPixels[third] + supersampledPixels[fourth]) * 0.25;
-                    result[destination + channel] = EncodeOutputChannel(average, sRgb);
-                }
-            }
-        }
+        const std::uint32_t ratio = captureWidth / finalWidth;
+        const std::size_t outputChannels = rgba8 ? 4u : 3u;
+        std::vector<std::uint8_t> result(static_cast<std::size_t>(finalWidth) * finalHeight * outputChannels);
+        if (ratio == 1u)
+            ConvertEqualResolutionPixels(capturePixels,
+                static_cast<std::size_t>(finalWidth) * finalHeight, sRgb, rgba8, result);
+        else
+            DownsampleIntegerFootprints(capturePixels, captureWidth, finalWidth,
+                finalHeight, ratio, sRgb, rgba8, result);
         finalPixels = std::move(result);
         return true;
     }
 
-    /** Encodes final-resolution RGB without transfer conversion or row flipping; opaque BC1 stays canonical. */
+    /** Converts one already-matched native sample per output pixel without spatial averaging. */
+    void TerrainImageCapture::ConvertEqualResolutionPixels(std::span<const float> capturePixels,
+        std::size_t pixelCount, bool sRgb, bool rgba8, std::vector<std::uint8_t>& finalPixels)
+    {
+        const std::size_t outputChannels = rgba8 ? 4u : 3u;
+        for (std::size_t pixel = 0; pixel < pixelCount; ++pixel)
+        {
+            const auto source = pixel * 3u;
+            const auto destination = pixel * outputChannels;
+            for (std::uint32_t channel = 0; channel < 3; ++channel)
+                finalPixels[destination + channel] = EncodeOutputChannel(capturePixels[source + channel], sRgb);
+            if (rgba8) finalPixels[destination + 3u] = 255;
+        }
+    }
+
+    /** Averages each integer native footprint in linear HDR before converting its output channels. */
+    void TerrainImageCapture::DownsampleIntegerFootprints(std::span<const float> capturePixels,
+        std::uint32_t captureWidth, std::uint32_t finalWidth,
+        std::uint32_t finalHeight, std::uint32_t ratio, bool sRgb,
+        bool rgba8, std::vector<std::uint8_t>& finalPixels)
+    {
+        const std::size_t outputChannels = rgba8 ? 4u : 3u;
+        const double sampleWeight = 1.0 / static_cast<double>(ratio * ratio);
+        for (std::uint32_t y = 0; y < finalHeight; ++y)
+        {
+            for (std::uint32_t x = 0; x < finalWidth; ++x)
+            {
+                const auto destination = (static_cast<std::size_t>(y) * finalWidth + x) * outputChannels;
+                for (std::uint32_t channel = 0; channel < 3; ++channel)
+                {
+                    double total = 0.0;
+                    for (std::uint32_t sampleY = 0; sampleY < ratio; ++sampleY)
+                    {
+                        for (std::uint32_t sampleX = 0; sampleX < ratio; ++sampleX)
+                        {
+                            const auto source = (static_cast<std::size_t>(y * ratio + sampleY) * captureWidth +
+                                x * ratio + sampleX) * 3u + channel;
+                            total += capturePixels[source];
+                        }
+                    }
+                    const double average = total * sampleWeight;
+                    finalPixels[destination + channel] = EncodeOutputChannel(average, sRgb);
+                }
+                if (rgba8) finalPixels[destination + 3u] = 255;
+            }
+        }
+    }
+
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Copies final RGBA8 RGB channels only when the opt-in RGB PNG diagnostic is retained. */
+    std::vector<std::uint8_t> TerrainImageCapture::CreateDiagnosticRgbPixels(
+        std::span<const std::uint8_t> rgbaPixels)
+    {
+        std::vector<std::uint8_t> rgbPixels(rgbaPixels.size() / 4u * 3u);
+        for (std::size_t pixel = 0; pixel < rgbaPixels.size() / 4u; ++pixel)
+        {
+            rgbPixels[pixel * 3u] = rgbaPixels[pixel * 4u];
+            rgbPixels[pixel * 3u + 1u] = rgbaPixels[pixel * 4u + 1u];
+            rgbPixels[pixel * 3u + 2u] = rgbaPixels[pixel * 4u + 2u];
+        }
+        return rgbPixels;
+    }
+#endif
+
+    /** Applies one pixel-center world-space union without blending overlapping boxes. */
+    bool TerrainImageCapture::ApplyInclusionMask(std::span<std::uint8_t> rgbPixels,
+        std::uint32_t widthPixels, std::uint32_t heightPixels,
+        const TerrainImage::Registration& registration,
+        std::span<const ITerrainDataProvider::CaptureDefinition::InclusionBox> inclusionBoxes)
+    {
+        if (inclusionBoxes.empty())
+            return true;
+        const auto pixelCount = static_cast<std::size_t>(widthPixels) * heightPixels;
+        if (!registration.IsValid() || widthPixels == 0 || heightPixels == 0 ||
+            (rgbPixels.size() != pixelCount * 3u && rgbPixels.size() != pixelCount * 4u))
+            return false;
+        const std::size_t pixelChannels = rgbPixels.size() / pixelCount;
+        std::vector<std::uint8_t> coverage(pixelCount, 0);
+        for (const auto& box : inclusionBoxes)
+        {
+            if (!box.IsValid())
+                return false;
+            const double cosine = std::cos(box.OrientationRadians);
+            const double sine = std::sin(box.OrientationRadians);
+            std::uint32_t minimumX = 0;
+            std::uint32_t minimumY = 0;
+            std::uint32_t maximumX = 0;
+            std::uint32_t maximumY = 0;
+            if (!TryGetInclusionBoxPixelBounds(box, registration, widthPixels, heightPixels,
+                cosine, sine, minimumX, minimumY, maximumX, maximumY)) return false;
+            for (std::uint32_t y = minimumY; y < maximumY; ++y)
+            {
+                for (std::uint32_t x = minimumX; x < maximumX; ++x)
+                {
+                    const TerrainImage::Point worldPoint = registration.ImageToWorld(
+                        (static_cast<double>(x) + 0.5) / widthPixels,
+                        (static_cast<double>(y) + 0.5) / heightPixels);
+                    if (IsInsideInclusionBox(worldPoint, box, cosine, sine))
+                        coverage[static_cast<std::size_t>(y) * widthPixels + x] = 1;
+                }
+            }
+        }
+        for (std::size_t pixel = 0; pixel < pixelCount; ++pixel)
+        {
+            if (coverage[pixel]) continue;
+            const auto pixelOffset = pixel * pixelChannels;
+            rgbPixels[pixelOffset] = 0;
+            rgbPixels[pixelOffset + 1u] = 0;
+            rgbPixels[pixelOffset + 2u] = 0;
+            if (pixelChannels == 4u) rgbPixels[pixelOffset + 3u] = 255;
+        }
+        return true;
+    }
+
+    /** Maps all four oriented world corners to a conservative clipped pixel-center search rectangle. */
+    bool TerrainImageCapture::TryGetInclusionBoxPixelBounds(
+        const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,
+        const TerrainImage::Registration& registration,
+        std::uint32_t widthPixels, std::uint32_t heightPixels,
+        double cosine, double sine,
+        std::uint32_t& minimumX, std::uint32_t& minimumY,
+        std::uint32_t& maximumX, std::uint32_t& maximumY)
+    {
+        double minimumU = (std::numeric_limits<double>::max)();
+        double minimumV = (std::numeric_limits<double>::max)();
+        double maximumU = (std::numeric_limits<double>::lowest)();
+        double maximumV = (std::numeric_limits<double>::lowest)();
+        for (std::uint32_t corner = 0; corner < 4; ++corner)
+        {
+            const double localX = corner & 1u ? box.HalfExtents.X : -box.HalfExtents.X;
+            const double localY = corner & 2u ? box.HalfExtents.Y : -box.HalfExtents.Y;
+            const TerrainImage::Point worldPoint{box.Center.X + cosine * localX - sine * localY,
+                box.Center.Y + sine * localX + cosine * localY};
+            const auto imagePoint = registration.WorldToImage(worldPoint);
+            if (!imagePoint) return false;
+            minimumU = (std::min)(minimumU, imagePoint->X);
+            minimumV = (std::min)(minimumV, imagePoint->Y);
+            maximumU = (std::max)(maximumU, imagePoint->X);
+            maximumV = (std::max)(maximumV, imagePoint->Y);
+        }
+        if (maximumU <= 0.0 || maximumV <= 0.0 || minimumU >= 1.0 || minimumV >= 1.0)
+        {
+            minimumX = minimumY = maximumX = maximumY = 0;
+            return true;
+        }
+        const double clippedMinimumU = (std::max)(0.0, minimumU);
+        const double clippedMinimumV = (std::max)(0.0, minimumV);
+        const double clippedMaximumU = (std::min)(1.0, maximumU);
+        const double clippedMaximumV = (std::min)(1.0, maximumV);
+        minimumX = static_cast<std::uint32_t>(std::floor(clippedMinimumU * widthPixels));
+        minimumY = static_cast<std::uint32_t>(std::floor(clippedMinimumV * heightPixels));
+        maximumX = static_cast<std::uint32_t>(std::ceil(clippedMaximumU * widthPixels));
+        maximumY = static_cast<std::uint32_t>(std::ceil(clippedMaximumV * heightPixels));
+        return true;
+    }
+
+    /** Applies the exact half-open local-axis predicate used to form the box union. */
+    bool TerrainImageCapture::IsInsideInclusionBox(TerrainImage::Point worldPoint,
+        const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,
+        double cosine, double sine) noexcept
+    {
+        const double deltaX = worldPoint.X - box.Center.X;
+        const double deltaY = worldPoint.Y - box.Center.Y;
+        const double localX = cosine * deltaX + sine * deltaY;
+        const double localY = -sine * deltaX + cosine * deltaY;
+        return -box.HalfExtents.X <= localX && localX < box.HalfExtents.X &&
+            -box.HalfExtents.Y <= localY && localY < box.HalfExtents.Y;
+    }
+
+    /** Seals masked final pixels in the selected encoding without changing transfer or row order. */
     bool TerrainImageCapture::CompleteImage()
     {
-        const auto& supersampledPixels = readback_.Pixels();
-        const auto supersampledWidth = definition_.WidthPixels * kCaptureSupersamplingFactor;
-        const auto supersampledHeight = definition_.HeightPixels * kCaptureSupersamplingFactor;
+        const auto& capturePixels = readback_.Pixels();
         std::vector<std::uint8_t> finalPixels;
-        if (!DownsampleRgb(supersampledPixels, supersampledWidth, supersampledHeight,
-            definition_.WidthPixels, definition_.HeightPixels, definition_.SRgb, finalPixels))
+        const bool rgba8 = definition_.OutputEncoding == TerrainImage::Encoding::Rgba8;
+        if (definition_.OutputEncoding != TerrainImage::Encoding::Bc1 && !rgba8)
             return false;
-        const auto stride = static_cast<std::size_t>(definition_.WidthPixels) * 3u;
-        std::vector<std::uint8_t> blocks;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto conversionStart = std::chrono::steady_clock::now();
+#endif
+        if (!DownsamplePixels(capturePixels, definition_.CaptureWidthPixels, definition_.CaptureHeightPixels,
+            definition_.WidthPixels, definition_.HeightPixels, definition_.SRgb, rgba8, finalPixels))
+            return false;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto maskStart = std::chrono::steady_clock::now();
+#endif
+        if (!ApplyInclusionMask(finalPixels, definition_.WidthPixels, definition_.HeightPixels,
+            definition_.ImageRegistration, definition_.InclusionBoxes))
+            return false;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto maskEnd = std::chrono::steady_clock::now();
+#endif
+        std::vector<std::uint8_t> payload;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto encodeStart = std::chrono::steady_clock::now();
 #endif
-        if (!Processing::TerrainBc1Codec::EncodeRgb(finalPixels, definition_.WidthPixels,
-            definition_.HeightPixels, stride, blocks) ||
-            !Processing::TerrainBc1Codec::Validate(blocks, definition_.WidthPixels, definition_.HeightPixels))
+        if (!EncodeOutputPayload(finalPixels, rgba8, payload))
             return false;
         image_ = std::make_shared<const TerrainImage>(definition_.Source, definition_.WidthPixels,
-            definition_.HeightPixels, definition_.ImageRegistration, definition_.SRgb, std::move(blocks));
+            definition_.HeightPixels, definition_.ImageRegistration, definition_.SRgb,
+            definition_.OutputEncoding, std::move(payload));
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        LogCaptureTiming(encodeStart);
+        LogCaptureTiming(conversionStart, maskStart, maskEnd, encodeStart);
         if (retainDiagnosticPixels_)
         {
-            diagnosticPixels_.FinalRgbPixels = std::move(finalPixels);
-            diagnosticPixels_.SupersampledLinearRgb = readback_.TakePixels();
+            if (!rgba8) diagnosticPixels_.FinalRgbPixels = std::move(finalPixels);
+            diagnosticPixels_.CaptureLinearRgb = readback_.TakePixels();
             diagnosticPixels_.FinalWidthPixels = definition_.WidthPixels;
             diagnosticPixels_.FinalHeightPixels = definition_.HeightPixels;
-            diagnosticPixels_.SupersampledWidthPixels = supersampledWidth;
-            diagnosticPixels_.SupersampledHeightPixels = supersampledHeight;
+            diagnosticPixels_.CaptureWidthPixels = definition_.CaptureWidthPixels;
+            diagnosticPixels_.CaptureHeightPixels = definition_.CaptureHeightPixels;
         }
 #endif
+        return true;
+    }
+
+    /** Selects BC1 encoding or transfers already-opaque RGBA8 bytes into the immutable payload. */
+    bool TerrainImageCapture::EncodeOutputPayload(std::vector<std::uint8_t>& finalPixels,
+        bool rgba8, std::vector<std::uint8_t>& payload)
+    {
+        const auto stride = static_cast<std::size_t>(definition_.WidthPixels) * 3u;
+        if (definition_.OutputEncoding == TerrainImage::Encoding::Bc1)
+        {
+            if (!Processing::TerrainBc1Codec::EncodeRgb(finalPixels, definition_.WidthPixels,
+                definition_.HeightPixels, stride, payload) ||
+                !Processing::TerrainBc1Codec::Validate(payload, definition_.WidthPixels, definition_.HeightPixels))
+                return false;
+        }
+        else if (definition_.OutputEncoding == TerrainImage::Encoding::Rgba8)
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            if (retainDiagnosticPixels_)
+                diagnosticPixels_.FinalRgbPixels = CreateDiagnosticRgbPixels(
+                    std::span<const std::uint8_t>(finalPixels));
+#endif
+            payload = std::move(finalPixels);
+        }
+        else return false;
         return true;
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
     /** Logs the completed image's elapsed capture stages in milliseconds. */
-    void TerrainImageCapture::LogCaptureTiming(std::chrono::steady_clock::time_point encodeStart) const
+    void TerrainImageCapture::LogCaptureTiming(std::chrono::steady_clock::time_point conversionStart,
+        std::chrono::steady_clock::time_point maskStart,
+        std::chrono::steady_clock::time_point maskEnd,
+        std::chrono::steady_clock::time_point encodeStart) const
     {
         const auto available = std::chrono::steady_clock::now();
         using Milliseconds = std::chrono::duration<double, std::milli>;
@@ -596,7 +803,8 @@ namespace Services::Map::Terrain::Capture
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
                 "MiniMap: terrain image timing source=%s preparationMs=%.2f initialSubmitMs=%.2f "
                 "warmUpMs=%.2f finalSubmitToReadbackMs=%.2f gpuReadbackMs=%.2f readbackRetirementMs=%.2f "
-                "readbackToImageMs=%.2f encodeAndSealMs=%.2f captureToImageMs=%.2f",
+                "readbackToImageMs=%.2f conversionMs=%.2f inclusionMaskMs=%.2f "
+                "encodeAndSealMs=%.2f captureToImageMs=%.2f",
                 definition_.Source.SourceId.c_str(),
                 Milliseconds(initialSubmissionStart_ - preparationStart_).count(),
                 Milliseconds(initialSubmissionEnd_ - initialSubmissionStart_).count(),
@@ -605,12 +813,14 @@ namespace Services::Map::Terrain::Capture
                 Milliseconds(gpuCompletion - readbackStart_).count(),
                 Milliseconds(readbackEnd_ - gpuCompletion).count(),
                 Milliseconds(available - readbackEnd_).count(),
+                Milliseconds(maskStart - conversionStart).count(),
+                Milliseconds(maskEnd - maskStart).count(),
                 Milliseconds(available - encodeStart).count(),
                 Milliseconds(available - preparationStart_).count());
     }
 
-    /** Converts diagnostic HDR samples to RGB8 at source resolution using the output transfer. */
-    std::vector<std::uint8_t> TerrainImageCapture::EncodeSupersampledDiagnosticRgb(
+    /** Converts diagnostic HDR samples to RGB8 at native capture resolution using the output transfer. */
+    std::vector<std::uint8_t> TerrainImageCapture::EncodeCaptureDiagnosticRgb(
         std::span<const float> samples, bool sRgb)
     {
         std::vector<std::uint8_t> rgb(samples.size());
@@ -682,8 +892,7 @@ namespace Services::Map::Terrain::Capture
         if (sceneCaptureAttempted_ && !readback_.HasGpuCompletionAcknowledgement() && readback_.IsRetired())
         {
             if (!readback_.Reset() || !readback_.Start(target_,
-                definition_.WidthPixels * kCaptureSupersamplingFactor,
-                definition_.HeightPixels * kCaptureSupersamplingFactor, true))
+            definition_.CaptureWidthPixels, definition_.CaptureHeightPixels, true))
                 return false;
         }
         readback_.RequestSynchronousRetirement();
@@ -726,8 +935,7 @@ namespace Services::Map::Terrain::Capture
             if (readback_.IsRetired())
             {
                 if (!readback_.Reset() || !readback_.Start(target_,
-                    definition_.WidthPixels * kCaptureSupersamplingFactor,
-                    definition_.HeightPixels * kCaptureSupersamplingFactor, true))
+                    definition_.CaptureWidthPixels, definition_.CaptureHeightPixels, true))
                     return;
             }
             readback_.RequestGpuCompletionRetirement();
@@ -795,7 +1003,7 @@ namespace Services::Map::Terrain::Capture
         return status_ == Status::Ready ? target_ : nullptr;
     }
 
-    /** Shares immutable BC1 independently of the native target, readback and borrowed world. */
+    /** Shares immutable encoded pixels independently of the target, readback and borrowed world. */
     std::shared_ptr<const TerrainImage> TerrainImageCapture::GetImage() const noexcept
     {
         return status_ == Status::Ready ? image_ : nullptr;

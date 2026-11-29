@@ -14,17 +14,25 @@ namespace Services::Map::Terrain::Cache
         std::string Locator;
         std::uint32_t Width = 0;
         std::uint32_t Height = 0;
-        ITerrainSourceRetrieval::SourceEncoding Encoding = ITerrainSourceRetrieval::SourceEncoding::Bc1;
+        TerrainImage::Encoding Encoding = TerrainImage::Encoding::Bc1;
         bool SRgb = false;
         TerrainImage::Registration Registration;
         TerrainPageIdentity Page;
 
-        /** Requires a supported square packed-BC1 page and complete finite identity/placement evidence. */
+        /** Requires supported square tiled image dimensions and complete finite identity/placement evidence. */
         bool IsValid() const noexcept
         {
             return Source.IsValid() && !Locator.empty() && Registration.IsValid() &&
-                Encoding == ITerrainSourceRetrieval::SourceEncoding::Bc1 && Width == Height &&
-                (Width == TileDimension || Width == 512 || Width == 1024 || Width == 2048);
+                (Encoding == TerrainImage::Encoding::Bc1 || Encoding == TerrainImage::Encoding::Rgba8) &&
+                Width == Height && (Width == TileDimension || Width == 512 || Width == 1024 || Width == 2048) &&
+                TerrainImage::CalculateByteCount(Width, Height, Encoding).has_value();
+        }
+
+        /** Returns the exact packed byte count for one 256-square tile. */
+        std::uint64_t GetTileBytes() const noexcept
+        {
+            return Encoding == TerrainImage::Encoding::Rgba8
+                ? static_cast<std::uint64_t>(TileDimension) * TileDimension * 4u : TileBytes;
         }
     };
 }

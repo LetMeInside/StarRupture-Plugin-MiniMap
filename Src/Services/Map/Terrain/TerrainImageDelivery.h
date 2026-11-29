@@ -1,4 +1,4 @@
-// Defines a passive canonical BC1 delivery envelope, separating source identity from transient generations.
+// Defines a passive encoded terrain-image delivery envelope, separating content identity from request generations.
 // This value never advances acquisition, retires callbacks or owns native/GPU resources.
 #pragma once
 
@@ -9,7 +9,7 @@
 
 namespace Services::Map::Terrain
 {
-    /** Carries shared immutable BC1 data and availability evidence, without implementing acquisition. */
+    /** Carries shared immutable BC1 or RGBA8 data and availability evidence, without acquiring or presenting it. */
     struct TerrainImageDelivery
     {
         /** Describes CPU data availability, not GPU readiness or native-work retirement. */
@@ -37,7 +37,7 @@ namespace Services::Map::Terrain
         std::shared_ptr<const TerrainImage> Image;
         std::string Error;
 
-        /** Reports a matching Ready BC1 payload, without implying presentation or native retirement. */
+        /** Reports a matching Ready encoded payload, without implying presentation or native retirement. */
         bool HasReadyImage() const noexcept
         {
             return State == Availability::Ready && Image && Source == Image->GetIdentity();
