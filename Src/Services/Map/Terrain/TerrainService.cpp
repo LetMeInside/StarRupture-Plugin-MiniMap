@@ -10,6 +10,7 @@
 #endif
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
 #include "Services/Map/Buildings/Cache/SpritePngCodec.h"
+#include <chrono>
 #include <fstream>
 #endif
 
@@ -80,14 +81,44 @@ namespace Services::Map::Terrain
             (privateCaptureBatch_.Status == CaptureBatchStatus::Running && !advancingCaptureBatch_)) return nullptr;
         auto image = privateStreaming_->TakeCompletedImage();
         if (!image || !privateCaptureDefinition_) return image;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (exportCaptureDiagnostics_ && MatchesCaptureDefinition(*image, *privateCaptureDefinition_))
+        const auto& definition = *privateCaptureDefinition_;
+        if (!MatchesCaptureDefinition(*image, definition))
         {
-            const auto diagnosticPixels = privateStreaming_->TakeCompletedDiagnosticPixels();
-            ExportPreCompressionCapture(diagnosticPixels, *privateCaptureDefinition_);
+            privateCaptureCacheResult_ = {CacheStatus::InvalidInput};
+            privateCaptureDefinition_.reset();
+            return image;
+        }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto persistenceStart = std::chrono::steady_clock::now();
+        if (privateCaptureBatch_.Status == CaptureBatchStatus::Running &&
+            privateCaptureBatch_.NextMissingIndex == 0)
+        {
+            if (auto* log = MiniMap::Services::TryLog())
+                MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                    "MiniMap: first immutable terrain image accepted source=%s admissionToImageMs=%.2f",
+                    definition.Source.SourceId.c_str(), std::chrono::duration<double, std::milli>(
+                        persistenceStart - privateCaptureBatch_.AdmissionStart).count());
         }
 #endif
-        privateCaptureCacheResult_ = PersistCaptureImage(*image, *privateCaptureDefinition_);
+        privateCaptureCacheResult_ = PersistCaptureImage(*image, definition);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto persistenceEnd = std::chrono::steady_clock::now();
+        if (exportCaptureDiagnostics_)
+        {
+            const auto diagnosticPixels = privateStreaming_->TakeCompletedDiagnosticPixels();
+            ExportPreCompressionCapture(diagnosticPixels, definition);
+            if (privateCaptureBatch_.Status == CaptureBatchStatus::Running)
+                ExportCompletedCapture(*image, definition);
+        }
+        const auto exportEnd = std::chrono::steady_clock::now();
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                "MiniMap: terrain delivery timing source=%s persistenceMs=%.2f diagnosticExportMs=%.2f",
+                definition.Source.SourceId.c_str(),
+                std::chrono::duration<double, std::milli>(persistenceEnd - persistenceStart).count(),
+                exportCaptureDiagnostics_ ?
+                    std::chrono::duration<double, std::milli>(exportEnd - persistenceEnd).count() : 0.0);
+#endif
         privateCaptureDefinition_.reset();
         return image;
     }
@@ -138,7 +169,6 @@ namespace Services::Map::Terrain
     TerrainService::CacheResult TerrainService::PersistCaptureImage(const TerrainImage& image,
         const ITerrainDataProvider::CaptureDefinition& definition)
     {
-        if (!MatchesCaptureDefinition(image, definition)) return {CacheStatus::InvalidInput};
         try
         {
             Cache::TerrainCacheIdentity identity;
@@ -150,17 +180,6 @@ namespace Services::Map::Terrain
         {
             return {CacheStatus::WriteFailure};
         }
-    }
-
-    /** Keeps exact capture validation authoritative independently of cache or optional export outcomes. */
-    bool TerrainService::ValidateCompletedCaptureImage(const TerrainImage& image,
-        const ITerrainDataProvider::CaptureDefinition& definition) const
-    {
-        if (!MatchesCaptureDefinition(image, definition)) return false;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        ExportCompletedCapture(image, definition);
-#endif
-        return true;
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -334,8 +353,10 @@ namespace Services::Map::Terrain
             WriteCaptureDiagnosticRgbPng(diagnosticsDirectory / (baseName + L".png"),
                 pixels.FinalRgbPixels, pixels.FinalWidthPixels, pixels.FinalHeightPixels,
                 definition.Source.SourceId);
+            const auto supersampledRgb = Capture::TerrainImageCapture::EncodeSupersampledDiagnosticRgb(
+                pixels.SupersampledLinearRgb, definition.SRgb);
             WriteCaptureDiagnosticRgbPng(diagnosticsDirectory / (baseName + L"_Supersampled.png"),
-                pixels.SupersampledRgbPixels, pixels.SupersampledWidthPixels,
+                supersampledRgb, pixels.SupersampledWidthPixels,
                 pixels.SupersampledHeightPixels, definition.Source.SourceId);
         }
         catch (const std::exception& error)
@@ -393,6 +414,9 @@ namespace Services::Map::Terrain
         const std::vector<ITerrainDataProvider::CaptureDefinition>& definitions,
         SDK::UWorld* gameplayWorld, MiniMap::Services::INativeHooks& hooks)
     {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto admissionStart = std::chrono::steady_clock::now();
+#endif
         if (privateCaptureBatch_.Status == CaptureBatchStatus::Running) return false;
         std::string validationError;
         if (!ValidatePrivateCaptureBatch(definitions, validationError))
@@ -410,6 +434,9 @@ namespace Services::Map::Terrain
             return false;
         }
         privateCaptureBatch_ = {};
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        privateCaptureBatch_.AdmissionStart = admissionStart;
+#endif
         privateCaptureBatch_.Status = CaptureBatchStatus::Running;
         privateCaptureBatch_.TotalImages = definitions.size();
         try
@@ -840,11 +867,6 @@ namespace Services::Map::Terrain
             FailPrivateCaptureBatch(reason.empty()
                 ? "Private capture reported an image without returning immutable output."
                 : reason, cache);
-            return;
-        }
-        if (!ValidateCompletedCaptureImage(*image, definition))
-        {
-            FailPrivateCaptureBatch("Completed capture image failed canonical definition validation.", cache, image);
             return;
         }
         if (cache.Status != CacheStatus::Stored)

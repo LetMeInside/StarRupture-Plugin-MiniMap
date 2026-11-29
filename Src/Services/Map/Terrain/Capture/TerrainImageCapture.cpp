@@ -116,6 +116,9 @@ namespace Services::Map::Terrain::Capture
             reason_ = "Capture requires an admitted, initialized resident private GamePreview world borrow.";
             return false;
         }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        preparationStart_ = std::chrono::steady_clock::now();
+#endif
         definition_ = definition;
         world_ = residentWorld;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -187,7 +190,7 @@ namespace Services::Map::Terrain::Capture
         api->texture.initRenderTarget(target_,
             definition_.WidthPixels * kCaptureSupersamplingFactor,
             definition_.HeightPixels * kCaptureSupersamplingFactor,
-            static_cast<std::uint8_t>(SDK::EPixelFormat::PF_B8G8R8A8), !definition_.SRgb);
+            static_cast<std::uint8_t>(SDK::EPixelFormat::PF_FloatRGBA), true);
         component_->TextureTarget = target_;
         actor_->RootComponent = component_;
         api->player.registerComponent(component_, world_, nullptr);
@@ -203,20 +206,12 @@ namespace Services::Map::Terrain::Capture
             actor_->Outer == world_->PersistentLevel;
     }
 
-    /** Applies the same mesh selection in every client and optionally reports this inventory. */
+    /** Enumerates resident components only when this definition excludes specific meshes. */
     bool TerrainImageCapture::ApplyComponentConfiguration(const SDK::AActor* streamingSourceActor)
     {
-#if !MINIMAP_DEVELOPMENT_DIAGNOSTICS
         if (definition_.ExcludedStaticMeshAssets.empty())
             return true;
-#endif
-        const auto components = CollectResidentComponents(streamingSourceActor);
-        if (!ApplyMeshExclusions(components))
-            return false;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        ObserveAuthoredLocalLightReadiness(components);
-#endif
-        return true;
+        return ApplyMeshExclusions(CollectResidentComponents(streamingSourceActor));
     }
 
     /** Borrows only owned components of live actors from levels belonging to this capture world. */
@@ -283,46 +278,7 @@ namespace Services::Map::Terrain::Capture
         return std::find(excludedAssets.begin(), excludedAssets.end(), objectPath) != excludedAssets.end();
     }
 
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    /** Reports inventory coverage separately from light class matches and native component state. */
-    void TerrainImageCapture::ObserveAuthoredLocalLightReadiness(
-        std::span<SDK::UActorComponent* const> components) const
-    {
-        /** Holds the three component counts for one local light type in this inventory. */
-        struct LocalLightCounts
-        {
-            std::size_t Total = 0;
-            std::size_t Registered = 0;
-            std::size_t Ready = 0;
-        };
-        LocalLightCounts pointLights;
-        LocalLightCounts spotLights;
-        auto* pointLightClass = SDK::UPointLightComponent::StaticClass();
-        auto* spotLightClass = SDK::USpotLightComponent::StaticClass();
-        if (pointLightClass && spotLightClass)
-        {
-            for (const auto* actorComponent : components)
-            {
-                const bool isSpot = actorComponent->IsA(spotLightClass);
-                if (!isSpot && !actorComponent->IsA(pointLightClass))
-                    continue;
-                auto& lights = isSpot ? spotLights : pointLights;
-                ++lights.Total;
-                lights.Registered += PrivateWorldNative::IsComponentRegistered(actorComponent);
-                lights.Ready += PrivateWorldNative::IsComponentReady(actorComponent);
-            }
-        }
-        if (auto* log = MiniMap::Services::TryLog())
-            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                "MiniMap: terrain capture %s enumerated_components=%zu light_classes_resolved=%d "
-                "point_total=%zu point_registered=%zu point_ready=%zu spot_total=%zu spot_registered=%zu spot_ready=%zu",
-                definition_.Page.CollectionKey.c_str(), components.size(), pointLightClass && spotLightClass,
-                pointLights.Total, pointLights.Registered, pointLights.Ready,
-                spotLights.Total, spotLights.Registered, spotLights.Ready);
-    }
-#endif
-
-    /** Disables continuous/main-view capture and initializes an opaque non-mipped display-color target. */
+    /** Disables continuous/main-view capture and initializes an opaque non-mipped linear HDR target. */
     void TerrainImageCapture::ConfigureResources()
     {
         component_->PrimaryComponentTick.bCanEverTick = false;
@@ -332,7 +288,7 @@ namespace Services::Map::Terrain::Capture
         component_->SetHiddenInGame(false, false);
         component_->bCaptureEveryFrame = false;
         component_->bCaptureOnMovement = false;
-        component_->bAlwaysPersistRenderingState = false;
+        component_->bAlwaysPersistRenderingState = true;
         component_->bUseRayTracingIfEnabled = false;
         component_->bMainViewFamily = false;
         component_->bMainViewResolution = false;
@@ -342,12 +298,11 @@ namespace Services::Map::Terrain::Capture
         component_->bEnableOrthographicTiling = false;
         component_->bEnableClipPlane = false;
         component_->PrimitiveRenderMode = SDK::ESceneCapturePrimitiveRenderMode::PRM_RenderScenePrimitives;
-        component_->CaptureSource = SDK::ESceneCaptureSource::SCS_FinalColorLDR;
+        component_->CaptureSource = SDK::ESceneCaptureSource::SCS_FinalToneCurveHDR;
         component_->CompositeMode = SDK::ESceneCaptureCompositeMode::SCCM_Overwrite;
-        component_->PostProcessBlendWeight = 0;
+        ConfigurePostProcessing();
         target_->bAutoGenerateMips = false;
         target_->bSupportsUAV = false;
-        // Gamma-only resolve writes linear RGB. The target view encodes sRGB when requested.
         target_->TargetGamma = 1.0f;
         float channels[3]{};
         for (std::size_t index = 0; index < 3; ++index)
@@ -358,6 +313,23 @@ namespace Services::Map::Terrain::Capture
                 : channel;
         }
         target_->ClearColor = SDK::FLinearColor(channels[0], channels[1], channels[2], 1);
+    }
+
+    /** Applies full-weight standard bloom settings to this capture view. */
+    void TerrainImageCapture::ConfigurePostProcessing()
+    {
+        component_->PostProcessBlendWeight = 1.0f;
+        auto& settings = component_->PostProcessSettings;
+        settings.bOverride_DynamicGlobalIlluminationMethod = true;
+        settings.DynamicGlobalIlluminationMethod = SDK::EDynamicGlobalIlluminationMethod::Lumen;
+        settings.bOverride_ReflectionMethod = true;
+        settings.ReflectionMethod = SDK::EReflectionMethod::Lumen;
+        settings.bOverride_BloomMethod = true;
+        settings.BloomMethod = SDK::EBloomMethod::BM_SOG;
+        settings.bOverride_BloomIntensity = true;
+        settings.BloomIntensity = 0.675f;
+        settings.bOverride_BloomThreshold = true;
+        settings.BloomThreshold = -1.0f;
     }
 
     /** Places the camera at maximum Z: depth d=maxZ-worldZ maps to 1-d/(maxZ-minZ).
@@ -385,20 +357,27 @@ namespace Services::Map::Terrain::Capture
         component_->bUseCustomProjectionMatrix = true;
     }
 
-    /** Selects gamma-only resolve and removes effects that can shade outside the capture geometry. */
+    /** Enables native final-color effects and AA. EyeAdaptation off fixes native exposure at unity. */
     void TerrainImageCapture::ConfigureBackground()
     {
         const wchar_t* names[] = {L"Fog", L"Atmosphere", L"VolumetricFog", L"Cloud", L"MotionBlur",
-            L"TemporalAA", L"EyeAdaptation", L"PostProcessing", L"LightShafts", L"DynamicShadows",
-            L"DistanceFieldAO"};
+            L"EyeAdaptation", L"LightShafts", L"DistanceFieldAO"};
         constexpr int flagCount = static_cast<int>(std::size(names));
-        SDK::FEngineShowFlagsSetting flags[flagCount]{};
+        const wchar_t* enabledNames[] = {L"PostProcessing", L"Tonemapper", L"Bloom", L"AntiAliasing"};
+        constexpr int enabledCount = static_cast<int>(std::size(enabledNames));
+        SDK::FEngineShowFlagsSetting flags[flagCount + enabledCount]{};
         for (int index = 0; index < flagCount; ++index)
         {
             flags[index].ShowFlagName = SDK::FString(names[index]);
             flags[index].Enabled = false;
         }
-        SDK::TArray<SDK::FEngineShowFlagsSetting> settings(flags, flagCount, flagCount);
+        for (int index = 0; index < enabledCount; ++index)
+        {
+            flags[flagCount + index].ShowFlagName = SDK::FString(enabledNames[index]);
+            flags[flagCount + index].Enabled = true;
+        }
+        SDK::TArray<SDK::FEngineShowFlagsSetting> settings(flags, flagCount + enabledCount,
+            flagCount + enabledCount);
         component_->SetShowFlagSettings(settings);
     }
 
@@ -456,7 +435,13 @@ namespace Services::Map::Terrain::Capture
             }
             lastWarmupFrame_ = SDK::UKismetSystemLibrary::GetFrameCount();
             status_ = Status::WarmingUp;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            initialSubmissionStart_ = std::chrono::steady_clock::now();
+#endif
             SubmitSceneCapture();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            initialSubmissionEnd_ = std::chrono::steady_clock::now();
+#endif
             return;
         }
         if (status_ == Status::WarmingUp)
@@ -464,9 +449,15 @@ namespace Services::Map::Terrain::Capture
             if (warmupTicks_ < kCaptureWarmupTicks)
                 return;
             status_ = Status::Submitted;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            finalSubmissionStart_ = std::chrono::steady_clock::now();
+#endif
             SubmitSceneCapture();
             return;
         }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        readbackStart_ = std::chrono::steady_clock::now();
+#endif
         if (!readback_.Start(target_,
             definition_.WidthPixels * kCaptureSupersamplingFactor,
             definition_.HeightPixels * kCaptureSupersamplingFactor))
@@ -497,9 +488,12 @@ namespace Services::Map::Terrain::Capture
         }
         else if (result == TerrainImageReadback::Status::Complete && readback_.IsRetired())
         {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            readbackEnd_ = std::chrono::steady_clock::now();
+#endif
             if (!CompleteImage())
             {
-                reason_ = "Terrain readback RGB or completed BC1 image validation failed.";
+                reason_ = "Terrain HDR readback or completed BC1 image validation failed.";
                 RequestRetirement();
                 return;
             }
@@ -508,24 +502,17 @@ namespace Services::Map::Terrain::Capture
         }
     }
 
-    /** Decodes one sRGB channel to linear light using the standard IEC 61966-2-1 transfer curve. */
-    double TerrainImageCapture::DecodeSrgbChannel(std::uint8_t encoded) noexcept
+    /** Quantizes a tone-curved linear sample with the requested output transfer and byte rounding. */
+    std::uint8_t TerrainImageCapture::EncodeOutputChannel(double linear, bool sRgb) noexcept
     {
-        const double value = static_cast<double>(encoded) / 255.0;
-        return value <= 0.04045 ? value / 12.92 : std::pow((value + 0.055) / 1.055, 2.4);
-    }
-
-    /** Encodes one linear-light channel with nearest-byte rounding and finite range clamping. */
-    std::uint8_t TerrainImageCapture::EncodeSrgbChannel(double linear) noexcept
-    {
-        const double encoded = linear <= 0.0031308
-            ? linear * 12.92
-            : 1.055 * std::pow(linear, 1.0 / 2.4) - 0.055;
-        return static_cast<std::uint8_t>(std::lround((std::clamp)(encoded, 0.0, 1.0) * 255.0));
+        const double bounded = (std::clamp)(linear, 0.0, 1.0);
+        const double encoded = !sRgb ? bounded : bounded <= 0.0031308
+            ? bounded * 12.92 : 1.055 * std::pow(bounded, 1.0 / 2.4) - 0.055;
+        return static_cast<std::uint8_t>(std::lround(encoded * 255.0));
     }
 
     /** Reduces each exact 2x2 source footprint to one opaque RGB output pixel. */
-    bool TerrainImageCapture::DownsampleRgb(std::span<const std::uint8_t> supersampledPixels,
+    bool TerrainImageCapture::DownsampleRgb(std::span<const float> supersampledPixels,
         std::uint32_t supersampledWidth, std::uint32_t supersampledHeight,
         std::uint32_t finalWidth, std::uint32_t finalHeight, bool sRgb,
         std::vector<std::uint8_t>& finalPixels)
@@ -537,8 +524,8 @@ namespace Services::Map::Terrain::Capture
             !TerrainImage::IsValidSourceDimensions(finalWidth, finalHeight) ||
             !TerrainImage::IsValidSourceDimensions(supersampledWidth, supersampledHeight))
             return false;
-        const auto sourceByteCount = static_cast<std::size_t>(supersampledWidth) * supersampledHeight * 3u;
-        if (supersampledPixels.size() != sourceByteCount)
+        const auto sourceChannelCount = static_cast<std::size_t>(supersampledWidth) * supersampledHeight * 3u;
+        if (supersampledPixels.size() != sourceChannelCount)
             return false;
         std::vector<std::uint8_t> result(static_cast<std::size_t>(finalWidth) * finalHeight * 3u);
         for (std::uint32_t y = 0; y < finalHeight; ++y)
@@ -552,20 +539,9 @@ namespace Services::Map::Terrain::Capture
                     const auto second = first + 3u;
                     const auto third = first + static_cast<std::size_t>(supersampledWidth) * 3u;
                     const auto fourth = third + 3u;
-                    if (sRgb)
-                    {
-                        const double average = (DecodeSrgbChannel(supersampledPixels[first]) +
-                            DecodeSrgbChannel(supersampledPixels[second]) +
-                            DecodeSrgbChannel(supersampledPixels[third]) +
-                            DecodeSrgbChannel(supersampledPixels[fourth])) * 0.25;
-                        result[destination + channel] = EncodeSrgbChannel(average);
-                    }
-                    else
-                    {
-                        const std::uint32_t sum = supersampledPixels[first] + supersampledPixels[second] +
-                            supersampledPixels[third] + supersampledPixels[fourth];
-                        result[destination + channel] = static_cast<std::uint8_t>((sum + 2u) / 4u);
-                    }
+                    const double average = (static_cast<double>(supersampledPixels[first]) +
+                        supersampledPixels[second] + supersampledPixels[third] + supersampledPixels[fourth]) * 0.25;
+                    result[destination + channel] = EncodeOutputChannel(average, sRgb);
                 }
             }
         }
@@ -585,6 +561,9 @@ namespace Services::Map::Terrain::Capture
             return false;
         const auto stride = static_cast<std::size_t>(definition_.WidthPixels) * 3u;
         std::vector<std::uint8_t> blocks;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto encodeStart = std::chrono::steady_clock::now();
+#endif
         if (!Processing::TerrainBc1Codec::EncodeRgb(finalPixels, definition_.WidthPixels,
             definition_.HeightPixels, stride, blocks) ||
             !Processing::TerrainBc1Codec::Validate(blocks, definition_.WidthPixels, definition_.HeightPixels))
@@ -592,10 +571,11 @@ namespace Services::Map::Terrain::Capture
         image_ = std::make_shared<const TerrainImage>(definition_.Source, definition_.WidthPixels,
             definition_.HeightPixels, definition_.ImageRegistration, definition_.SRgb, std::move(blocks));
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        LogCaptureTiming(encodeStart);
         if (retainDiagnosticPixels_)
         {
             diagnosticPixels_.FinalRgbPixels = std::move(finalPixels);
-            diagnosticPixels_.SupersampledRgbPixels = readback_.TakePixels();
+            diagnosticPixels_.SupersampledLinearRgb = readback_.TakePixels();
             diagnosticPixels_.FinalWidthPixels = definition_.WidthPixels;
             diagnosticPixels_.FinalHeightPixels = definition_.HeightPixels;
             diagnosticPixels_.SupersampledWidthPixels = supersampledWidth;
@@ -606,6 +586,41 @@ namespace Services::Map::Terrain::Capture
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Logs the completed image's elapsed capture stages in milliseconds. */
+    void TerrainImageCapture::LogCaptureTiming(std::chrono::steady_clock::time_point encodeStart) const
+    {
+        const auto available = std::chrono::steady_clock::now();
+        using Milliseconds = std::chrono::duration<double, std::milli>;
+        const auto gpuCompletion = readback_.GetObservedGpuCompletion();
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                "MiniMap: terrain image timing source=%s preparationMs=%.2f initialSubmitMs=%.2f "
+                "warmUpMs=%.2f finalSubmitToReadbackMs=%.2f gpuReadbackMs=%.2f readbackRetirementMs=%.2f "
+                "readbackToImageMs=%.2f encodeAndSealMs=%.2f captureToImageMs=%.2f",
+                definition_.Source.SourceId.c_str(),
+                Milliseconds(initialSubmissionStart_ - preparationStart_).count(),
+                Milliseconds(initialSubmissionEnd_ - initialSubmissionStart_).count(),
+                Milliseconds(finalSubmissionStart_ - initialSubmissionEnd_).count(),
+                Milliseconds(readbackStart_ - finalSubmissionStart_).count(),
+                Milliseconds(gpuCompletion - readbackStart_).count(),
+                Milliseconds(readbackEnd_ - gpuCompletion).count(),
+                Milliseconds(available - readbackEnd_).count(),
+                Milliseconds(available - encodeStart).count(),
+                Milliseconds(available - preparationStart_).count());
+    }
+
+    /** Converts diagnostic HDR samples to RGB8 at source resolution using the output transfer. */
+    std::vector<std::uint8_t> TerrainImageCapture::EncodeSupersampledDiagnosticRgb(
+        std::span<const float> samples, bool sRgb)
+    {
+        std::vector<std::uint8_t> rgb(samples.size());
+        std::transform(samples.begin(), samples.end(), rgb.begin(), [sRgb](float linear)
+        {
+            return EncodeOutputChannel(linear, sRgb);
+        });
+        return rgb;
+    }
+
     /** Moves the temporary raw capture samples to the service's immediate diagnostic export. */
     TerrainCaptureDiagnosticPixels TerrainImageCapture::TakeDiagnosticPixels() noexcept
     {

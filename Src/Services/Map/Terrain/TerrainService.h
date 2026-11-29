@@ -1,6 +1,7 @@
 // Owns terrain registrations, physical selection, explicitly advanced BC1 acquisition and CPU image delivery.
 // Client builds also route opaque capture requests through the retained private streaming session.
 #pragma once
+#include <chrono>
 
 #include "ITerrainDataProvider.h"
 #include "TerrainImageDelivery.h"
@@ -428,9 +429,6 @@ namespace Services::Map::Terrain
         /** Persists only a complete matching canonical page and preserves its exact cache result. */
         CacheResult PersistCaptureImage(const TerrainImage& image,
             const ITerrainDataProvider::CaptureDefinition& definition);
-        /** Revalidates newly completed output and invokes optional diagnostics before cache-failure handling. */
-        bool ValidateCompletedCaptureImage(const TerrainImage& image,
-            const ITerrainDataProvider::CaptureDefinition& definition) const;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Exports validated immutable capture bytes and their canonical BC1 decode for diagnostics. */
         void ExportCompletedCapture(const TerrainImage& image,
@@ -476,6 +474,9 @@ namespace Services::Map::Terrain
         /** Owns definitions and indices only; retains at most one unpersisted completed result image. */
         struct CaptureBatchState
         {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            std::chrono::steady_clock::time_point AdmissionStart{};
+#endif
             CaptureBatchStatus Status = CaptureBatchStatus::Idle;
             CaptureBatchPhase Phase = CaptureBatchPhase::Idle;
             std::vector<ITerrainDataProvider::CaptureDefinition> Definitions;

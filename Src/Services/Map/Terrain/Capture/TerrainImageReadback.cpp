@@ -1,4 +1,4 @@
-// Implements pitch-aware BGRA8 GPU acquisition with the existing native Building Map RHI primitives.
+// Implements pitch-aware RGBA16F GPU acquisition with the existing native Building Map RHI primitives.
 // Cancellation drains genuine GPU/callback work; no RHI submission fence substitutes for GPU completion.
 #if defined(MODLOADER_CLIENT_BUILD)
 #include <Windows.h>
@@ -40,7 +40,10 @@
 #include "Native/RHITextureAcquisition.h"
 #include "Services/Map/Buildings/Capture/ReadbackFenceAccessor.h"
 #include <RHITransition.h>
+#include <Math/Float16.h>
 #include <atomic>
+#include <cmath>
+#include <cstring>
 #include <exception>
 #include <limits>
 #include <utility>
@@ -60,11 +63,14 @@ namespace Services::Map::Terrain::Capture
         void* TargetResource = nullptr;
         FTextureRHIRef Texture;
         FRHIGPUTextureReadback* Readback = nullptr;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        std::chrono::steady_clock::time_point ObservedGpuCompletion;
+#endif
         bool CopySubmitted = false; // Accessed only by serialized render callbacks.
         std::uint32_t Width = 0;
         std::uint32_t Height = 0;
         std::uint32_t CommandSpec = 0;
-        std::vector<std::uint8_t> Rgb;
+        std::vector<float> Rgb;
     };
 
     /** Never abandons native or callable ownership when retirement cannot be acknowledged. */
@@ -172,6 +178,9 @@ namespace Services::Map::Terrain::Capture
                     state->Current.store(Status::Failed, std::memory_order_release);
                 else if (state->Readback->IsReady())
                 {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+                    state->ObservedGpuCompletion = std::chrono::steady_clock::now();
+#endif
                     state->GpuCompletionAcknowledged.store(true, std::memory_order_release);
                     if (state->Discard.load(std::memory_order_acquire))
                         Finish(state, Status::Failed);
@@ -221,7 +230,7 @@ namespace Services::Map::Terrain::Capture
         return true;
     }
 
-    /** Validates native BGRA8 geometry before allocating and submitting the GPU staging readback. */
+    /** Validates native RGBA16F geometry before allocating and submitting the GPU staging readback. */
     void TerrainImageReadback::SubmitCopy(const std::shared_ptr<State>& state, FRHICommandListImmediate& commandList)
     {
         const auto* api = MiniMapNative::Get();
@@ -232,7 +241,7 @@ namespace Services::Map::Terrain::Capture
         }
         state->TargetResource = nullptr;
         const auto& description = state->Texture->GetDesc();
-        if (description.Format != PF_B8G8R8A8 || description.NumSamples != 1 ||
+        if (description.Format != PF_FloatRGBA || description.NumSamples != 1 ||
             description.Extent.X != static_cast<int32>(state->Width) ||
             description.Extent.Y != static_cast<int32>(state->Height))
         {
@@ -296,7 +305,7 @@ namespace Services::Map::Terrain::Capture
         if (pitchPixels < static_cast<std::int32_t>(state->Width) ||
             bufferHeight < static_cast<std::int32_t>(state->Height))
             return false;
-        const auto pitchBytes = static_cast<std::size_t>(pitchPixels) * 4u;
+        const auto pitchBytes = static_cast<std::size_t>(pitchPixels) * 4u * sizeof(std::uint16_t);
         if (pitchBytes > (std::numeric_limits<std::size_t>::max)() / state->Height)
             return false;
         for (std::size_t row = 0; row < state->Height; ++row)
@@ -305,9 +314,14 @@ namespace Services::Map::Terrain::Capture
             auto* destination = state->Rgb.data() + row * state->Width * 3u;
             for (std::size_t column = 0; column < state->Width; ++column)
             {
-                destination[column * 3u] = source[column * 4u + 2u];
-                destination[column * 3u + 1u] = source[column * 4u + 1u];
-                destination[column * 3u + 2u] = source[column * 4u];
+                for (std::size_t channel = 0; channel < 3; ++channel)
+                {
+                    FFloat16 half;
+                    const auto offset = (column * 4u + channel) * sizeof(half.Encoded);
+                    std::memcpy(&half.Encoded, source + offset, sizeof(half.Encoded));
+                    const float linear = half.GetFloat();
+                    destination[column * 3u + channel] = std::isfinite(linear) ? linear : 0.0f;
+                }
             }
         }
         return true; // Alpha is discarded; the authoritative encoder emits opaque BC1.
@@ -380,20 +394,28 @@ namespace Services::Map::Terrain::Capture
     }
 
     /** Does not expose raw storage while a native callback can still read or write it. */
-    const std::vector<std::uint8_t>& TerrainImageReadback::Pixels() const noexcept
+    const std::vector<float>& TerrainImageReadback::Pixels() const noexcept
     {
-        static const std::vector<std::uint8_t> empty;
+        static const std::vector<float> empty;
         return state_ && IsRetired() && state_->Current.load(std::memory_order_acquire) == Status::Complete
             ? state_->Rgb : empty;
     }
 
     /** Moves pixels only after complete GPU readback and native retirement have both been acknowledged. */
-    std::vector<std::uint8_t> TerrainImageReadback::TakePixels() noexcept
+    std::vector<float> TerrainImageReadback::TakePixels() noexcept
     {
         if (!state_ || !IsRetired() || state_->Current.load(std::memory_order_acquire) != Status::Complete)
             return {};
         return std::move(state_->Rgb);
     }
+
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Returns the timestamp of the successful GPU poll after the caller observes Complete and IsRetired. */
+    std::chrono::steady_clock::time_point TerrainImageReadback::GetObservedGpuCompletion() const noexcept
+    {
+        return state_->ObservedGpuCompletion;
+    }
+#endif
 
     /** Drops temporary acquisition storage after every native object and callable owner is gone. */
     bool TerrainImageReadback::Reset() noexcept

@@ -5,6 +5,10 @@
 #include "UObject/UObjectGlobals.h"
 #include "Misc/PackagePath.h"
 #include "PackageLoadOperation.h"
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+#include "Services/Log.h"
+#include <chrono>
+#endif
 #include "PreloadWorldTypeAssociation.h"
 #include "Native/NativeApi.h"
 #include <cstdlib>
@@ -144,6 +148,10 @@ namespace Services::Map::Terrain::Capture
         Result Outcome = Result::Pending;
         bool Cancelled = false;
         bool Completed = false;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        std::chrono::steady_clock::time_point SubmissionStart;
+        std::chrono::steady_clock::time_point CallbackStart;
+#endif
 
         /** Releases the callback's retained package only after the owning operation acknowledges native retirement. */
         ~State()
@@ -157,6 +165,9 @@ namespace Services::Map::Terrain::Capture
         /** Consumes a game-thread completion and retains a late package even for cancelled logical work. */
         void Complete(const FName& name, UPackage* package, EAsyncLoadingResult::Type result)
         {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            CallbackStart = std::chrono::steady_clock::now();
+#endif
             const auto* api = MiniMapNative::Get();
             if (!api || !api->player.isGameThread())
                 std::abort();
@@ -225,6 +236,9 @@ namespace Services::Map::Terrain::Capture
         nativeRetired_ = false;
         insideNativeCall_ = true;
         const auto loadPackage = reinterpret_cast<NativePackageLoad>(bindings.load);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        state_->SubmissionStart = std::chrono::steady_clock::now();
+#endif
         requestId_ = loadPackage(path, destinationName, MoveTemp(completion), PKG_None,
             INDEX_NONE, 0, nullptr, LOAD_None);
         insideNativeCall_ = false;
@@ -276,7 +290,21 @@ namespace Services::Map::Terrain::Capture
     {
         if (!nativeRetired_ && CanEnterNative() && state_ && (requestId_ <= 0 || state_->Completed) &&
             state_.use_count() == 1)
+        {
             nativeRetired_ = true;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            if (state_->Completed)
+            {
+                const auto retired = std::chrono::steady_clock::now();
+                using Milliseconds = std::chrono::duration<double, std::milli>;
+                if (auto* log = MiniMap::Services::TryLog())
+                    MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                        "MiniMap: terrain root timing request=%d submitToCallbackMs=%.2f callbackToDelegateRetirementMs=%.2f",
+                        requestId_, Milliseconds(state_->CallbackStart - state_->SubmissionStart).count(),
+                        Milliseconds(retired - state_->CallbackStart).count());
+            }
+#endif
+        }
         return nativeRetired_;
     }
 

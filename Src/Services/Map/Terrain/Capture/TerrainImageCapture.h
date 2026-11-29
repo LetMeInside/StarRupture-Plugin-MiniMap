@@ -5,6 +5,7 @@
 #include "../ITerrainDataProvider.h"
 #include "PrivateWorldNative.h"
 #include "TerrainImageReadback.h"
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -20,7 +21,7 @@ namespace Services::Map::Terrain::Capture
     struct TerrainCaptureDiagnosticPixels final
     {
         std::vector<std::uint8_t> FinalRgbPixels;
-        std::vector<std::uint8_t> SupersampledRgbPixels;
+        std::vector<float> SupersampledLinearRgb;
         std::uint32_t FinalWidthPixels = 0;
         std::uint32_t FinalHeightPixels = 0;
         std::uint32_t SupersampledWidthPixels = 0;
@@ -83,18 +84,16 @@ namespace Services::Map::Terrain::Capture
             std::uint32_t& widthPixels, std::uint32_t& heightPixels) noexcept;
         /** Rejects geometry unsupported by this fixed downward view and unrepresentable projection values. */
         static bool IsGeometrySupported(const ITerrainDataProvider::CaptureDefinition& definition);
-        /** Box-filters each 2x2 sample group, converting sRGB samples to linear before averaging. */
-        static bool DownsampleRgb(std::span<const std::uint8_t> supersampledPixels,
+        /** Box-filters each 2x2 sample group, averaging linear float samples before output transfer. */
+        static bool DownsampleRgb(std::span<const float> supersampledPixels,
             std::uint32_t supersampledWidth, std::uint32_t supersampledHeight,
             std::uint32_t finalWidth, std::uint32_t finalHeight, bool sRgb,
             std::vector<std::uint8_t>& finalPixels);
-        /** Decodes one 8-bit sRGB channel to its linear-light value. */
-        static double DecodeSrgbChannel(std::uint8_t encoded) noexcept;
-        /** Encodes one linear-light value to its nearest 8-bit sRGB channel. */
-        static std::uint8_t EncodeSrgbChannel(double linear) noexcept;
+        /** Converts a tone-curved linear channel to the requested canonical byte transfer. */
+        static std::uint8_t EncodeOutputChannel(double linear, bool sRgb) noexcept;
         /** Creates and retains an actor, capture component and native render target. */
         bool CreateResources();
-        /** Uses one resident-world inventory for configured exclusions and development diagnostics. */
+        /** Collects resident components for configured mesh exclusions only. */
         bool ApplyComponentConfiguration(const SDK::AActor* streamingSourceActor);
         /** Returns borrowed components from valid resident-level actors, omitting the two infrastructure actors. */
         std::vector<SDK::UActorComponent*> CollectResidentComponents(const SDK::AActor* streamingSourceActor) const;
@@ -102,17 +101,15 @@ namespace Services::Map::Terrain::Capture
         bool ApplyMeshExclusions(std::span<SDK::UActorComponent* const> components);
         /** Compares the component's top-level mesh object path with the configured exact paths. */
         bool MatchesExcludedMesh(const SDK::UStaticMeshComponent* component) const;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Logs inventory size and authored local-light totals, registration and render-state readiness. */
-        void ObserveAuthoredLocalLightReadiness(std::span<SDK::UActorComponent* const> components) const;
-#endif
         /** Configures independent rendering, opaque target clear and manual final-color output. */
         void ConfigureResources();
+        /** Sets capture-local native standard bloom parameters. */
+        void ConfigurePostProcessing();
         /** Writes the explicit reversed-Z slab matrix and disables automatic plane/view adjustments. */
         void ConfigureProjection();
         /** Applies named view flags through the native setter without retaining SDK array storage. */
         void ConfigureBackground();
-        /** Submits the warm-up or final scene, or begins BGRA readback after the final submission fence. */
+        /** Submits the warm-up or final scene, or begins HDR readback after the final submission fence. */
         void AdvanceSubmission();
         /** Records outstanding scene work and orders the submitted capture behind the native fence. */
         void SubmitSceneCapture();
@@ -120,8 +117,13 @@ namespace Services::Map::Terrain::Capture
         void AdvanceReadback();
         /** Constructs validated immutable output using only the authoritative terrain encoder. */
         bool CompleteImage();
-        /** Transfers only the transient raw pixels retained for the enabled diagnostic export. */
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Logs phase durations through immutable image construction, including encoding from encodeStart. */
+        void LogCaptureTiming(std::chrono::steady_clock::time_point encodeStart) const;
+        /** Encodes source-resolution diagnostic samples after production persistence. */
+        static std::vector<std::uint8_t> EncodeSupersampledDiagnosticRgb(
+            std::span<const float> samples, bool sRgb);
+        /** Transfers transient pixels retained for the enabled diagnostic export. */
         TerrainCaptureDiagnosticPixels TakeDiagnosticPixels() noexcept;
 #endif
         /** Detaches/destroys only capture-owned objects, then fences their deferred render cleanup. */
@@ -153,6 +155,12 @@ namespace Services::Map::Terrain::Capture
         bool sceneCaptureAttempted_ = false;
         bool advancing_ = false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        std::chrono::steady_clock::time_point preparationStart_;
+        std::chrono::steady_clock::time_point initialSubmissionStart_;
+        std::chrono::steady_clock::time_point initialSubmissionEnd_;
+        std::chrono::steady_clock::time_point finalSubmissionStart_;
+        std::chrono::steady_clock::time_point readbackStart_;
+        std::chrono::steady_clock::time_point readbackEnd_;
         bool retainDiagnosticPixels_ = false;
         TerrainCaptureDiagnosticPixels diagnosticPixels_;
 #endif

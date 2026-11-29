@@ -1,7 +1,8 @@
-// Owns one BGRA8 terrain target readback and temporary packed opaque RGB acquisition data.
+// Owns one RGBA16F terrain target readback and temporary packed linear RGB acquisition data.
 // Native texture/copy/callback ownership follows the established Building Map readback mechanism.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -48,10 +49,14 @@ namespace Services::Map::Terrain::Capture
         bool HasPendingCallbackOwner() const noexcept;
         /** Observes the readback result without advancing or releasing any native ownership. */
         Status GetStatus() const noexcept;
-        /** Returns packed RGB rows only after successful readback and full native retirement. */
-        const std::vector<std::uint8_t>& Pixels() const noexcept;
-        /** Transfers retired packed RGB pixels to a synchronous consumer without retaining another copy. */
-        std::vector<std::uint8_t> TakePixels() noexcept;
+        /** Returns packed linear RGB rows only after successful readback and full native retirement. */
+        const std::vector<float>& Pixels() const noexcept;
+        /** Transfers retired packed linear RGB pixels to a synchronous consumer without retaining another copy. */
+        std::vector<float> TakePixels() noexcept;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Returns the GPU poll timestamp after successful completion and callback retirement. */
+        std::chrono::steady_clock::time_point GetObservedGpuCompletion() const noexcept;
+#endif
         /** Releases temporary RGB/state only after native retirement, otherwise preserves all owners. */
         bool Reset() noexcept;
 
@@ -65,7 +70,7 @@ namespace Services::Map::Terrain::Capture
         /** Waits and retires an accepted GPU copy only for explicit lifecycle teardown. */
         static void ExecuteSynchronousRetirement(const std::shared_ptr<State>& state,
             FRHICommandListImmediate& commandList);
-        /** Acquires the texture, validates BGRA8/dimensions/samples and constructs one native readback. */
+        /** Acquires the texture, validates RGBA16F/dimensions/samples and constructs one native readback. */
         static void SubmitCopy(const std::shared_ptr<State>& state, FRHICommandListImmediate& commandList);
         /** Applies established shader-resource/copy-source transitions around the native texture copy. */
         static void CopyWithTransitions(const std::shared_ptr<State>& state, FRHICommandListImmediate& commandList);
@@ -73,7 +78,7 @@ namespace Services::Map::Terrain::Capture
         static void CopyCompletedPixels(const std::shared_ptr<State>& state);
         /** Blocks on the accepted GPU copy fence only when synchronous teardown was explicitly requested. */
         static bool WaitForGpuCopy(const std::shared_ptr<State>& state, FRHICommandListImmediate& commandList);
-        /** Converts padded native BGRA rows to packed opaque RGB in unchanged top-to-bottom row order. */
+        /** Converts padded native RGBA16F rows to packed linear RGB in unchanged top-to-bottom row order. */
         static bool CopyRows(const std::shared_ptr<State>& state, const std::uint8_t* mapped,
             std::int32_t pitchPixels, std::int32_t bufferHeight);
         /** Releases the completed/pre-copy native objects on the render thread and publishes the result. */

@@ -175,6 +175,7 @@ namespace Services::Map::Terrain::Capture
         bool advancing_ = false;
         bool retirementRequested_ = false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        std::chrono::steady_clock::time_point cellStreamingStart_{};
         std::chrono::steady_clock::time_point actorInitializationStarted_{};
         std::chrono::steady_clock::time_point lastProgressReport_{};
         std::string_view lastProgressPhase_; // Borrows static phase names.

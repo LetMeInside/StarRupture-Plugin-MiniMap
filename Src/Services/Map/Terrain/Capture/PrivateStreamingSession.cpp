@@ -203,7 +203,7 @@ namespace Services::Map::Terrain::Capture
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    /** Moves short-lived raw RGB samples to the current TerrainService consumer. */
+    /** Moves short-lived diagnostic samples to the current TerrainService consumer. */
     TerrainCaptureDiagnosticPixels PrivateStreamingSession::TakeCompletedDiagnosticPixels() noexcept
     {
         auto pixels = std::move(completedDiagnosticPixels_);
@@ -601,6 +601,9 @@ namespace Services::Map::Terrain::Capture
         }
         if (status_ == Status::Retiring)
             return;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto initializationStart = std::chrono::steady_clock::now();
+#endif
         const bool initialized = InitializeWorld();
         if (status_ == Status::Retiring)
             return;
@@ -617,12 +620,23 @@ namespace Services::Map::Terrain::Capture
             return;
         }
         Retain(hlodSubsystem);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto sourceSetupStart = std::chrono::steady_clock::now();
+#endif
         if (!CreateSource())
             return;
         if (status_ != Status::Retiring)
         {
             status_ = Status::Streaming;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            cellStreamingStart_ = std::chrono::steady_clock::now();
+            using Milliseconds = std::chrono::duration<double, std::milli>;
+            if (auto* log = MiniMap::Services::TryLog())
+                MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                    "MiniMap: private terrain setup timing generation=%llu worldInitializationMs=%.2f sourceSetupMs=%.2f",
+                    static_cast<unsigned long long>(generation_),
+                    Milliseconds(sourceSetupStart - initializationStart).count(),
+                    Milliseconds(cellStreamingStart_ - sourceSetupStart).count());
             ReportProgress("streaming_private_levels");
 #endif
         }
@@ -691,6 +705,12 @@ namespace Services::Map::Terrain::Capture
         {
             actorInitializationStarted_ = std::chrono::steady_clock::now();
             actorInitializationStartedValid_ = true;
+            if (auto* log = MiniMap::Services::TryLog())
+                MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                    "MiniMap: private terrain cell timing generation=%llu cellLoadAndActivationMs=%.2f",
+                    static_cast<unsigned long long>(generation_),
+                    std::chrono::duration<double, std::milli>(
+                        actorInitializationStarted_ - cellStreamingStart_).count());
         }
 #endif
         for (auto* level : world_->Levels)
