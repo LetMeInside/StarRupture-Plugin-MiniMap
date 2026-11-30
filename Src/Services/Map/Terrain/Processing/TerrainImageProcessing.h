@@ -5,6 +5,7 @@
 #include "../Cache/TerrainCacheIdentity.h"
 #include "../ITerrainDataProvider.h"
 #include <chrono>
+#include <cstddef>
 #include <condition_variable>
 #include <cstdint>
 #include <filesystem>
@@ -35,7 +36,8 @@ namespace Services::Map::Terrain::Processing
             ITerrainDataProvider::CaptureDefinition Definition;
             Cache::TerrainCacheIdentity CacheIdentity;
             bool DiagnosticPathUnavailable = false;
-            std::vector<float> CapturePixels;
+            std::unique_ptr<std::uint16_t[]> CapturePixels;
+            std::size_t CapturePixelCount = 0;
             Cache::TerrainFileCache* FileCache = nullptr;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             bool ExportDiagnostics = false;
@@ -120,16 +122,18 @@ namespace Services::Map::Terrain::Processing
         static std::shared_ptr<const TerrainImage> CreateImage(Job& job, Result& result,
             std::vector<std::uint8_t>& finalPixels);
         /** Converts each integer HDR footprint using the existing transfer and output channel semantics. */
-        static bool DownsamplePixels(std::span<const float> capturePixels,
+        static bool DownsamplePixels(std::span<const std::uint16_t> capturePixels,
             const ITerrainDataProvider::CaptureDefinition& definition,
             std::vector<std::uint8_t>& finalPixels);
         /** Converts an equal-resolution input without spatial averaging. */
-        static void ConvertEqualResolutionPixels(std::span<const float> capturePixels,
+        static void ConvertEqualResolutionPixels(std::span<const std::uint16_t> capturePixels,
             std::size_t pixelCount, bool sRgb, bool rgba8, std::vector<std::uint8_t>& finalPixels);
         /** Averages each integer footprint in linear HDR before the existing output transfer. */
-        static void DownsampleIntegerFootprints(std::span<const float> capturePixels,
+        static void DownsampleIntegerFootprints(std::span<const std::uint16_t> capturePixels,
             std::uint32_t captureWidth, std::uint32_t finalWidth, std::uint32_t finalHeight,
             std::uint32_t ratio, bool sRgb, bool rgba8, std::vector<std::uint8_t>& finalPixels);
+        /** Decodes one IEEE binary16 sample with the same finite-value handling as the prior readback. */
+        static float DecodeHalfFloat(std::uint16_t sample) noexcept;
         /** Applies the exact existing oriented inclusion-box union at output pixel centers. */
         static bool ApplyInclusionMask(std::span<std::uint8_t> pixels,
             std::uint32_t width, std::uint32_t height,

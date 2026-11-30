@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <exception>
+#include <string_view>
 #include <utility>
 
 namespace MiniMapTerrainProfile
@@ -293,5 +294,357 @@ namespace MiniMapTerrainProfile
         }
 
     };
+
+    /** Aggregates the four private-capture call levels and their focused child timings on the game thread. */
+    class CaptureAdvancementDiagnostics final
+    {
+    public:
+        /** Names only the approved capture entry points and synchronous operations needed to explain them. */
+        enum class Node : size_t
+        {
+            BatchRequest, ServiceAdvance, SessionAdvance, CaptureAdvance,
+            BatchValidation, CacheAdmission, RootRequest, WorldInitialization, NativeWorldInit,
+            WorldComponentUpdate, SourceSetup, PartitionUpdate, LevelUpdate,
+            ResidencyCheck, ActorRouting, RetirementCleanup, CapturePreparation,
+            ComponentCollection, MeshExclusion, MeshPathMatching, ComponentRegistration,
+            HideComponent, SceneSubmit, FencePoll, ReadbackAdvance, Count
+        };
+
+        /** Copies transient gameplay labels into fixed storage; no engine or service pointer is retained. */
+        struct Context
+        {
+            std::array<char, 96> CaptureLevel{};
+            std::array<char, 40> SessionPhase{};
+            std::array<char, 40> CapturePhase{};
+
+            /** Replaces only labels supplied by this scope, preserving inherited parent context. */
+            void Set(std::string_view captureLevel, std::string_view sessionPhase,
+                std::string_view capturePhase) noexcept
+            {
+                CopyLabel(CaptureLevel, captureLevel);
+                CopyLabel(SessionPhase, sessionPhase);
+                CopyLabel(CapturePhase, capturePhase);
+            }
+
+        private:
+            /** Copies one bounded label and always leaves it null-terminated. */
+            template<size_t Size>
+            static void CopyLabel(std::array<char, Size>& destination, std::string_view source) noexcept
+            {
+                if (source.empty())
+                    return;
+                const size_t count = (std::min)(source.size(), Size - 1);
+                for (size_t index = 0; index < count; ++index)
+                    destination[index] = source[index];
+                destination[count] = '\0';
+                for (size_t index = count + 1; index < Size; ++index)
+                    destination[index] = '\0';
+            }
+        };
+
+    private:
+        /** Retains bounded inclusive/exclusive timings for one node within one slow call. */
+        struct Metric
+        {
+            uint64_t Calls = 0;
+            double TotalMs = 0.0;
+            double MaximumMs = 0.0;
+            double ExclusiveMs = 0.0;
+
+            /** Adds one completed scope without allocating or logging. */
+            void Add(double elapsedMs, double exclusiveMs) noexcept
+            {
+                ++Calls;
+                TotalMs += elapsedMs;
+                MaximumMs = (std::max)(MaximumMs, elapsedMs);
+                ExclusiveMs += exclusiveMs;
+            }
+
+            /** Merges one nested node's local aggregate into its parent evidence. */
+            void Merge(const Metric& other) noexcept
+            {
+                Calls += other.Calls;
+                TotalMs += other.TotalMs;
+                MaximumMs = (std::max)(MaximumMs, other.MaximumMs);
+                ExclusiveMs += other.ExclusiveMs;
+            }
+        };
+
+        /** Stores per-entry-point totals and overlapping duration-threshold counts. */
+        struct CallMetric final : Metric
+        {
+            std::array<uint64_t, 4> Exceedances{};
+
+            /** Counts every strict threshold exceedance for one completed call. */
+            void AddCall(double elapsedMs, double exclusiveMs) noexcept
+            {
+                Add(elapsedMs, exclusiveMs);
+                constexpr std::array<double, 4> Thresholds{10.0, 100.0, 500.0, 1000.0};
+                for (size_t index = 0; index < Thresholds.size(); ++index)
+                    if (elapsedMs > Thresholds[index])
+                        ++Exceedances[index];
+            }
+        };
+
+        /** Preserves one slow invocation's labels and nested numeric timings in bounded storage. */
+        struct SlowCall final
+        {
+            bool Occupied = false;
+            Node Kind = Node::BatchRequest;
+            uint64_t UnixTimestampMs = 0;
+            double DurationMs = 0.0;
+            Context Labels{};
+            std::array<Metric, size_t(Node::Count)> Nested{};
+        };
+
+    public:
+        /** Measures one call or child operation and records it into the active parent scope. */
+        class Scope final
+        {
+        public:
+            /** Starts at the call boundary and inherits copied labels from the active parent. */
+            Scope(CaptureAdvancementDiagnostics& diagnostics, Node node) noexcept
+                : diagnostics_(&diagnostics), node_(node), parent_(CaptureAdvancementDiagnostics::Top),
+                    started_(Clock::now())
+            {
+                if (parent_)
+                    labels_ = parent_->labels_;
+                CaptureAdvancementDiagnostics::Top = this;
+            }
+
+            /** Starts a scope with copied context labels while preserving any unspecified parent label. */
+            Scope(CaptureAdvancementDiagnostics& diagnostics, Node node, std::string_view captureLevel,
+                std::string_view sessionPhase, std::string_view capturePhase) noexcept
+                : Scope(diagnostics, node)
+            {
+                labels_.Set(captureLevel, sessionPhase, capturePhase);
+            }
+
+            /** Prevents scopes from moving while the thread-local nesting chain refers to them. */
+            Scope(const Scope&) = delete;
+
+            /** Prevents replacing a scope while nested timings refer to it. */
+            Scope& operator=(const Scope&) = delete;
+
+            /** Closes the timing even on early return or exception unwinding. */
+            ~Scope() noexcept
+            {
+                End();
+            }
+
+            /** Updates copied context after admission resolves the actual next capture. */
+            void SetContext(std::string_view captureLevel, std::string_view sessionPhase,
+                std::string_view capturePhase) noexcept
+            {
+                labels_.Set(captureLevel, sessionPhase, capturePhase);
+            }
+
+            /** Returns the completed synchronous scope duration for the owning diagnostic detail. */
+            double ElapsedMilliseconds() const noexcept
+            {
+                return elapsedMs_;
+            }
+
+            /** Closes the scope early so its completed duration can feed a focused detail aggregate. */
+            void Finish() noexcept
+            {
+                End();
+            }
+
+        private:
+            friend class CaptureAdvancementDiagnostics;
+
+            /** Records one duration, folds child data upward, and checks the periodic report boundary. */
+            void End() noexcept
+            {
+                if (!diagnostics_)
+                    return;
+                const double elapsedMs = Milliseconds(Clock::now() - started_);
+                elapsedMs_ = elapsedMs;
+                const double exclusiveMs = (std::max)(0.0, elapsedMs - childrenMs_);
+                auto* completedDiagnostics = diagnostics_;
+                completedDiagnostics->Record(*this, elapsedMs, exclusiveMs);
+                CaptureAdvancementDiagnostics::Top = parent_;
+                diagnostics_ = nullptr;
+                if (!parent_)
+                {
+                    completedDiagnostics->ReportIfDue();
+                    if (node_ == Node::ServiceAdvance)
+                    {
+                        completedDiagnostics->lastServiceCallbackReturn_ = Clock::now();
+                        completedDiagnostics->lastServiceCallbackReturnValid_ = true;
+                    }
+                }
+            }
+
+            CaptureAdvancementDiagnostics* diagnostics_ = nullptr;
+            Node node_;
+            Scope* parent_ = nullptr;
+            Clock::time_point started_{};
+            double childrenMs_ = 0.0;
+            double elapsedMs_ = 0.0;
+            Context labels_{};
+            std::array<Metric, size_t(Node::Count)> nested_{};
+        };
+
+        /** Records entry-to-entry spacing separately from time spent inside the service callback. */
+        void ObserveServiceCallback() noexcept
+        {
+            const auto now = Clock::now();
+            if (lastServiceCallbackValid_)
+            {
+                const double intervalMs = Milliseconds(now - lastServiceCallback_);
+                serviceEntryIntervals_.AddCall(intervalMs, intervalMs);
+            }
+            if (lastServiceCallbackReturnValid_)
+            {
+                const double gapMs = Milliseconds(now - lastServiceCallbackReturn_);
+                serviceIdleGaps_.AddCall(gapMs, gapMs);
+            }
+            lastServiceCallback_ = now;
+            lastServiceCallbackValid_ = true;
+        }
+
+    private:
+        /** Records completed scopes and copies only slow-call evidence into the fixed ring. */
+        void Record(Scope& scope, double elapsedMs, double exclusiveMs) noexcept
+        {
+            const size_t nodeIndex = size_t(scope.node_);
+            if (nodeIndex < CallMetrics.size())
+                CallMetrics[nodeIndex].AddCall(elapsedMs, exclusiveMs);
+            if (scope.parent_)
+            {
+                scope.parent_->childrenMs_ += elapsedMs;
+                scope.parent_->nested_[nodeIndex].Add(elapsedMs, exclusiveMs);
+                for (size_t index = 0; index < scope.nested_.size(); ++index)
+                    scope.parent_->nested_[index].Merge(scope.nested_[index]);
+            }
+            if (nodeIndex < CallMetrics.size() && elapsedMs > 10.0)
+                RetainSlowCall(scope, elapsedMs);
+        }
+
+        /** Retains at most eight slow calls, replacing the shortest retained sample when needed. */
+        void RetainSlowCall(const Scope& scope, double elapsedMs) noexcept
+        {
+            size_t destination = SlowCalls.size();
+            for (size_t index = 0; index < SlowCalls.size(); ++index)
+            {
+                if (!SlowCalls[index].Occupied)
+                {
+                    destination = index;
+                    break;
+                }
+            }
+            if (destination == SlowCalls.size())
+            {
+                destination = 0;
+                for (size_t index = 1; index < SlowCalls.size(); ++index)
+                    if (SlowCalls[index].DurationMs < SlowCalls[destination].DurationMs)
+                        destination = index;
+                if (elapsedMs <= SlowCalls[destination].DurationMs)
+                    return;
+            }
+            SlowCall& sample = SlowCalls[destination];
+            sample = {};
+            sample.Occupied = true;
+            sample.Kind = scope.node_;
+            sample.UnixTimestampMs = static_cast<uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(
+                (std::chrono::system_clock::now() -
+                    std::chrono::duration_cast<std::chrono::system_clock::duration>(
+                        std::chrono::duration<double, std::milli>(elapsedMs))).time_since_epoch()).count());
+            sample.DurationMs = elapsedMs;
+            sample.Labels = scope.labels_;
+            sample.Nested = scope.nested_;
+        }
+
+        /** Emits one bounded ten-second summary and its retained slow-call details. */
+        void ReportIfDue() noexcept
+        {
+            const auto now = Clock::now();
+            if (now - reportStarted_ < std::chrono::seconds(10))
+                return;
+            Text summary;
+            summary.Append("MiniMap: TerrainCaptureTiming intervalMs=%.3f serviceEntryInterval=count:%llu total:%.3f mean:%.3f max:%.3f >10:%llu >100:%llu >500:%llu >1000:%llu serviceIdleGap=count:%llu total:%.3f mean:%.3f max:%.3f >10:%llu >100:%llu >500:%llu >1000:%llu",
+                Milliseconds(now - reportStarted_), serviceEntryIntervals_.Calls,
+                serviceEntryIntervals_.TotalMs, Mean(serviceEntryIntervals_),
+                serviceEntryIntervals_.MaximumMs, serviceEntryIntervals_.Exceedances[0],
+                serviceEntryIntervals_.Exceedances[1], serviceEntryIntervals_.Exceedances[2],
+                serviceEntryIntervals_.Exceedances[3], serviceIdleGaps_.Calls,
+                serviceIdleGaps_.TotalMs, Mean(serviceIdleGaps_), serviceIdleGaps_.MaximumMs,
+                serviceIdleGaps_.Exceedances[0], serviceIdleGaps_.Exceedances[1],
+                serviceIdleGaps_.Exceedances[2], serviceIdleGaps_.Exceedances[3]);
+            AppendCallMetric(summary, "batchRequest", CallMetrics[0]);
+            AppendCallMetric(summary, "serviceAdvance", CallMetrics[1]);
+            AppendCallMetric(summary, "sessionAdvance", CallMetrics[2]);
+            AppendCallMetric(summary, "captureAdvance", CallMetrics[3]);
+            summary.Emit();
+            for (const auto& sample : SlowCalls)
+                if (sample.Occupied)
+                    EmitSlowCall(sample);
+            CallMetrics = {};
+            serviceEntryIntervals_ = {};
+            serviceIdleGaps_ = {};
+            SlowCalls = {};
+            reportStarted_ = Clock::now();
+        }
+
+        /** Appends one call aggregate with inclusive/exclusive totals and strict exceedance counts. */
+        static void AppendCallMetric(Text& text, const char* label, const CallMetric& metric) noexcept
+        {
+            const double meanMs = Mean(metric);
+            text.Append(" %s=count:%llu inclusiveTotalMs:%.3f meanInclusiveMs:%.3f maxInclusiveMs:%.3f exclusiveTotalMs:%.3f >10:%llu >100:%llu >500:%llu >1000:%llu",
+                label, metric.Calls, metric.TotalMs, meanMs, metric.MaximumMs, metric.ExclusiveMs,
+                metric.Exceedances[0], metric.Exceedances[1], metric.Exceedances[2], metric.Exceedances[3]);
+        }
+
+        /** Emits one slow invocation with copied context and its nested inclusive/exclusive timings. */
+        static void EmitSlowCall(const SlowCall& sample) noexcept
+        {
+            Text text;
+            text.Append("MiniMap: TerrainCaptureSlowCall unixMs=%llu call=%s inclusiveMs=%.3f level=%s session=%s capture=%s nested=",
+                sample.UnixTimestampMs, NodeNames[size_t(sample.Kind)], sample.DurationMs,
+                sample.Labels.CaptureLevel.data(), sample.Labels.SessionPhase.data(),
+                sample.Labels.CapturePhase.data());
+            for (size_t index = 0; index < sample.Nested.size(); ++index)
+            {
+                const auto& metric = sample.Nested[index];
+                if (metric.Calls)
+                    text.Append("%s%s:%llu/inclusive:%.3f/exclusive:%.3f", index ? "," : "",
+                        NodeNames[index], metric.Calls, metric.TotalMs, metric.ExclusiveMs);
+            }
+            text.Emit();
+        }
+
+        /** Returns a safe mean for empty or populated timing aggregates. */
+        static double Mean(const Metric& metric) noexcept
+        {
+            return metric.Calls ? metric.TotalMs / static_cast<double>(metric.Calls) : 0.0;
+        }
+
+        static constexpr std::array<const char*, size_t(Node::Count)> NodeNames{
+            "batchRequest", "serviceAdvance", "sessionAdvance", "captureAdvance",
+            "batchValidation", "cacheAdmission", "rootRequest", "worldInit", "nativeWorldInit",
+            "worldComponents", "sourceSetup", "partitionUpdate", "levelUpdate",
+            "residencyCheck", "actorRouting", "retirementCleanup", "capturePreparation",
+            "componentCollection", "meshExclusion", "meshPathMatch", "componentRegistration", "hideComponent",
+            "sceneSubmit", "fencePoll", "readbackAdvance"
+        };
+
+        static_assert(NodeNames.size() == size_t(Node::Count));
+        static constexpr size_t SlowCallCapacity = 8;
+        std::array<CallMetric, 4> CallMetrics{};
+        std::array<SlowCall, SlowCallCapacity> SlowCalls{};
+        CallMetric serviceEntryIntervals_{};
+        CallMetric serviceIdleGaps_{};
+        Clock::time_point lastServiceCallback_{};
+        Clock::time_point lastServiceCallbackReturn_{};
+        bool lastServiceCallbackValid_ = false;
+        bool lastServiceCallbackReturnValid_ = false;
+        Clock::time_point reportStarted_ = Clock::now();
+        static inline thread_local Scope* Top = nullptr;
+    };
+
+    /** Shares one fixed-size capture timing aggregate across the existing client terrain diagnostics. */
+    inline CaptureAdvancementDiagnostics CaptureAdvancement;
 }
 #endif

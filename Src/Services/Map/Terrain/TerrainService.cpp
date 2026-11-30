@@ -1,6 +1,7 @@
 // Coordinates terrain selection, immutable encoded-image delivery and opaque private capture-session requests.
 // Native capture and residency operations remain owned by the existing capture session classes.
 #include "TerrainService.h"
+#include "Map/Terrain/TerrainProfile.h"
 #include "Acquisition/TerrainImageAcquisition.h"
 #include "Processing/TerrainBc1Codec.h"
 #include "Processing/TerrainImageProcessing.h"
@@ -11,6 +12,7 @@
 #endif
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
 #include <chrono>
+#include <string_view>
 #endif
 
 #include <limits>
@@ -290,11 +292,25 @@ namespace Services::Map::Terrain
         SDK::UWorld* gameplayWorld, MiniMap::Services::INativeHooks& hooks)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope timing(
+            MiniMapTerrainProfile::CaptureAdvancement,
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::BatchRequest,
+            definitions.empty() ? std::string_view{} : definitions.front().Page.CollectionKey,
+            "batch_admission", "");
         const auto admissionStart = std::chrono::steady_clock::now();
 #endif
         if (privateCaptureBatch_.Status == CaptureBatchStatus::Running) return false;
         std::string validationError;
-        if (!ValidatePrivateCaptureBatch(definitions, validationError))
+        bool validBatch = false;
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope validationTiming(
+                MiniMapTerrainProfile::CaptureAdvancement,
+                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::BatchValidation);
+#endif
+            validBatch = ValidatePrivateCaptureBatch(definitions, validationError);
+        }
+        if (!validBatch)
         {
             privateCaptureBatch_ = {};
             privateCaptureBatch_.Status = CaptureBatchStatus::Failed;
@@ -319,7 +335,16 @@ namespace Services::Map::Terrain
             privateCaptureBatch_.Definitions = definitions;
             privateCaptureBatch_.Context = *session_;
             privateCaptureBatch_.GameplayWorld = gameplayWorld;
-            if (!CheckPrivateCaptureBatchCache()) return false;
+            bool cacheAccepted = false;
+            {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope cacheTiming(
+                    MiniMapTerrainProfile::CaptureAdvancement,
+                    MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::CacheAdmission);
+#endif
+                cacheAccepted = CheckPrivateCaptureBatchCache();
+            }
+            if (!cacheAccepted) return false;
         }
         catch (const std::exception& error)
         {
@@ -345,6 +370,12 @@ namespace Services::Map::Terrain
         privateCaptureBatch_.Phase = CaptureBatchPhase::AwaitingResidency;
         const auto& firstMissing = privateCaptureBatch_.Definitions[
             privateCaptureBatch_.MissingDefinitionIndices.front()];
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        timing.SetContext(firstMissing.Page.CollectionKey, "batch_admission", "");
+        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope rootRequestTiming(
+            MiniMapTerrainProfile::CaptureAdvancement,
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::RootRequest);
+#endif
         return SubmitPrivateCaptureResidency(firstMissing, gameplayWorld, hooks);
     }
 
@@ -929,6 +960,16 @@ namespace Services::Map::Terrain
     /** Remains inert during ordinary terrain use; retirement advances independently of provider/image admission. */
     void TerrainService::AdvancePrivateStreaming()
     {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        MiniMapTerrainProfile::CaptureAdvancement.ObserveServiceCallback();
+        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope timing(
+            MiniMapTerrainProfile::CaptureAdvancement,
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::ServiceAdvance,
+            privateStreaming_ && !privateStreaming_->GetDiagnosticCaptureLevel().empty()
+                ? privateStreaming_->GetDiagnosticCaptureLevel()
+                : GetCurrentCaptureDiagnosticLevel(),
+            privateStreaming_ ? privateStreaming_->GetDiagnosticPhaseName() : "no_session", "");
+#endif
         try
         {
             if (privateStreaming_) privateStreaming_->Advance();
@@ -956,6 +997,22 @@ namespace Services::Map::Terrain
             throw;
         }
     }
+
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Copies only the next requested page label; the diagnostics owner stores it in fixed memory. */
+    std::string_view TerrainService::GetCurrentCaptureDiagnosticLevel() const noexcept
+    {
+        if (privateCaptureBatch_.Status != CaptureBatchStatus::Running)
+            return {};
+        if (privateCaptureBatch_.NextMissingIndex >= privateCaptureBatch_.MissingDefinitionIndices.size())
+            return {};
+        const auto definitionIndex = privateCaptureBatch_.MissingDefinitionIndices[
+            privateCaptureBatch_.NextMissingIndex];
+        if (definitionIndex >= privateCaptureBatch_.Definitions.size())
+            return {};
+        return privateCaptureBatch_.Definitions[definitionIndex].Page.CollectionKey;
+    }
+#endif
 
     /** Logical cancellation never destroys the native session or its callback owners. */
     void TerrainService::RetirePrivateStreaming()
@@ -1001,20 +1058,22 @@ namespace Services::Map::Terrain
             privateStreaming_->GetCaptureResultStatus() !=
                 Capture::PrivateStreamingSession::CaptureResultStatus::Processing)
             return;
-        auto pixels = privateStreaming_->TakeProcessingPixels();
-        if (pixels.empty() || !session_ || !privateCaptureDefinition_ ||
+        std::size_t pixelCount = 0;
+        auto pixels = privateStreaming_->TakeProcessingPixels(pixelCount);
+        if (!pixels || pixelCount == 0 || !session_ || !privateCaptureDefinition_ ||
             nextProcessingRequestId_ == (std::numeric_limits<std::uint64_t>::max)())
         {
             privateStreaming_->CompleteImageProcessing(nullptr, "Terrain CPU work could not be admitted.");
             return;
         }
-        if (!TrySubmitImageProcessing(std::move(pixels)))
+        if (!TrySubmitImageProcessing(std::move(pixels), pixelCount))
             privateStreaming_->CompleteImageProcessing(nullptr,
                 "Terrain CPU processing job could not be created or admitted.");
     }
 
     /** Copies stable request/cache/export values and admits one moved-pixel worker job. */
-    bool TerrainService::TrySubmitImageProcessing(std::vector<float>&& pixels)
+    bool TerrainService::TrySubmitImageProcessing(
+        std::unique_ptr<std::uint16_t[]>&& pixels, std::size_t pixelCount)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto dispatchStart = std::chrono::steady_clock::now();
@@ -1028,6 +1087,7 @@ namespace Services::Map::Terrain
             job.Definition = *privateCaptureDefinition_;
             CreateCaptureCacheIdentity(job.Definition, job.CacheIdentity);
             job.CapturePixels = std::move(pixels);
+            job.CapturePixelCount = pixelCount;
             job.FileCache = fileCache_.get();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             job.CaptureAdmissionAt = privateCaptureStart_;
@@ -1153,7 +1213,7 @@ namespace Services::Map::Terrain
         if (auto* log = MiniMap::Services::TryLog())
         {
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                "MiniMap: terrain CPU processing source=%s gameThreadDispatchMs=%.2f workerStartDelayMs=%.2f conversionMs=%.2f maskingMs=%.2f encodeSealMs=%.2f cpuProcessingMs=%.2f workerExecutionMs=%.2f completionToAcceptanceMs=%.2f gameThreadAcceptanceMs=%.2f admissionToWorkerCompletionMs=%.2f cachePersistenceMs=%.2f cacheLockWaitMs=%.2f cacheLockHeldWorkMs=%.2f cacheFileOperationMs=%.2f diagnosticExportMs=%.2f",
+                "MiniMap: terrain CPU processing source=%s gameThreadDispatchMs=%.2f workerStartDelayMs=%.2f halfFloatConversionDownsampleTransferMs=%.2f maskingMs=%.2f encodeSealMs=%.2f cpuProcessingMs=%.2f workerExecutionMs=%.2f completionToAcceptanceMs=%.2f gameThreadAcceptanceMs=%.2f admissionToWorkerCompletionMs=%.2f cachePersistenceMs=%.2f cacheLockWaitMs=%.2f cacheLockHeldWorkMs=%.2f cacheFileOperationMs=%.2f diagnosticExportMs=%.2f",
                 sourceId.c_str(), dispatchMs, dispatchToStartMs, conversionMs, inclusionMaskMs,
                 encodeAndSealMs, cpuProcessingMs, workerExecutionMs,
                 completionToAcceptanceMs, acceptanceMs, admissionToWorkerCompletionMs, cachePersistenceMs,

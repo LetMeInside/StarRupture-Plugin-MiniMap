@@ -17,6 +17,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <filesystem>
 #include <system_error>
@@ -437,6 +438,8 @@ namespace Services::Map::Terrain
         bool MatchesCaptureCacheIdentity(const Cache::TerrainCacheIdentity& identity,
             const ITerrainDataProvider::CaptureDefinition& definition) const;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Returns the next admitted output label for copied capture-timing context. */
+        std::string_view GetCurrentCaptureDiagnosticLevel() const noexcept;
         /** Skips native-resolution diagnostics when identical opaque RGBA8 already preserves them exactly. */
         static bool HasDistinctPreCompressionDiagnostic(
             const ITerrainDataProvider::CaptureDefinition& definition) noexcept;
@@ -522,7 +525,7 @@ namespace Services::Map::Terrain
         /** Transfers readback pixels into the sole worker using copied definition/cache/export values. */
         void SubmitPendingImageProcessing();
         /** Builds and admits the sole worker job from already transferred CPU pixels. */
-        bool TrySubmitImageProcessing(std::vector<float>&& pixels);
+        bool TrySubmitImageProcessing(std::unique_ptr<std::uint16_t[]>&& pixels, std::size_t pixelCount);
         /** Accepts a worker result only when its request and gameplay generation are still current. */
         void AcceptCompletedImageProcessing();
         /** Confirms one pending service capture still belongs to the worker's returned session identity. */

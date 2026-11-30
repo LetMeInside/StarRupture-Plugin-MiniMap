@@ -40,9 +40,7 @@
 #include "Native/RHITextureAcquisition.h"
 #include "Services/Map/Buildings/Capture/ReadbackFenceAccessor.h"
 #include <RHITransition.h>
-#include <Math/Float16.h>
 #include <atomic>
-#include <cmath>
 #include <cstring>
 #include <exception>
 #include <limits>
@@ -50,7 +48,7 @@
 
 namespace Services::Map::Terrain::Capture
 {
-    /** Callback-owned RHI references and temporary RGB; outcome publication never releases ownership early. */
+    /** Callback-owned RHI references and raw HDR rows; completion never releases ownership early. */
     struct TerrainImageReadback::State final
     {
         std::atomic<Status> Current{Status::Pending};
@@ -65,13 +63,17 @@ namespace Services::Map::Terrain::Capture
         FRHIGPUTextureReadback* Readback = nullptr;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         std::chrono::steady_clock::time_point ObservedGpuCompletion;
-        double MapAndConversionMs = 0.0;
+        double ReadbackLockMs = 0.0;
+        double RowCopyMs = 0.0;
+        double ReadbackUnlockMs = 0.0;
+        double NativeRetirementMs = 0.0;
 #endif
         bool CopySubmitted = false; // Accessed only by serialized render callbacks.
         std::uint32_t Width = 0;
         std::uint32_t Height = 0;
         std::uint32_t CommandSpec = 0;
-        std::vector<float> Rgb;
+        std::unique_ptr<std::uint16_t[]> Rgba16f;
+        std::size_t ElementCount = 0;
     };
 
     /** Never abandons native or callable ownership when retirement cannot be acknowledged. */
@@ -105,7 +107,7 @@ namespace Services::Map::Terrain::Capture
             api->texture.memoryFree;
     }
 
-    /** Allocates RGB before mapping and borrows the unchanged target using the existing game-thread handoff. */
+    /** Allocates uninitialized RGBA16F CPU storage and borrows the unchanged target on the game thread. */
     bool TerrainImageReadback::Start(SDK::UTextureRenderTarget2D* target,
         std::uint32_t width, std::uint32_t height, bool drainOnly)
     {
@@ -132,9 +134,13 @@ namespace Services::Map::Terrain::Capture
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             const auto allocationStart = std::chrono::steady_clock::now();
 #endif
-            state->Rgb.resize(static_cast<std::size_t>(width) * height * 3u);
+            const auto pixelCount = static_cast<std::size_t>(width) * height;
+            if (pixelCount > (std::numeric_limits<std::size_t>::max)() / 4u)
+                return false;
+            state->ElementCount = pixelCount * 4u;
+            state->Rgba16f = std::make_unique_for_overwrite<std::uint16_t[]>(state->ElementCount);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            rgbAllocationMs_ = std::chrono::duration<double, std::milli>(
+            cpuBufferAllocationMs_ = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - allocationStart).count();
 #endif
         }
@@ -309,26 +315,38 @@ namespace Services::Map::Terrain::Capture
             MakeArrayView(&after, 1), ERHITransitionCreateFlags::None);
     }
 
-    /** Locks only a GPU-completed copy; RGB conversion cannot allocate or throw while staging is mapped. */
+    /** Locks only a GPU-completed copy and performs pitched row memcpy while staging is mapped. */
     void TerrainImageReadback::CopyCompletedPixels(const std::shared_ptr<State>& state)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        const auto mapStart = std::chrono::steady_clock::now();
+        auto callStart = std::chrono::steady_clock::now();
 #endif
         const auto* api = MiniMapNative::Get();
         int32 pitch = 0;
         int32 height = 0;
         const auto* mapped = static_cast<const std::uint8_t*>(api->texture.readbackLock(state->Readback, pitch, &height));
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        state->ReadbackLockMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - callStart).count();
+#endif
         if (!mapped)
         {
             Finish(state, Status::Failed);
             return;
         }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        callStart = std::chrono::steady_clock::now();
+#endif
         const bool copied = CopyRows(state, mapped, pitch, height);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        state->RowCopyMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - callStart).count();
+        callStart = std::chrono::steady_clock::now();
+#endif
         api->texture.readbackUnlock(state->Readback);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        state->MapAndConversionMs = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - mapStart).count();
+        state->ReadbackUnlockMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - callStart).count();
 #endif
         Finish(state, copied ? Status::Complete : Status::Failed);
     }
@@ -338,7 +356,8 @@ namespace Services::Map::Terrain::Capture
         std::int32_t pitchPixels, std::int32_t bufferHeight)
     {
         if (pitchPixels < static_cast<std::int32_t>(state->Width) ||
-            bufferHeight < static_cast<std::int32_t>(state->Height))
+            bufferHeight < static_cast<std::int32_t>(state->Height) || !state->Rgba16f ||
+            state->ElementCount != static_cast<std::size_t>(state->Width) * state->Height * 4u)
             return false;
         const auto pitchBytes = static_cast<std::size_t>(pitchPixels) * 4u * sizeof(std::uint16_t);
         if (pitchBytes > (std::numeric_limits<std::size_t>::max)() / state->Height)
@@ -346,25 +365,18 @@ namespace Services::Map::Terrain::Capture
         for (std::size_t row = 0; row < state->Height; ++row)
         {
             const auto* source = mapped + row * pitchBytes;
-            auto* destination = state->Rgb.data() + row * state->Width * 3u;
-            for (std::size_t column = 0; column < state->Width; ++column)
-            {
-                for (std::size_t channel = 0; channel < 3; ++channel)
-                {
-                    FFloat16 half;
-                    const auto offset = (column * 4u + channel) * sizeof(half.Encoded);
-                    std::memcpy(&half.Encoded, source + offset, sizeof(half.Encoded));
-                    const float linear = half.GetFloat();
-                    destination[column * 3u + channel] = std::isfinite(linear) ? linear : 0.0f;
-                }
-            }
+            auto* destination = state->Rgba16f.get() + row * state->Width * 4u;
+            std::memcpy(destination, source, static_cast<std::size_t>(state->Width) * 4u * sizeof(std::uint16_t));
         }
-        return true; // Alpha is discarded; the authoritative encoder emits opaque BC1.
+        return true;
     }
 
     /** Called only before a copy or after genuine GPU completion and unmapping, on the render thread. */
     void TerrainImageReadback::Finish(const std::shared_ptr<State>& state, Status result)
     {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto retirementStart = std::chrono::steady_clock::now();
+#endif
         const auto* api = MiniMapNative::Get();
         if (state->Readback)
         {
@@ -375,6 +387,10 @@ namespace Services::Map::Terrain::Capture
         state->Texture.SafeRelease();
         state->TargetResource = nullptr;
         state->ResourcesRetired.store(true, std::memory_order_release);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        state->NativeRetirementMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - retirementStart).count();
+#endif
         state->Current.store(result, std::memory_order_release);
     }
 
@@ -428,20 +444,14 @@ namespace Services::Map::Terrain::Capture
         return state_ ? state_->Current.load(std::memory_order_acquire) : Status::Idle;
     }
 
-    /** Does not expose raw storage while a native callback can still read or write it. */
-    const std::vector<float>& TerrainImageReadback::Pixels() const noexcept
+    /** Moves packed RGBA16F storage only after completion and native retirement are both acknowledged. */
+    std::unique_ptr<std::uint16_t[]> TerrainImageReadback::TakePixels(std::size_t& elementCount) noexcept
     {
-        static const std::vector<float> empty;
-        return state_ && IsRetired() && state_->Current.load(std::memory_order_acquire) == Status::Complete
-            ? state_->Rgb : empty;
-    }
-
-    /** Moves pixels only after complete GPU readback and native retirement have both been acknowledged. */
-    std::vector<float> TerrainImageReadback::TakePixels() noexcept
-    {
+        elementCount = 0;
         if (!state_ || !IsRetired() || state_->Current.load(std::memory_order_acquire) != Status::Complete)
-            return {};
-        return std::move(state_->Rgb);
+            return nullptr;
+        elementCount = std::exchange(state_->ElementCount, 0);
+        return std::move(state_->Rgba16f);
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -451,13 +461,40 @@ namespace Services::Map::Terrain::Capture
         return state_->ObservedGpuCompletion;
     }
 
-    /** Reads callback-owned timing after the result's release/acquire publication. */
-    double TerrainImageReadback::GetMapAndConversionMs() const noexcept
+    /** Reads callback-owned lock time after the result's release/acquire publication. */
+    double TerrainImageReadback::GetReadbackLockMs() const noexcept
     {
         if (!state_)
             return 0.0;
         static_cast<void>(state_->Current.load(std::memory_order_acquire));
-        return state_->MapAndConversionMs;
+        return state_->ReadbackLockMs;
+    }
+
+    /** Reads callback-owned row-copy time after the result's release/acquire publication. */
+    double TerrainImageReadback::GetRowCopyMs() const noexcept
+    {
+        if (!state_)
+            return 0.0;
+        static_cast<void>(state_->Current.load(std::memory_order_acquire));
+        return state_->RowCopyMs;
+    }
+
+    /** Reads callback-owned unlock time after the result's release/acquire publication. */
+    double TerrainImageReadback::GetReadbackUnlockMs() const noexcept
+    {
+        if (!state_)
+            return 0.0;
+        static_cast<void>(state_->Current.load(std::memory_order_acquire));
+        return state_->ReadbackUnlockMs;
+    }
+
+    /** Reads callback-owned native release time after the result's release/acquire publication. */
+    double TerrainImageReadback::GetNativeRetirementMs() const noexcept
+    {
+        if (!state_)
+            return 0.0;
+        static_cast<void>(state_->Current.load(std::memory_order_acquire));
+        return state_->NativeRetirementMs;
     }
 #endif
 
@@ -472,7 +509,7 @@ namespace Services::Map::Terrain::Capture
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         submissionCallMs_ = 0.0;
         targetAcquireMs_ = 0.0;
-        rgbAllocationMs_ = 0.0;
+        cpuBufferAllocationMs_ = 0.0;
 #endif
         return true;
     }

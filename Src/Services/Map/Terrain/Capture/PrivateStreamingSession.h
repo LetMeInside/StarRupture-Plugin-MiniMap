@@ -10,6 +10,7 @@
 #include <chrono>
 #include <string_view>
 #endif
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -46,8 +47,8 @@ namespace Services::Map::Terrain::Capture
         /** Admits one fresh image over ready residency; reports a stable rejection and transient deferral when supplied. */
         bool RequestCapture(const ITerrainDataProvider::CaptureDefinition& definition,
             std::uint64_t generation, const char** rejectionReason = nullptr, bool* deferred = nullptr);
-        /** Moves the completed-and-retired native readback pixels out of the capture owner once. */
-        std::vector<float> TakeProcessingPixels() noexcept;
+        /** Moves completed retired RGBA16F pixels out of the capture owner once. */
+        std::unique_ptr<std::uint16_t[]> TakeProcessingPixels(std::size_t& elementCount) noexcept;
         /** Publishes one worker result while this admitted capture remains eligible. */
         bool CompleteImageProcessing(std::shared_ptr<const TerrainImage> image, std::string failureReason);
         /** Transfers completed immutable image ownership while capture issuance remains open. */
@@ -70,6 +71,12 @@ namespace Services::Map::Terrain::Capture
         bool TryShutdown();
         /** Reports a passive state without progressing native work. */
         Status GetStatus() const noexcept { return status_; }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Returns the current lifecycle phase label for copied development timing context. */
+        const char* GetDiagnosticPhaseName() const noexcept;
+        /** Returns the active capture's copied page label without retaining its definition. */
+        std::string_view GetDiagnosticCaptureLevel() const noexcept;
+#endif
         /** Describes a logical failure/cancellation without implying successful resource retirement. */
         const std::string& GetReason() const noexcept { return reason_; }
     private:
@@ -87,6 +94,12 @@ namespace Services::Map::Terrain::Capture
             const char** rejectionReason, bool* deferred);
         /** Requires complete bindings, the native game thread and no native GC/purge; optionally reports the first blocker. */
         bool CanAdvance(const char** rejectionReason = nullptr) const;
+        /** Dispatches exactly one retained lifecycle phase during a scheduled advancement. */
+        void AdvanceCurrentPhase();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Maps the retained lifecycle state to a stable diagnostic label without touching native state. */
+        static const char* StatusName(Status status) noexcept;
+#endif
         /** Submits under reentrancy exclusion and converts interrupted native submission into retirement debt. */
         bool SubmitRoot();
         /** Excludes reentrant shutdown while request-specific waits execute native callbacks. */
@@ -160,7 +173,8 @@ namespace Services::Map::Terrain::Capture
         std::unique_ptr<PackageLoadOperation> rootLoad_;
         std::unique_ptr<TerrainImageCapture> capture_;
         std::shared_ptr<const TerrainImage> completedImage_;
-        std::vector<float> processingPixels_;
+        std::unique_ptr<std::uint16_t[]> processingPixels_;
+        std::size_t processingPixelCount_ = 0;
         CaptureResultStatus captureResultStatus_ = CaptureResultStatus::None;
         std::string captureResultReason_;
         WorldPartitionAdmissionHook hook_;

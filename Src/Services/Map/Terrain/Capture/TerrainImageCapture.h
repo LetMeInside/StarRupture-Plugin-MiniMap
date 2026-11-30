@@ -11,7 +11,7 @@
 #include <span>
 #include <string>
 #include <vector>
-namespace SDK { class UWorld; class AActor; class UStaticMeshComponent; class USceneCaptureComponent2D; class UTextureRenderTarget2D; }
+namespace SDK { class UWorld; class AActor; class UActorComponent; class UClass; class UStaticMeshComponent; class USceneCaptureComponent2D; class UTextureRenderTarget2D; }
 namespace Services::Map::Terrain { class TerrainService; }
 
 namespace Services::Map::Terrain::Capture
@@ -54,7 +54,7 @@ namespace Services::Map::Terrain::Capture
         /** Returns rejection/failure text without implying successful retirement. */
         const std::string& GetReason() const noexcept { return reason_; }
         /** Moves pixels only after successful readback completion and native readback retirement. */
-        std::vector<float> TakeProcessingPixels() noexcept;
+        std::unique_ptr<std::uint16_t[]> TakeProcessingPixels(std::size_t& elementCount) noexcept;
 
     private:
         friend class ::Services::Map::Terrain::TerrainService;
@@ -70,16 +70,46 @@ namespace Services::Map::Terrain::Capture
         /** Validates provider dimensions and returns the native capture extent. */
         static bool GetCaptureDimensions(const ITerrainDataProvider::CaptureDefinition& definition,
             std::uint32_t& widthPixels, std::uint32_t& heightPixels) noexcept;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Maps capture progression state to a stable development timing label. */
+        static const char* StatusName(Status status) noexcept;
+#endif
         /** Rejects geometry unsupported by this fixed downward view and unrepresentable projection values. */
         static bool IsGeometrySupported(const ITerrainDataProvider::CaptureDefinition& definition);
         /** Creates and retains an actor, capture component and native render target. */
         bool CreateResources();
+        /** Separates native resource construction from the existing component exclusion pass. */
+        bool PrepareCaptureResources(const SDK::AActor* streamingSourceActor);
         /** Collects resident components for configured mesh exclusions only. */
         bool ApplyComponentConfiguration(const SDK::AActor* streamingSourceActor);
         /** Returns borrowed components from valid resident-level actors, omitting the two infrastructure actors. */
         std::vector<SDK::UActorComponent*> CollectResidentComponents(const SDK::AActor* streamingSourceActor) const;
         /** Adds registered matching mesh components to the capture's weak hidden list. */
         bool ApplyMeshExclusions(std::span<SDK::UActorComponent* const> components);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Holds per-pass match counts and separated synchronous sub-operation durations. */
+        struct MeshExclusionTiming final
+        {
+            std::size_t Matched = 0;
+            std::size_t RegistrationCalls = 0;
+            std::size_t HideCalls = 0;
+            double PathMatchingMs = 0.0;
+            double RegistrationMs = 0.0;
+            double HideComponentMs = 0.0;
+        };
+        /** Processes one component and records only the existing path, registration and hide operations. */
+        bool ApplyMeshExclusion(SDK::UActorComponent* actorComponent, SDK::UClass* staticMeshComponentClass,
+            MeshExclusionTiming& timing);
+        /** Times one exact configured mesh-path match. */
+        bool MatchesExcludedMeshWithTiming(const SDK::UStaticMeshComponent* component,
+            MeshExclusionTiming& timing) const;
+        /** Times the existing registration predicate without changing native ownership checks. */
+        bool IsComponentRegisteredWithTiming(SDK::UStaticMeshComponent* component,
+            MeshExclusionTiming& timing) const;
+        /** Times the existing native hide call; list mutation remains inside that engine call. */
+        void HideExcludedComponentWithTiming(SDK::UStaticMeshComponent* component,
+            MeshExclusionTiming& timing);
+#endif
         /** Compares the component's top-level mesh object path with the configured exact paths. */
         bool MatchesExcludedMesh(const SDK::UStaticMeshComponent* component) const;
         /** Configures independent rendering, opaque target clear and manual final-color output. */
@@ -118,7 +148,8 @@ namespace Services::Map::Terrain::Capture
         ITerrainDataProvider::CaptureDefinition definition_;
         PrivateWorldNative native_;
         TerrainImageReadback readback_;
-        std::vector<float> processingPixels_;
+        std::unique_ptr<std::uint16_t[]> processingPixels_;
+        std::size_t processingPixelCount_ = 0;
         SDK::UWorld* world_ = nullptr;
         SDK::AActor* actor_ = nullptr;
         SDK::USceneCaptureComponent2D* component_ = nullptr;
@@ -141,6 +172,9 @@ namespace Services::Map::Terrain::Capture
         std::chrono::steady_clock::time_point initialSubmissionEnd_;
         std::chrono::steady_clock::time_point finalSubmissionStart_;
         double finalSceneCaptureCallMs_ = 0.0;
+        double resourceCreationMs_ = 0.0;
+        double residentComponentCollectionMs_ = 0.0;
+        double meshExclusionMs_ = 0.0;
         double gameThreadFencePollTotalMs_ = 0.0;
         double gameThreadFencePollMaxMs_ = 0.0;
         double gameThreadRetirementTotalMs_ = 0.0;

@@ -5,6 +5,7 @@
 #include "PackageLoadOperation.h"
 #include "WorldPartitionAdmissionScope.h"
 #include "WorldPartitionUnregistration.h"
+#include "Map/Terrain/TerrainProfile.h"
 #include "Native/NativeApi.h"
 #include "Services/Log.h"
 #include "SDK/Engine_classes.hpp"
@@ -12,6 +13,7 @@
 #include <cmath>
 #include <cstring>
 #include <exception>
+#include <string_view>
 #include <utility>
 
 namespace Services::Map::Terrain::Capture
@@ -54,8 +56,7 @@ namespace Services::Map::Terrain::Capture
     {
         return reason && (std::strcmp(reason, "garbage-collection-locking-active") == 0 ||
             std::strcmp(reason, "incremental-purge-pending") == 0 ||
-            std::strcmp(reason, "incremental-reachability-pending") == 0 ||
-            std::strcmp(reason, "exit-purge-active") == 0);
+            std::strcmp(reason, "incremental-reachability-pending") == 0);
     }
 
     /** Requires game-thread ownership and complete native dependencies outside collection/purge work. */
@@ -333,12 +334,14 @@ namespace Services::Map::Terrain::Capture
         return image;
     }
 
-    /** Moves the completed readback vector out of the capture shell without copying its 48 MiB storage. */
-    std::vector<float> PrivateStreamingSession::TakeProcessingPixels() noexcept
+    /** Moves retired RGBA16F pixels out of the capture shell without copying their storage. */
+    std::unique_ptr<std::uint16_t[]> PrivateStreamingSession::TakeProcessingPixels(std::size_t& elementCount) noexcept
     {
+        elementCount = 0;
         if (captureResultStatus_ != CaptureResultStatus::Processing)
-            return {};
-        return std::exchange(processingPixels_, {});
+            return nullptr;
+        elementCount = std::exchange(processingPixelCount_, 0);
+        return std::exchange(processingPixels_, nullptr);
     }
 
     /** Delivers only a still-eligible worker result into the existing capture-result state. */
@@ -371,8 +374,8 @@ namespace Services::Map::Terrain::Capture
         capture_->Advance();
         if (!retirementRequested_ && capture_->GetStatus() == TerrainImageCapture::Status::Processing)
         {
-            processingPixels_ = capture_->TakeProcessingPixels();
-            if (processingPixels_.empty())
+            processingPixels_ = capture_->TakeProcessingPixels(processingPixelCount_);
+            if (!processingPixels_ || !processingPixelCount_)
             {
                 captureResultStatus_ = CaptureResultStatus::Failed;
                 captureResultReason_ = "Completed terrain readback did not transfer owned CPU pixels.";
@@ -517,6 +520,11 @@ namespace Services::Map::Terrain::Capture
     /** Applies private per-partition modes before native caches are populated; initializes the cooked graph once. */
     bool PrivateStreamingSession::InitializeWorld()
     {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope initializationTiming(
+            MiniMapTerrainProfile::CaptureAdvancement,
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::WorldInitialization);
+#endif
         const auto* api = MiniMapNative::Get();
         if (!partition_->bEnableStreaming)
             return false;
@@ -531,6 +539,11 @@ namespace Services::Map::Terrain::Capture
             MiniMapNative::WorldInitializationValues initializationValues;
             // Create the scene and native FX interface before any authored particle component registers.
             initializationValues.Flags = 1u | (1u << 10);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope nativeInitializationTiming(
+                MiniMapTerrainProfile::CaptureAdvancement,
+                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::NativeWorldInit);
+#endif
             api->world.initWorld(reinterpret_cast<std::uintptr_t>(world_), initializationValues);
         }
         if (!levels_.Observe(world_, owners_))
@@ -554,7 +567,14 @@ namespace Services::Map::Terrain::Capture
         // Require effective regional modes without relying on how a particular build classifies standalone.
         if (!serverStreaming || !serverStreamingOut)
             return false;
-        api->world.updateWorldComponents(reinterpret_cast<std::uintptr_t>(world_), false, false, nullptr);
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope componentUpdateTiming(
+                MiniMapTerrainProfile::CaptureAdvancement,
+                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::WorldComponentUpdate);
+#endif
+            api->world.updateWorldComponents(reinterpret_cast<std::uintptr_t>(world_), false, false, nullptr);
+        }
         return ConfigureDataLayers();
     }
 
@@ -738,6 +758,11 @@ namespace Services::Map::Terrain::Capture
     /** Preserves asynchronous acquisition; only a later observed callback-destruction boundary permits adoption. */
     void PrivateStreamingSession::AdvanceRoot()
     {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope rootTiming(
+            MiniMapTerrainProfile::CaptureAdvancement,
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::RootRequest);
+#endif
         if (!rootLoad_->PollNativeRetirement())
             return;
         if (rootLoad_->GetResult() != PackageLoadOperation::Result::Succeeded || !AdoptRoot())
@@ -769,7 +794,16 @@ namespace Services::Map::Terrain::Capture
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto sourceSetupStart = std::chrono::steady_clock::now();
 #endif
-        if (!CreateSource())
+        bool sourceCreated = false;
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope sourceTiming(
+                MiniMapTerrainProfile::CaptureAdvancement,
+                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::SourceSetup);
+#endif
+            sourceCreated = CreateSource();
+        }
+        if (!sourceCreated)
             return;
         if (status_ != Status::Retiring)
         {
@@ -811,6 +845,11 @@ namespace Services::Map::Terrain::Capture
     /** Requires every explicit cell to be currently loaded and activated; an empty completion result cannot pass. */
     bool PrivateStreamingSession::HasRequiredCells() const
     {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope residencyTiming(
+            MiniMapTerrainProfile::CaptureAdvancement,
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::ResidencyCheck);
+#endif
         if (definition_.RequiredCells.empty() || !source_ || !source_->IsStreamingCompleted() ||
             MiniMapNative::Get()->captureAdmission.visibilityPending(world_) ||
             MiniMapNative::Get()->captureAdmission.hasEndOfFrameUpdates(world_) || !levels_.GetRequestIds().empty())
@@ -878,7 +917,15 @@ namespace Services::Map::Terrain::Capture
         ++actorRoutingCalls_;
         const auto routingStarted = std::chrono::steady_clock::now();
 #endif
-        const bool complete = PrivateWorldNative::RouteActorInitialization(level);
+        bool complete = false;
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope actorRoutingTiming(
+                MiniMapTerrainProfile::CaptureAdvancement,
+                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::ActorRouting);
+#endif
+            complete = PrivateWorldNative::RouteActorInitialization(level);
+        }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         actorRoutingDuration_ += std::chrono::steady_clock::now() - routingStarted;
         if (status_ != Status::Retiring)
@@ -946,7 +993,14 @@ namespace Services::Map::Terrain::Capture
             Fail("Foreign private streaming-level ownership observed.");
             return;
         }
-        PrivateWorldNative::AdvancePartition(subsystem_);
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope partitionTiming(
+                MiniMapTerrainProfile::CaptureAdvancement,
+                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::PartitionUpdate);
+#endif
+            PrivateWorldNative::AdvancePartition(subsystem_);
+        }
         if (!levels_.Observe(world_, owners_))
         {
             Fail("Foreign streaming-level ownership after policy update.");
@@ -954,7 +1008,14 @@ namespace Services::Map::Terrain::Capture
         }
         if (status_ == Status::Retiring)
             return;
-        PrivateWorldNative::AdvanceLevels(world_);
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope levelTiming(
+                MiniMapTerrainProfile::CaptureAdvancement,
+                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::LevelUpdate);
+#endif
+            PrivateWorldNative::AdvanceLevels(world_);
+        }
         if (!levels_.Observe(world_, owners_))
         {
             Fail("Foreign cell-level ownership after level update.");
@@ -995,42 +1056,52 @@ namespace Services::Map::Terrain::Capture
             status_ = Status::SubmittingDeferredWork;
     }
 
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Maps the retained private streaming phase to a stable development label. */
+    const char* PrivateStreamingSession::StatusName(Status status) noexcept
+    {
+        switch (status)
+        {
+        case Status::Inactive: return "inactive";
+        case Status::LoadingRoot: return "loading_root";
+        case Status::Streaming: return "streaming";
+        case Status::SubmittingDeferredWork: return "deferred_work";
+        case Status::Ready: return "ready";
+        case Status::Retiring: return "retiring";
+        case Status::Retired: return "retired";
+        }
+        return "unknown";
+    }
+
+    /** Returns the current phase without advancing or inspecting native state. */
+    const char* PrivateStreamingSession::GetDiagnosticPhaseName() const noexcept
+    {
+        return StatusName(status_);
+    }
+
+    /** Returns the active output page label only while the capture owner is retained. */
+    std::string_view PrivateStreamingSession::GetDiagnosticCaptureLevel() const noexcept
+    {
+        return capture_ ? std::string_view(capture_->definition_.Page.CollectionKey) : std::string_view{};
+    }
+#endif
+
     /** Serializes engine progression and leaves all ownership intact if an exception interrupts it. */
     void PrivateStreamingSession::Advance()
     {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope timing(
+            MiniMapTerrainProfile::CaptureAdvancement,
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::SessionAdvance,
+            capture_ ? std::string_view(capture_->definition_.Page.CollectionKey) : std::string_view{},
+            GetDiagnosticPhaseName(), "");
+#endif
         if (status_ == Status::Inactive || status_ == Status::Retired || advancing_ || !CanAdvance())
             return;
         advancing_ = true;
         try
         {
-            if (capture_)
-                AdvanceCapture();
-            else if (status_ == Status::Retiring)
-                AdvanceRetirement();
-            else if (status_ == Status::LoadingRoot)
-                AdvanceRoot();
-            else if (status_ == Status::Streaming)
-                AdvanceStreaming();
-            else if (status_ == Status::SubmittingDeferredWork && native_.PollFence())
-            {
-                const bool ready = HasRequiredCells();
-                if (status_ != Status::Retiring)
-                {
-                    status_ = ready ? Status::Ready : Status::Streaming;
-                    if (ready)
-                    {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                        ReportProgress("capture_ready_residency");
-#endif
-                        if (auto* log = MiniMap::Services::TryLog())
-                            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                                "MiniMap: private terrain residency ready generation=%llu",
-                                static_cast<unsigned long long>(generation_));
-                    }
-                }
-            }
-            else if (status_ == Status::Ready && !HasRequiredCells() && status_ != Status::Retiring)
-                status_ = Status::Streaming;
+            AdvanceCurrentPhase();
         }
         catch (...)
         {
@@ -1043,6 +1114,52 @@ namespace Services::Map::Terrain::Capture
             rootLoad_->Cancel();
     }
 
+    /** Preserves the one-phase-per-advance state machine without changing its admission or wait behavior. */
+    void PrivateStreamingSession::AdvanceCurrentPhase()
+    {
+        if (capture_)
+            AdvanceCapture();
+        else if (status_ == Status::Retiring)
+            AdvanceRetirement();
+        else if (status_ == Status::LoadingRoot)
+            AdvanceRoot();
+        else if (status_ == Status::Streaming)
+            AdvanceStreaming();
+        else if (status_ == Status::SubmittingDeferredWork)
+        {
+            bool fenceReady = false;
+            {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope fenceTiming(
+                    MiniMapTerrainProfile::CaptureAdvancement,
+                    MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::FencePoll);
+#endif
+                fenceReady = native_.PollFence();
+            }
+            if (fenceReady)
+            {
+                const bool ready = HasRequiredCells();
+                if (status_ == Status::Retiring)
+                    return;
+                status_ = ready ? Status::Ready : Status::Streaming;
+                if (ready)
+                {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+                    ReportProgress("capture_ready_residency");
+#endif
+                    if (auto* log = MiniMap::Services::TryLog())
+                        MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                            "MiniMap: private terrain residency ready generation=%llu",
+                            static_cast<unsigned long long>(generation_));
+                }
+            }
+        }
+        else if (status_ == Status::Ready && !HasRequiredCells() && status_ != Status::Retiring)
+        {
+            status_ = Status::Streaming;
+        }
+    }
+
     /** Separates logical cancellation from native unregistration, package completion and final cleanup. */
     void PrivateStreamingSession::RequestRetirement()
     {
@@ -1052,7 +1169,8 @@ namespace Services::Map::Terrain::Capture
         if (captureResultStatus_ == CaptureResultStatus::ImageAvailable)
             captureResultStatus_ = CaptureResultStatus::Completed;
         completedImage_.reset();
-        processingPixels_.clear();
+        processingPixels_.reset();
+        processingPixelCount_ = 0;
         if (captureResultStatus_ == CaptureResultStatus::Processing)
             captureResultStatus_ = CaptureResultStatus::Completed;
         RetireCapture();
@@ -1110,6 +1228,11 @@ namespace Services::Map::Terrain::Capture
     /** Keeps all owners through real package, visibility, component and RHI-submission acknowledgement boundaries. */
     void PrivateStreamingSession::AdvanceRetirement()
     {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope retirementTiming(
+            MiniMapTerrainProfile::CaptureAdvancement,
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::RetirementCleanup);
+#endif
         if (capture_)
         {
             AdvanceCapture();

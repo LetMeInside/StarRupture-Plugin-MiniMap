@@ -9,6 +9,7 @@
 #endif
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <exception>
 #include <limits>
 #include <stdexcept>
@@ -224,7 +225,9 @@ namespace Services::Map::Terrain::Processing
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto conversionStart = std::chrono::steady_clock::now();
 #endif
-        if (!DownsamplePixels(job.CapturePixels, job.Definition, finalPixels))
+        if (!job.CapturePixels || !DownsamplePixels(
+            std::span<const std::uint16_t>(job.CapturePixels.get(), job.CapturePixelCount),
+            job.Definition, finalPixels))
             return nullptr;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto maskStart = std::chrono::steady_clock::now();
@@ -252,7 +255,7 @@ namespace Services::Map::Terrain::Processing
     }
 
     /** Validates integer equal-axis dimensions and transfers/averages the owned linear HDR samples. */
-    bool TerrainImageProcessing::DownsamplePixels(std::span<const float> capturePixels,
+    bool TerrainImageProcessing::DownsamplePixels(std::span<const std::uint16_t> capturePixels,
         const ITerrainDataProvider::CaptureDefinition& definition,
         std::vector<std::uint8_t>& finalPixels)
     {
@@ -266,7 +269,7 @@ namespace Services::Map::Terrain::Processing
             !TerrainImage::IsValidSourceDimensions(finalWidth, finalHeight) ||
             !TerrainImage::IsValidSourceDimensions(captureWidth, captureHeight))
             return false;
-        if (capturePixels.size() != static_cast<std::size_t>(captureWidth) * captureHeight * 3u)
+        if (capturePixels.size() != static_cast<std::size_t>(captureWidth) * captureHeight * 4u)
             return false;
         const auto ratio = captureWidth / finalWidth;
         const bool rgba8 = definition.OutputEncoding == TerrainImage::Encoding::Rgba8;
@@ -281,23 +284,24 @@ namespace Services::Map::Terrain::Processing
     }
 
     /** Converts one source sample per output pixel using the established output transfer. */
-    void TerrainImageProcessing::ConvertEqualResolutionPixels(std::span<const float> capturePixels,
+    void TerrainImageProcessing::ConvertEqualResolutionPixels(std::span<const std::uint16_t> capturePixels,
         std::size_t pixelCount, bool sRgb, bool rgba8, std::vector<std::uint8_t>& finalPixels)
     {
         const std::size_t outputChannels = rgba8 ? 4u : 3u;
         for (std::size_t pixel = 0; pixel < pixelCount; ++pixel)
         {
-            const auto source = pixel * 3u;
+            const auto source = pixel * 4u;
             const auto destination = pixel * outputChannels;
             for (std::uint32_t channel = 0; channel < 3; ++channel)
-                finalPixels[destination + channel] = EncodeOutputChannel(capturePixels[source + channel], sRgb);
+                finalPixels[destination + channel] = EncodeOutputChannel(
+                    DecodeHalfFloat(capturePixels[source + channel]), sRgb);
             if (rgba8)
                 finalPixels[destination + 3u] = 255;
         }
     }
 
     /** Averages each integer footprint in linear HDR before applying the existing output transfer. */
-    void TerrainImageProcessing::DownsampleIntegerFootprints(std::span<const float> capturePixels,
+    void TerrainImageProcessing::DownsampleIntegerFootprints(std::span<const std::uint16_t> capturePixels,
         std::uint32_t captureWidth, std::uint32_t finalWidth, std::uint32_t finalHeight,
         std::uint32_t ratio, bool sRgb, bool rgba8, std::vector<std::uint8_t>& finalPixels)
     {
@@ -316,8 +320,8 @@ namespace Services::Map::Terrain::Processing
                         for (std::uint32_t sampleX = 0; sampleX < ratio; ++sampleX)
                         {
                             const auto source = (static_cast<std::size_t>(y * ratio + sampleY) * captureWidth +
-                                x * ratio + sampleX) * 3u + channel;
-                            total += capturePixels[source];
+                                x * ratio + sampleX) * 4u + channel;
+                            total += DecodeHalfFloat(capturePixels[source]);
                         }
                     }
                     finalPixels[destination + channel] = EncodeOutputChannel(total * sampleWeight, sRgb);
@@ -326,6 +330,42 @@ namespace Services::Map::Terrain::Processing
                     finalPixels[destination + 3u] = 255;
             }
         }
+    }
+
+    /** Expands one IEEE binary16 sample to float and maps nonfinite values to zero. */
+    float TerrainImageProcessing::DecodeHalfFloat(std::uint16_t sample) noexcept
+    {
+        const std::uint32_t sign = static_cast<std::uint32_t>(sample & 0x8000u) << 16u;
+        std::uint32_t exponent = (sample >> 10u) & 0x1fu;
+        std::uint32_t mantissa = sample & 0x03ffu;
+        std::uint32_t bits = sign;
+        if (exponent == 0u)
+        {
+            if (mantissa != 0u)
+            {
+                std::int32_t unbiasedExponent = -14;
+                while ((mantissa & 0x0400u) == 0u)
+                {
+                    mantissa <<= 1u;
+                    --unbiasedExponent;
+                }
+                mantissa &= 0x03ffu;
+                bits |= static_cast<std::uint32_t>(unbiasedExponent + 127) << 23u;
+                bits |= mantissa << 13u;
+            }
+        }
+        else if (exponent == 0x1fu)
+        {
+            bits |= 0x7f800000u | (mantissa << 13u);
+        }
+        else
+        {
+            bits |= (exponent + (127u - 15u)) << 23u;
+            bits |= mantissa << 13u;
+        }
+        float value = 0.0f;
+        std::memcpy(&value, &bits, sizeof(value));
+        return std::isfinite(value) ? value : 0.0f;
     }
 
     /** Applies the existing oriented inclusion-box union without changing output channel semantics. */
@@ -541,9 +581,22 @@ namespace Services::Map::Terrain::Processing
     {
         try
         {
-            std::vector<std::uint8_t> rgb(job.CapturePixels.size());
-            std::transform(job.CapturePixels.begin(), job.CapturePixels.end(), rgb.begin(),
-                [&job](float sample) { return EncodeOutputChannel(sample, job.Definition.SRgb); });
+            const auto pixelCount = static_cast<std::size_t>(job.Definition.CaptureWidthPixels) *
+                job.Definition.CaptureHeightPixels;
+            if (!job.CapturePixels || job.CapturePixelCount != pixelCount * 4u)
+            {
+                RecordDiagnosticError(result, "capture-resolution diagnostic input was invalid");
+                return;
+            }
+            std::vector<std::uint8_t> rgb(pixelCount * 3u);
+            for (std::size_t pixel = 0; pixel < pixelCount; ++pixel)
+            {
+                for (std::size_t channel = 0; channel < 3u; ++channel)
+                {
+                    rgb[pixel * 3u + channel] = EncodeOutputChannel(
+                        DecodeHalfFloat(job.CapturePixels[pixel * 4u + channel]), job.Definition.SRgb);
+                }
+            }
             if (!ApplyInclusionMask(rgb, job.Definition.CaptureWidthPixels, job.Definition.CaptureHeightPixels,
                 job.Definition.ImageRegistration, job.Definition.InclusionBoxes))
             {

@@ -12,7 +12,7 @@ namespace MiniMapTerrainSource
     namespace
     {
         constexpr char kOriginalWorldPackage[] = "/Game/Chimera/Maps/ChimeraMain/ChimeraMain";
-        constexpr char kCaptureConfigurationRevision[] = "FE1.NativeCapture.v4";
+        constexpr char kCaptureConfigurationRevision[] = "1";
         using InclusionBox = Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition::InclusionBox;
         constexpr double kInclusionOrientationRadians = -0.26179938779914943654;
         constexpr std::array<InclusionBox, 13> kLevel1InclusionBoxes{{

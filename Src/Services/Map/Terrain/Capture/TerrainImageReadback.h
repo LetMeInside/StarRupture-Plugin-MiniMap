@@ -1,11 +1,11 @@
-// Owns one RGBA16F terrain target readback and temporary packed linear RGB acquisition data.
+// Owns one RGBA16F terrain target readback and packed CPU-owned RGBA16F acquisition data.
 // Native texture/copy/callback ownership follows the established Building Map readback mechanism.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <vector>
 class FRHICommandListImmediate;
 namespace SDK { class UTextureRenderTarget2D; }
 
@@ -30,7 +30,7 @@ namespace Services::Map::Terrain::Capture
         TerrainImageReadback& operator=(const TerrainImageReadback&) = delete;
         /** Initializes existing RHI inline support from the authoritative native GPU count. */
         static bool InitializeNativeCapture();
-        /** Borrows a rooted target; drainOnly omits RGB allocation but still requires a GPU copy. */
+        /** Borrows a rooted target; drainOnly omits CPU allocation but still requires a GPU copy. */
         bool Start(SDK::UTextureRenderTarget2D* target, std::uint32_t width, std::uint32_t height,
             bool drainOnly = false);
         /** Queues at most one native copy/poll callback; GPU waiting is enabled only by teardown request. */
@@ -49,22 +49,23 @@ namespace Services::Map::Terrain::Capture
         bool HasPendingCallbackOwner() const noexcept;
         /** Observes the readback result without advancing or releasing any native ownership. */
         Status GetStatus() const noexcept;
-        /** Returns packed linear RGB rows only after successful readback and full native retirement. */
-        const std::vector<float>& Pixels() const noexcept;
-        /** Transfers retired packed linear RGB pixels to a synchronous consumer without retaining another copy. */
-        std::vector<float> TakePixels() noexcept;
+        /** Transfers packed RGBA16F rows only after GPU completion and full native retirement. */
+        std::unique_ptr<std::uint16_t[]> TakePixels(std::size_t& elementCount) noexcept;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Returns the GPU poll timestamp after successful completion and callback retirement. */
         std::chrono::steady_clock::time_point GetObservedGpuCompletion() const noexcept;
         /** Reports render-command submission call time accumulated on the game thread. */
         double GetSubmissionCallMs() const noexcept { return submissionCallMs_; }
-        /** Reports game-thread target-resource acquisition and RGB allocation durations. */
+        /** Reports game-thread target-resource acquisition and raw HDR buffer allocation durations. */
         double GetTargetAcquireMs() const noexcept { return targetAcquireMs_; }
-        double GetRgbAllocationMs() const noexcept { return rgbAllocationMs_; }
-        /** Reports completed staging map and pixel conversion duration on the render thread. */
-        double GetMapAndConversionMs() const noexcept;
+        double GetCpuBufferAllocationMs() const noexcept { return cpuBufferAllocationMs_; }
+        /** Reports staging lock, row-copy, unlock, and native retirement calls separately. */
+        double GetReadbackLockMs() const noexcept;
+        double GetRowCopyMs() const noexcept;
+        double GetReadbackUnlockMs() const noexcept;
+        double GetNativeRetirementMs() const noexcept;
 #endif
-        /** Releases temporary RGB/state only after native retirement, otherwise preserves all owners. */
+        /** Releases temporary HDR/state only after native retirement, otherwise preserves all owners. */
         bool Reset() noexcept;
 
     private:
@@ -85,7 +86,7 @@ namespace Services::Map::Terrain::Capture
         static void CopyCompletedPixels(const std::shared_ptr<State>& state);
         /** Blocks on the accepted GPU copy fence only when synchronous teardown was explicitly requested. */
         static bool WaitForGpuCopy(const std::shared_ptr<State>& state, FRHICommandListImmediate& commandList);
-        /** Converts padded native RGBA16F rows to packed linear RGB in unchanged top-to-bottom row order. */
+        /** Copies pitched RGBA16F rows into packed CPU storage in unchanged top-to-bottom row order. */
         static bool CopyRows(const std::shared_ptr<State>& state, const std::uint8_t* mapped,
             std::int32_t pitchPixels, std::int32_t bufferHeight);
         /** Releases the completed/pre-copy native objects on the render thread and publishes the result. */
@@ -96,7 +97,7 @@ namespace Services::Map::Terrain::Capture
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         double submissionCallMs_ = 0.0;
         double targetAcquireMs_ = 0.0;
-        double rgbAllocationMs_ = 0.0;
+        double cpuBufferAllocationMs_ = 0.0;
 #endif
     };
 }
