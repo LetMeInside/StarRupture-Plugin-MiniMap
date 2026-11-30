@@ -26,6 +26,7 @@ namespace Services::Map::Terrain
 {
     namespace Cache { class TerrainFileCache; struct TerrainCacheIdentity; }
     namespace Acquisition { class TerrainImageAcquisition; }
+    namespace Processing { class TerrainImageProcessing; }
     /** Coordinates registrations and acquisition on one serialized calling thread, with application-scoped cache configuration.
      * Cache IO, clearing and close/drain use independent per-cache exclusion; configuration requires quiescent startup.
      * External provider calls may reenter session/selection/request invalidation. Destruction requires
@@ -154,11 +155,13 @@ namespace Services::Map::Terrain
          * Stable capture residency inputs are converted privately; no capture/image request is submitted.
          * This service retains the native session independently of image requests.
          * A rejected native submission can still require AdvancePrivateStreaming/ShutdownPrivateStreaming.
+         * The optional output receives a condition code for pre-root admission rejection.
          */
         bool RequestPrivateStreaming(const ITerrainDataProvider::CaptureDefinition& definition, SDK::UWorld* gameplayWorld,
-            MiniMap::Services::INativeHooks& hooks);
-        /** Admits one image over compatible retained residency without exposing its private UWorld. */
-        bool RequestPrivateCapture(const ITerrainDataProvider::CaptureDefinition& definition);
+            MiniMap::Services::INativeHooks& hooks, std::string* rejectionReason = nullptr);
+        /** Admits one image without exposing its private UWorld; reports condition-specific rejection or guard deferral. */
+        bool RequestPrivateCapture(const ITerrainDataProvider::CaptureDefinition& definition,
+            const char** rejectionReason = nullptr, bool* deferred = nullptr);
         /** Transfers completed immutable output after one cache attempt; cache failure does not discard the image. */
         std::shared_ptr<const TerrainImage> TakePrivateCaptureImage();
         /** Reports the last capture outcome independently of private native retirement progress. */
@@ -236,7 +239,7 @@ namespace Services::Map::Terrain
             std::string reason);
 
         /** Synchronous optional diagnostic phases; observers never participate in cache policy or IO. */
-        enum class CacheActivity { Load, Store, Path, Header, Read, Extraction };
+        enum class CacheActivity { Load, Store, Path, Header, Read, Extraction, FileLockWait };
 
         /** Borrows call-local diagnostic state only until the cache method returns; callbacks must not reenter.
          * Notification must be noexcept. No pointer is retained by the service or private cache owner.
@@ -430,37 +433,16 @@ namespace Services::Map::Terrain
         /** Confirms every immutable image field against the definition admitted for that capture. */
         bool MatchesCaptureDefinition(const TerrainImage& image,
             const ITerrainDataProvider::CaptureDefinition& definition) const;
-        /** Persists only a complete matching canonical page and preserves its exact cache result. */
-        CacheResult PersistCaptureImage(const TerrainImage& image,
-            const ITerrainDataProvider::CaptureDefinition& definition);
+        /** Confirms worker cache metadata still matches the admitted output definition. */
+        bool MatchesCaptureCacheIdentity(const Cache::TerrainCacheIdentity& identity,
+            const ITerrainDataProvider::CaptureDefinition& definition) const;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Skips native-resolution diagnostics when identical opaque RGBA8 already preserves them exactly. */
         static bool HasDistinctPreCompressionDiagnostic(
             const ITerrainDataProvider::CaptureDefinition& definition) noexcept;
-        /** Exports validated immutable capture bytes and their decoded or direct RGBA presentation PNG. */
-        void ExportCompletedCapture(const TerrainImage& image,
-            const ITerrainDataProvider::CaptureDefinition& definition) const noexcept;
-        /** Exports transient published-resolution and native-capture RGB for one completed image. */
-        void ExportPreCompressionCapture(const Capture::TerrainCaptureDiagnosticPixels& pixels,
-            const ITerrainDataProvider::CaptureDefinition& definition) const noexcept;
         /** Builds the existing Diagnostics directory and safe page basename without touching the cache. */
         bool GetCaptureDiagnosticPath(const ITerrainDataProvider::CaptureDefinition& definition,
             std::filesystem::path& directory, std::wstring& baseName) const;
-        /** Writes one complete diagnostic file and logs open, write or close failure. */
-        static bool WriteCaptureDiagnosticFile(const std::filesystem::path& path,
-            std::span<const std::uint8_t> bytes, const std::string& sourceId,
-            const char* format) noexcept;
-        /** Converts borrowed packed RGB to opaque RGBA and saves it through the existing WIC PNG encoder. */
-        static bool WriteCaptureDiagnosticRgbPng(const std::filesystem::path& path,
-            std::span<const std::uint8_t> rgb, std::uint32_t width, std::uint32_t height,
-            const std::string& sourceId) noexcept;
-        /** Saves opaque RGBA through the existing WIC PNG encoder. */
-        static bool WriteCaptureDiagnosticRgbaPng(const std::filesystem::path& path,
-            std::span<const std::uint8_t> rgba, std::uint32_t width, std::uint32_t height,
-            const std::string& sourceId) noexcept;
-        /** Saves canonical BC1 decode or direct RGBA8 payload as an opaque PNG. */
-        static bool WriteCaptureDiagnosticPng(const std::filesystem::path& path,
-            const TerrainImage& image, const std::string& sourceId) noexcept;
 #endif
 #endif
 
@@ -477,12 +459,13 @@ namespace Services::Map::Terrain
         bool advancingImages_ = false;
 #if defined(MODLOADER_CLIENT_BUILD)
         /** Tracks the single finite cache-first capture collection through the existing session owner. */
-        enum class CaptureBatchPhase { Idle, AwaitingResidency, Capturing, AwaitingCaptureRetirement };
+        enum class CaptureBatchPhase { Idle, AwaitingResidency, Capturing, Processing, AwaitingCaptureRetirement };
         /** Owns definitions and indices only; retains at most one unpersisted completed result image. */
         struct CaptureBatchState
         {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             std::chrono::steady_clock::time_point AdmissionStart{};
+            double CacheLockWaitMs = 0.0;
 #endif
             CaptureBatchStatus Status = CaptureBatchStatus::Idle;
             CaptureBatchPhase Phase = CaptureBatchPhase::Idle;
@@ -508,11 +491,18 @@ namespace Services::Map::Terrain
         bool ValidatePrivateCaptureDefinition(
             const ITerrainDataProvider::CaptureDefinition& definition,
             Cache::TerrainCacheIdentity& identity, std::wstring& filename) const;
+        /** Returns false after copying one static private-streaming admission rejection code. */
+        static bool RejectPrivateStreaming(std::string* rejectionReason, const char* reason);
+        /** Submits converted residency values, captures detailed rejection evidence and preserves cleanup ownership. */
+        bool SubmitPrivateStreaming(Capture::PrivateStreamingDefinition definition,
+            const ITerrainDataProvider::CaptureDefinition& residencyDefinition,
+            SDK::UWorld* gameplayWorld, MiniMap::Services::INativeHooks& hooks,
+            std::string* rejectionReason);
         /** Compares page filenames in the existing Windows case-insensitive namespace. */
         static bool SameCaptureCacheFilename(std::wstring left, std::wstring right);
         /** Checks each cache tile and classifies missing/corrupt records separately from IO failures. */
         CacheResult CheckPrivateCapturePage(const Cache::TerrainCacheIdentity& identity,
-            bool& complete, bool& invalidRecord) const;
+            bool& complete, bool& invalidRecord, double& cacheLockWaitMs) const;
         /** Checks every validated output page before permitting any private-world submission. */
         bool CheckPrivateCaptureBatchCache();
         /** Logs the completed cache-first admission counts after every page was inspected. */
@@ -529,6 +519,35 @@ namespace Services::Map::Terrain
         void AdvanceCaptureBatchResidency();
         /** Consumes a ready immutable image or records the existing capture failure. */
         void AdvanceCaptureBatchImage();
+        /** Transfers readback pixels into the sole worker using copied definition/cache/export values. */
+        void SubmitPendingImageProcessing();
+        /** Builds and admits the sole worker job from already transferred CPU pixels. */
+        bool TrySubmitImageProcessing(std::vector<float>&& pixels);
+        /** Accepts a worker result only when its request and gameplay generation are still current. */
+        void AcceptCompletedImageProcessing();
+        /** Confirms one pending service capture still belongs to the worker's returned session identity. */
+        bool IsCurrentImageProcessing(const std::string& worldId, std::uint64_t generation) const noexcept;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Accumulates one synchronous cache-lock wait from the existing call-local CacheTrace. */
+        struct CacheLockWaitObservation final
+        {
+            std::chrono::steady_clock::time_point StartedAt{};
+            double WaitMs = 0.0;
+            bool Active = false;
+        };
+        /** Records only the existing cache-mutex wait boundary without logging from the cache callback. */
+        static void ObserveCacheLockWait(void* context, CacheActivity activity, bool entering) noexcept;
+        /** Logs worker measurements and outcomes only from the game-thread acceptance path. */
+        void LogImageProcessingResult(const std::string& sourceId,
+            const std::string& processingError, const std::vector<std::string>& diagnosticErrors,
+            double dispatchToStartMs,
+            double conversionMs, double inclusionMaskMs, double encodeAndSealMs,
+            double cpuProcessingMs, double completionToAcceptanceMs, double dispatchMs,
+            double acceptanceMs, double cachePersistenceMs, double cacheLockWaitMs,
+            double cacheLockHeldWorkMs, double cacheFileOperationMs, double diagnosticExportMs,
+            double admissionToWorkerCompletionMs,
+            double workerExecutionMs) const;
+#endif
         /** Submits exactly the next missing image after positive residency and prior capture retirement. */
         bool SubmitNextPrivateCapture();
         /** Consumes one completed image, preserves a failed-write result, and waits for native retirement. */
@@ -548,12 +567,16 @@ namespace Services::Map::Terrain
             const ITerrainDataProvider::CaptureDefinition& right) noexcept;
         CaptureBatchState privateCaptureBatch_;
         bool advancingCaptureBatch_ = false;
+        std::unique_ptr<Processing::TerrainImageProcessing> imageProcessing_;
+        std::uint64_t nextProcessingRequestId_ = 0;
+        std::uint64_t activeProcessingRequestId_ = 0;
         std::unique_ptr<Cache::TerrainFileCache> fileCache_;
         std::unique_ptr<Capture::PrivateStreamingSession> privateStreaming_;
         std::optional<ITerrainDataProvider::CaptureDefinition> privateCaptureDefinition_;
         CacheResult privateCaptureCacheResult_;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         bool exportCaptureDiagnostics_ = false;
+        std::chrono::steady_clock::time_point privateCaptureStart_{};
 #endif
 #endif
     };

@@ -3,6 +3,7 @@
 #include "TerrainFileCache.h"
 #include "TerrainCacheRecord.h"
 #include <windows.h>
+#include <chrono>
 #include <fstream>
 
 namespace Services::Map::Terrain::Cache
@@ -76,7 +77,9 @@ namespace Services::Map::Terrain::Cache
         const TerrainService::CacheTrace* trace) const
     {
         using Status = TerrainService::CacheStatus;
+        Activity lockWait(trace, TerrainService::CacheActivity::FileLockWait);
         std::lock_guard lock(fileMutex_);
+        lockWait.End();
         if (closed_) return {};
         Activity load(trace, TerrainService::CacheActivity::Load);
         Activity path(trace, TerrainService::CacheActivity::Path);
@@ -123,23 +126,52 @@ namespace Services::Map::Terrain::Cache
 
     /** Validates complete source bytes before any directory creation, preserving the original write contract. */
     TerrainService::CacheResult TerrainFileCache::StoreSourceTile(const TerrainCacheIdentity& key,
-        const std::uint8_t* source, std::size_t size, const TerrainService::CacheTrace* trace) const
+        const std::uint8_t* source, std::size_t size, const TerrainService::CacheTrace* trace
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        , StoreTiming* timing
+#endif
+    ) const
     {
         using Status = TerrainService::CacheStatus;
+        const auto waitStart = std::chrono::steady_clock::now();
         std::lock_guard lock(fileMutex_);
-        if (closed_) return {};
-        Activity store(trace, TerrainService::CacheActivity::Store);
-        std::vector<std::uint8_t> metadata;
-        std::uint64_t fileBytes = 0;
-        const auto expectedBytes = TerrainImage::CalculateByteCount(key.Width, key.Height, key.Encoding);
-        if (!source || !expectedBytes || size != *expectedBytes ||
-            !TerrainCacheRecord::Describe(key, metadata, fileBytes)) return {Status::InvalidInput};
-        std::filesystem::path directory;
-        const Status status = GetDirectory(directory);
-        if (status != Status::Hit) return {status};
-        std::filesystem::path file;
-        if (!GetFilePath(directory, key.Page, file)) return {Status::InvalidInput};
-        return WriteFile(file, key, metadata, source, trace);
+        const auto lockStart = std::chrono::steady_clock::now();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (timing)
+            timing->LockWaitMs = std::chrono::duration<double, std::milli>(lockStart - waitStart).count();
+#endif
+        const auto storeLocked = [&]() -> TerrainService::CacheResult
+        {
+            if (closed_) return {};
+            Activity store(trace, TerrainService::CacheActivity::Store);
+            std::vector<std::uint8_t> metadata;
+            std::uint64_t fileBytes = 0;
+            const auto expectedBytes = TerrainImage::CalculateByteCount(key.Width, key.Height, key.Encoding);
+            if (!source || !expectedBytes || size != *expectedBytes ||
+                !TerrainCacheRecord::Describe(key, metadata, fileBytes)) return {Status::InvalidInput};
+            std::filesystem::path directory;
+            const Status status = GetDirectory(directory);
+            if (status != Status::Hit) return {status};
+            std::filesystem::path file;
+            if (!GetFilePath(directory, key.Page, file)) return {Status::InvalidInput};
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            const auto fileStart = std::chrono::steady_clock::now();
+            const auto result = WriteFile(file, key, metadata, source, trace);
+            if (timing)
+                timing->FileOperationMs = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - fileStart).count();
+            return result;
+#else
+            return WriteFile(file, key, metadata, source, trace);
+#endif
+        };
+        const auto result = storeLocked();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (timing)
+            timing->LockHeldWorkMs = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - lockStart).count();
+#endif
+        return result;
     }
 
     /** Preserves .tmp naming, close checking, Windows replacement flags and failure cleanup. */

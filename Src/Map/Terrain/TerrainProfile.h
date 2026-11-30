@@ -25,13 +25,13 @@ namespace MiniMapTerrainProfile
         Source, Readiness, PlatformQuery, PlatformValidation, MipQuery, MipValidation,
         Cache, CachePath, CacheHeader, CacheRead, Decode, Upload, BulkCopy,
         CacheWrite, StoreExtraction, RequestedExtraction, SnapshotWait, SnapshotHold,
-        PublishWait, PublishHold, Retirement, Free, Publication, ExistingLog, Count
+        PublishWait, PublishHold, Retirement, Free, Publication, ExistingLog, CacheLockWait, Count
     };
     inline constexpr const char* PhaseNames[] = {
         "source", "ready", "pq", "pv", "mq", "mv",
         "cache", "path", "hdr", "read", "decode", "upload", "bulk",
         "write", "sx", "rx", "sw", "sh",
-        "pw", "ph", "retire", "free", "pub", "log"
+        "pw", "ph", "retire", "free", "pub", "log", "cacheLockWait"
     };
     static_assert(sizeof(PhaseNames) / sizeof(*PhaseNames) == size_t(Phase::Count));
     /** Counts common acquisition, publication and retirement events; Cancelled includes demand withdrawal. */

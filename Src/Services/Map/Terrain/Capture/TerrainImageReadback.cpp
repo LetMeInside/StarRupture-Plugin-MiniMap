@@ -65,6 +65,7 @@ namespace Services::Map::Terrain::Capture
         FRHIGPUTextureReadback* Readback = nullptr;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         std::chrono::steady_clock::time_point ObservedGpuCompletion;
+        double MapAndConversionMs = 0.0;
 #endif
         bool CopySubmitted = false; // Accessed only by serialized render callbacks.
         std::uint32_t Width = 0;
@@ -111,7 +112,14 @@ namespace Services::Map::Terrain::Capture
         if (state_ || !target || !TerrainImage::IsValidSourceDimensions(width, height) ||
             !HasNativeBindings() || !InitializeNativeCapture())
             return false;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto targetAcquireStart = std::chrono::steady_clock::now();
+#endif
         void* resource = MiniMapBuildingMapNative::RHITextureAcquisition::GetRenderTargetResourceOnGameThread(target);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        targetAcquireMs_ = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - targetAcquireStart).count();
+#endif
         if (!resource)
             return false;
         auto state = std::make_shared<State>();
@@ -120,7 +128,16 @@ namespace Services::Map::Terrain::Capture
         state->Discard.store(drainOnly, std::memory_order_relaxed);
         state->RequireGpuCompletion.store(drainOnly, std::memory_order_relaxed);
         if (!drainOnly)
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            const auto allocationStart = std::chrono::steady_clock::now();
+#endif
             state->Rgb.resize(static_cast<std::size_t>(width) * height * 3u);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            rgbAllocationMs_ = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - allocationStart).count();
+#endif
+        }
         state->TargetResource = resource;
         state_ = std::move(state);
         return true;
@@ -137,6 +154,9 @@ namespace Services::Map::Terrain::Capture
         // A previous callable must also be destroyed before submitting another callback.
         if (state_.use_count() != 1 || state_->Outstanding.exchange(true, std::memory_order_acq_rel))
             return Status::Pending;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto submissionStart = std::chrono::steady_clock::now();
+#endif
         try
         {
             const auto state = state_;
@@ -146,9 +166,17 @@ namespace Services::Map::Terrain::Capture
                 {
                     Execute(state, commandList);
                 }));
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            submissionCallMs_ += std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - submissionStart).count();
+#endif
         }
         catch (...)
         {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            submissionCallMs_ += std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - submissionStart).count();
+#endif
             // The callback may have been accepted: neither retry nor release uncertain native ownership.
             return Status::Failed;
         }
@@ -284,6 +312,9 @@ namespace Services::Map::Terrain::Capture
     /** Locks only a GPU-completed copy; RGB conversion cannot allocate or throw while staging is mapped. */
     void TerrainImageReadback::CopyCompletedPixels(const std::shared_ptr<State>& state)
     {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto mapStart = std::chrono::steady_clock::now();
+#endif
         const auto* api = MiniMapNative::Get();
         int32 pitch = 0;
         int32 height = 0;
@@ -295,6 +326,10 @@ namespace Services::Map::Terrain::Capture
         }
         const bool copied = CopyRows(state, mapped, pitch, height);
         api->texture.readbackUnlock(state->Readback);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        state->MapAndConversionMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - mapStart).count();
+#endif
         Finish(state, copied ? Status::Complete : Status::Failed);
     }
 
@@ -415,6 +450,15 @@ namespace Services::Map::Terrain::Capture
     {
         return state_->ObservedGpuCompletion;
     }
+
+    /** Reads callback-owned timing after the result's release/acquire publication. */
+    double TerrainImageReadback::GetMapAndConversionMs() const noexcept
+    {
+        if (!state_)
+            return 0.0;
+        static_cast<void>(state_->Current.load(std::memory_order_acquire));
+        return state_->MapAndConversionMs;
+    }
 #endif
 
     /** Drops temporary acquisition storage after every native object and callable owner is gone. */
@@ -425,6 +469,11 @@ namespace Services::Map::Terrain::Capture
         if (state_ && state_->GpuCompletionAcknowledged.load(std::memory_order_acquire))
             gpuCompletionAcknowledged_ = true;
         state_.reset();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        submissionCallMs_ = 0.0;
+        targetAcquireMs_ = 0.0;
+        rgbAllocationMs_ = 0.0;
+#endif
         return true;
     }
 }

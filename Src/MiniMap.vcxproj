@@ -110,6 +110,7 @@
     <ClInclude Include="Services\Map\Terrain\TerrainImage.h" />
     <ClInclude Include="Services\Map\Terrain\TerrainPageIdentity.h" />
     <ClInclude Include="Services\Map\Terrain\Processing\TerrainBc1Codec.h" />
+    <ClInclude Include="Services\Map\Terrain\Processing\TerrainImageProcessing.h" />
     <ClInclude Include="Services\Map\Terrain\TerrainImageDelivery.h" />
     <ClInclude Include="Services\Map\Terrain\TerrainViewport.h" />
     <ClInclude Include="Services\Map\Terrain\TerrainService.h" />
@@ -382,6 +383,7 @@
     <ClCompile Include="Services\Map\Terrain\TerrainCellImageProvider.cpp" />
     <ClCompile Include="Services\Map\Terrain\Acquisition\TerrainImageAcquisition.cpp" />
     <ClCompile Include="Services\Map\Terrain\Processing\TerrainBc1Codec.cpp" />
+    <ClCompile Include="Services\Map\Terrain\Processing\TerrainImageProcessing.cpp" />
     <ClCompile Include="Services\Map\Terrain\TerrainViewport.cpp" />
     <ClCompile Include="Services\Map\Terrain\Cache\TerrainFileCache.cpp" />
     <ClCompile Include="Services\Map\Terrain\Cache\TerrainCacheRecord.cpp" />

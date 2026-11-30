@@ -10,6 +10,7 @@
 #include "SDK/Engine_classes.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <exception>
 #include <utility>
 
@@ -40,14 +41,50 @@ namespace Services::Map::Terrain::Capture
             std::terminate();
     }
 
+    /** Writes a stable rejection code without allocating and returns false to the calling gate. */
+    bool PrivateStreamingSession::RejectAdmission(const char** rejectionReason, const char* reason) noexcept
+    {
+        if (rejectionReason)
+            *rejectionReason = reason;
+        return false;
+    }
+
+    /** Defers only transient native GC/purge guards; missing bindings and identity failures stay terminal. */
+    bool PrivateStreamingSession::IsTemporaryAdmissionBlock(const char* reason) noexcept
+    {
+        return reason && (std::strcmp(reason, "garbage-collection-locking-active") == 0 ||
+            std::strcmp(reason, "incremental-purge-pending") == 0 ||
+            std::strcmp(reason, "incremental-reachability-pending") == 0 ||
+            std::strcmp(reason, "exit-purge-active") == 0);
+    }
+
     /** Requires game-thread ownership and complete native dependencies outside collection/purge work. */
-    bool PrivateStreamingSession::CanAdvance() const
+    bool PrivateStreamingSession::CanAdvance(const char** rejectionReason) const
     {
         const auto* api = MiniMapNative::Get();
-        return api && api->captureAdmission.IsComplete() && api->packageLoad.IsComplete() &&
-            api->player.isGameThread() && !api->world.isGarbageCollectingAndLocking() &&
-            !api->world.isIncrementalPurgePending() && !api->world.isIncrementalReachabilityPending() &&
-            api->asset.exitPurge && !*api->asset.exitPurge && api->texture.memoryFree;
+        if (rejectionReason)
+            *rejectionReason = nullptr;
+        if (!api)
+            return RejectAdmission(rejectionReason, "native-api-unavailable");
+        if (!api->captureAdmission.IsComplete())
+            return RejectAdmission(rejectionReason, "capture-admission-bindings-incomplete");
+        if (!api->packageLoad.IsComplete())
+            return RejectAdmission(rejectionReason, "package-load-bindings-incomplete");
+        if (!api->player.isGameThread())
+            return RejectAdmission(rejectionReason, "not-on-native-game-thread");
+        if (api->world.isGarbageCollectingAndLocking())
+            return RejectAdmission(rejectionReason, "garbage-collection-locking-active");
+        if (api->world.isIncrementalPurgePending())
+            return RejectAdmission(rejectionReason, "incremental-purge-pending");
+        if (api->world.isIncrementalReachabilityPending())
+            return RejectAdmission(rejectionReason, "incremental-reachability-pending");
+        if (!api->asset.exitPurge)
+            return RejectAdmission(rejectionReason, "exit-purge-binding-unavailable");
+        if (*api->asset.exitPurge)
+            return RejectAdmission(rejectionReason, "exit-purge-active");
+        if (!api->texture.memoryFree)
+            return RejectAdmission(rejectionReason, "native-memory-free-binding-unavailable");
+        return true;
     }
 
     /** Rejects vacuous evidence, reused private package identities and invalid regional requirements. */
@@ -105,21 +142,46 @@ namespace Services::Map::Terrain::Capture
         }
     }
 
-    /** Installs the one scoped-admission hook, then submits the genuine asynchronous package instance request. */
+    /** Checks admission invariants, installs the scoped hook and submits the genuine asynchronous root request. */
     bool PrivateStreamingSession::Submit(PrivateStreamingDefinition definition, SDK::UWorld* gameplayWorld,
         std::uint64_t generation, const ITerrainDataProvider::CaptureDefinition& residencyDefinition,
-        MiniMap::Services::INativeHooks& hooks)
+        MiniMap::Services::INativeHooks& hooks, const char** rejectionReason)
     {
-        if (status_ != Status::Inactive || !CanAdvance() || !gameplayWorld || !generation ||
-            !IsDefinitionValid(definition))
+        if (rejectionReason)
+            *rejectionReason = nullptr;
+        if (status_ != Status::Inactive)
+            return RejectAdmission(rejectionReason, "private-session-not-inactive");
+        if (!CanAdvance(rejectionReason))
             return false;
+        if (!gameplayWorld)
+            return RejectAdmission(rejectionReason, "gameplay-world-unavailable");
+        if (!generation)
+            return RejectAdmission(rejectionReason, "gameplay-generation-invalid");
+        if (!IsDefinitionValid(definition))
+            return RejectAdmission(rejectionReason, "converted-streaming-definition-invalid");
         auto originalWorldPackage = residencyDefinition.OriginalWorldPackage;
         auto cookedCellPackages = residencyDefinition.CookedCellPackages;
         auto targetGridNames = residencyDefinition.TargetGrids;
         auto activatedDataLayerAssets = residencyDefinition.ActivatedDataLayerAssets;
         const auto streamingBounds = residencyDefinition.StreamingBounds;
-        if (!hook_.Install(hooks))
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto hookInstallStart = std::chrono::steady_clock::now();
+#endif
+        const bool hookInstalled = hook_.Install(hooks, rejectionReason);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const double hookInstallMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - hookInstallStart).count();
+#endif
+        if (!hookInstalled)
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            if (auto* log = MiniMap::Services::TryLog())
+                MiniMap::Services::Logf(*log, MiniMap::Services::Level::Warn,
+                    "MiniMap: private streaming admission hookInstallMs=%.2f accepted=0 rejection=%s",
+                    hookInstallMs, rejectionReason && *rejectionReason ? *rejectionReason : "unknown");
+#endif
             return false;
+        }
         definition_ = std::move(definition);
         originalWorldPackage_ = std::move(originalWorldPackage);
         cookedCellPackages_ = std::move(cookedCellPackages);
@@ -132,7 +194,21 @@ namespace Services::Map::Terrain::Capture
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         ReportProgress("loading_root_package");
 #endif
-        return SubmitRoot();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto rootSubmitStart = std::chrono::steady_clock::now();
+#endif
+        const bool accepted = SubmitRoot();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const double rootSubmitCallMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - rootSubmitStart).count();
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                "MiniMap: private streaming root submission hookInstallMs=%.2f rootSubmitCallMs=%.2f accepted=%u",
+                hookInstallMs, rootSubmitCallMs, accepted ? 1u : 0u);
+#endif
+        if (!accepted && rejectionReason && !*rejectionReason)
+            *rejectionReason = "root-package-submission-not-accepted";
+        return accepted;
     }
 
     /** Compares exact stable residency metadata while ignoring output and generated private identities. */
@@ -152,18 +228,62 @@ namespace Services::Map::Terrain::Capture
     /** Requires current ready residency and a debt-free slot before creating a fresh native capture owner. */
     bool PrivateStreamingSession::RequestCapture(
         const ITerrainDataProvider::CaptureDefinition& definition, std::uint64_t generation,
-        bool retainDiagnosticPixels)
+        const char** rejectionReason, bool* deferred)
     {
-        if (advancing_ || retirementRequested_ || generation != generation_ || status_ != Status::Ready ||
-            capture_ || completedImage_ || !CanAdvance() || !HasCompatibleResidency(definition) || !HasRequiredCells())
+        if (rejectionReason)
+            *rejectionReason = nullptr;
+        if (deferred)
+            *deferred = false;
+        if (!CheckCaptureRequest(definition, generation, rejectionReason, deferred))
             return false;
+        return SubmitCapture(definition, rejectionReason, deferred);
+    }
+
+    /** Reports the first stable identity mismatch or temporary guard without creating native ownership. */
+    bool PrivateStreamingSession::CheckCaptureRequest(
+        const ITerrainDataProvider::CaptureDefinition& definition, std::uint64_t generation,
+        const char** rejectionReason, bool* deferred) const
+    {
+        if (advancing_)
+            return RejectAdmission(rejectionReason, "capture-session-advancement-active");
+        if (retirementRequested_)
+            return RejectAdmission(rejectionReason, "private-session-retirement-requested");
+        if (generation != generation_)
+            return RejectAdmission(rejectionReason, "capture-gameplay-generation-mismatch");
+        if (status_ != Status::Ready)
+            return RejectAdmission(rejectionReason, "private-residency-not-ready");
+        if (capture_ || completedImage_)
+            return RejectAdmission(rejectionReason, "capture-slot-not-retired");
+
+        const char* admissionBlock = nullptr;
+        if (!CanAdvance(&admissionBlock))
+        {
+            if (rejectionReason)
+                *rejectionReason = admissionBlock;
+            if (deferred)
+                *deferred = IsTemporaryAdmissionBlock(admissionBlock);
+            return false;
+        }
+        if (!HasCompatibleResidency(definition))
+            return RejectAdmission(rejectionReason, "capture-residency-definition-mismatch");
+        if (!HasRequiredCells())
+            return RejectAdmission(rejectionReason, "required-private-cells-no-longer-ready");
+        return true;
+    }
+
+    /** Transfers a fresh capture into the session and classifies failures before/after native ownership. */
+    bool PrivateStreamingSession::SubmitCapture(
+        const ITerrainDataProvider::CaptureDefinition& definition, const char** rejectionReason, bool* deferred)
+    {
+        const char* captureRejection = nullptr;
+        captureResultReason_.clear();
         capture_ = std::make_unique<TerrainImageCapture>();
         advancing_ = true;
         bool accepted = false;
         try
         {
             const auto* streamingSourceActor = source_ ? static_cast<const SDK::AActor*>(source_->Outer) : nullptr;
-            accepted = capture_->Submit(world_, definition, retainDiagnosticPixels, streamingSourceActor);
+            accepted = capture_->Submit(world_, definition, streamingSourceActor, &captureRejection);
         }
         catch (...)
         {
@@ -174,7 +294,18 @@ namespace Services::Map::Terrain::Capture
         }
         advancing_ = false;
         if (!accepted && capture_->GetStatus() == TerrainImageCapture::Status::Inactive)
+        {
             capture_.reset();
+            if (rejectionReason)
+                *rejectionReason = captureRejection;
+            if (deferred)
+                *deferred = IsTemporaryAdmissionBlock(captureRejection);
+            if (captureRejection && !IsTemporaryAdmissionBlock(captureRejection))
+            {
+                captureResultStatus_ = CaptureResultStatus::Failed;
+                captureResultReason_ = captureRejection;
+            }
+        }
         else if (!accepted)
         {
             captureResultStatus_ = CaptureResultStatus::Failed;
@@ -202,15 +333,33 @@ namespace Services::Map::Terrain::Capture
         return image;
     }
 
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    /** Moves short-lived diagnostic samples to the current TerrainService consumer. */
-    TerrainCaptureDiagnosticPixels PrivateStreamingSession::TakeCompletedDiagnosticPixels() noexcept
+    /** Moves the completed readback vector out of the capture shell without copying its 48 MiB storage. */
+    std::vector<float> PrivateStreamingSession::TakeProcessingPixels() noexcept
     {
-        auto pixels = std::move(completedDiagnosticPixels_);
-        completedDiagnosticPixels_ = {};
-        return pixels;
+        if (captureResultStatus_ != CaptureResultStatus::Processing)
+            return {};
+        return std::exchange(processingPixels_, {});
     }
-#endif
+
+    /** Delivers only a still-eligible worker result into the existing capture-result state. */
+    bool PrivateStreamingSession::CompleteImageProcessing(
+        std::shared_ptr<const TerrainImage> image, std::string failureReason)
+    {
+        if (retirementRequested_ || captureResultStatus_ != CaptureResultStatus::Processing)
+            return false;
+        if (!image)
+        {
+            captureResultReason_ = failureReason.empty()
+                ? "Terrain CPU image processing failed."
+                : std::move(failureReason);
+            captureResultStatus_ = CaptureResultStatus::Failed;
+            return true;
+        }
+        completedImage_ = std::move(image);
+        captureResultStatus_ = CaptureResultStatus::ImageAvailable;
+        captureResultReason_.clear();
+        return true;
+    }
 
     /** Advances one capture operation without progressing private residency while the world is borrowed. */
     void PrivateStreamingSession::AdvanceCapture()
@@ -220,20 +369,17 @@ namespace Services::Map::Terrain::Capture
         if (retirementRequested_)
             capture_->RequestRetirement();
         capture_->Advance();
-        if (!retirementRequested_ && capture_->GetStatus() == TerrainImageCapture::Status::Ready)
+        if (!retirementRequested_ && capture_->GetStatus() == TerrainImageCapture::Status::Processing)
         {
-            completedImage_ = capture_->GetImage();
-            if (completedImage_)
+            processingPixels_ = capture_->TakeProcessingPixels();
+            if (processingPixels_.empty())
             {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                completedDiagnosticPixels_ = capture_->TakeDiagnosticPixels();
-#endif
-                captureResultStatus_ = CaptureResultStatus::ImageAvailable;
+                captureResultStatus_ = CaptureResultStatus::Failed;
+                captureResultReason_ = "Completed terrain readback did not transfer owned CPU pixels.";
             }
             else
             {
-                captureResultStatus_ = CaptureResultStatus::Failed;
-                captureResultReason_ = "Capture reached Ready without an immutable image.";
+                captureResultStatus_ = CaptureResultStatus::Processing;
             }
             capture_->RequestRetirement();
         }
@@ -906,9 +1052,9 @@ namespace Services::Map::Terrain::Capture
         if (captureResultStatus_ == CaptureResultStatus::ImageAvailable)
             captureResultStatus_ = CaptureResultStatus::Completed;
         completedImage_.reset();
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        completedDiagnosticPixels_ = {};
-#endif
+        processingPixels_.clear();
+        if (captureResultStatus_ == CaptureResultStatus::Processing)
+            captureResultStatus_ = CaptureResultStatus::Completed;
         RetireCapture();
         status_ = Status::Retiring;
         if (rootLoad_ && !advancing_)

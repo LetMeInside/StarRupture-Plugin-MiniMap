@@ -70,7 +70,8 @@ namespace MiniMapTerrainSource
             auto& observer = *static_cast<Diagnostics*>(context);
             constexpr std::array phases{MiniMapTerrainProfile::Phase::Cache, MiniMapTerrainProfile::Phase::CacheWrite,
                 MiniMapTerrainProfile::Phase::CachePath, MiniMapTerrainProfile::Phase::CacheHeader,
-                MiniMapTerrainProfile::Phase::CacheRead, MiniMapTerrainProfile::Phase::StoreExtraction};
+                MiniMapTerrainProfile::Phase::CacheRead, MiniMapTerrainProfile::Phase::StoreExtraction,
+                MiniMapTerrainProfile::Phase::CacheLockWait};
             if (entering && activity == TerrainService::CacheActivity::Load) observer.cacheReadAdmitted_ = true;
             observer.SetScope(static_cast<std::size_t>(activity), phases[static_cast<std::size_t>(activity)], entering);
         }
@@ -87,7 +88,7 @@ namespace MiniMapTerrainSource
         /** Measures the canonical requested-rectangle phase, never full-source reuse as another retrieval. */
         static void ExtractionActivity(void* context, bool entering) noexcept
         {
-            static_cast<Diagnostics*>(context)->SetScope(9, MiniMapTerrainProfile::Phase::RequestedExtraction, entering);
+            static_cast<Diagnostics*>(context)->SetScope(10, MiniMapTerrainProfile::Phase::RequestedExtraction, entering);
         }
         /** Separates temporary BC1 decoding, native upload and native release elapsed time. */
         static void PresentationActivity(void* context, TerrainViewport::PresentationTrace::Activity activity,
@@ -98,7 +99,7 @@ namespace MiniMapTerrainSource
                 MiniMapTerrainProfile::Phase::Free};
             if (entering && activity == TerrainViewport::PresentationTrace::Activity::Upload)
                 observer.uploadAttempted_ = true;
-            observer.SetScope(6 + static_cast<std::size_t>(activity), phases[static_cast<std::size_t>(activity)], entering);
+            observer.SetScope(7 + static_cast<std::size_t>(activity), phases[static_cast<std::size_t>(activity)], entering);
         }
         /** Counts actual returned/retained attempts and logs definitive retirement or uncertain ownership. */
         static void Released(void*, MiniMap::Services::ReleaseState result, bool returned) noexcept
@@ -116,7 +117,7 @@ namespace MiniMapTerrainSource
             if (entering) scopes_[index].emplace(phase);
             else scopes_[index].reset();
         }
-        std::array<std::optional<MiniMapTerrainProfile::Scope>, 10> scopes_;
+        std::array<std::optional<MiniMapTerrainProfile::Scope>, 11> scopes_;
         bool cacheReadAdmitted_ = false;
         bool uploadAttempted_ = false;
     };

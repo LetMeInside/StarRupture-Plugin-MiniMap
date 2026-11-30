@@ -32,11 +32,12 @@ namespace MiniMapTerrainCache
             else if (index > 1) profile.scopes_[index].reset();
         }
 
-        static constexpr std::array<MiniMapTerrainProfile::Phase, 6> Phases{
+        static constexpr std::array<MiniMapTerrainProfile::Phase, 7> Phases{
             MiniMapTerrainProfile::Phase::Cache, MiniMapTerrainProfile::Phase::CacheWrite,
             MiniMapTerrainProfile::Phase::CachePath, MiniMapTerrainProfile::Phase::CacheHeader,
-            MiniMapTerrainProfile::Phase::CacheRead, MiniMapTerrainProfile::Phase::StoreExtraction};
-        std::array<std::optional<MiniMapTerrainProfile::Scope>, 6> scopes_;
+            MiniMapTerrainProfile::Phase::CacheRead, MiniMapTerrainProfile::Phase::StoreExtraction,
+            MiniMapTerrainProfile::Phase::CacheLockWait};
+        std::array<std::optional<MiniMapTerrainProfile::Scope>, 7> scopes_;
     };
 #endif
 

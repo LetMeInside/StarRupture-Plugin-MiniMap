@@ -56,6 +56,13 @@ namespace Services::Map::Terrain::Capture
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Returns the GPU poll timestamp after successful completion and callback retirement. */
         std::chrono::steady_clock::time_point GetObservedGpuCompletion() const noexcept;
+        /** Reports render-command submission call time accumulated on the game thread. */
+        double GetSubmissionCallMs() const noexcept { return submissionCallMs_; }
+        /** Reports game-thread target-resource acquisition and RGB allocation durations. */
+        double GetTargetAcquireMs() const noexcept { return targetAcquireMs_; }
+        double GetRgbAllocationMs() const noexcept { return rgbAllocationMs_; }
+        /** Reports completed staging map and pixel conversion duration on the render thread. */
+        double GetMapAndConversionMs() const noexcept;
 #endif
         /** Releases temporary RGB/state only after native retirement, otherwise preserves all owners. */
         bool Reset() noexcept;
@@ -86,6 +93,11 @@ namespace Services::Map::Terrain::Capture
 
         std::shared_ptr<State> state_;
         bool gpuCompletionAcknowledged_ = false;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        double submissionCallMs_ = 0.0;
+        double targetAcquireMs_ = 0.0;
+        double rgbAllocationMs_ = 0.0;
+#endif
     };
 }
 #endif

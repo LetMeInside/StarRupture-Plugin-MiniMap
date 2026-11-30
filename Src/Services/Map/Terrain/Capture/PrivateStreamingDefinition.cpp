@@ -122,33 +122,101 @@ namespace Services::Map::Terrain::Capture
 
     /** Converts residency inputs only, deliberately ignoring output identity, capture geometry and pixel settings. */
     std::optional<PrivateStreamingDefinition> PrivateStreamingDefinition::FromCaptureDefinition(
-        const ITerrainDataProvider::CaptureDefinition& definition)
+        const ITerrainDataProvider::CaptureDefinition& definition, const char** rejectionReason)
+    {
+        if (rejectionReason)
+            *rejectionReason = nullptr;
+        if (!CanResolveOnCurrentGameThread(rejectionReason))
+            return std::nullopt;
+        if (definition.TargetGrids.empty())
+        {
+            if (rejectionReason) *rejectionReason = "capture-definition-has-no-target-grids";
+            return std::nullopt;
+        }
+        PrivateStreamingDefinition converted;
+        if (!ConvertResidencyInputs(definition, converted, rejectionReason))
+            return std::nullopt;
+        return converted;
+    }
+
+    /** Identifies which existing native context guard prevented safe SDK name conversion. */
+    bool PrivateStreamingDefinition::CanResolveOnCurrentGameThread(const char** rejectionReason)
     {
         const auto* api = MiniMapNative::Get();
-        if (!api || !api->captureAdmission.IsComplete() || !api->player.isGameThread() ||
-            api->world.isGarbageCollectingAndLocking() || api->world.isIncrementalPurgePending() ||
-            api->world.isIncrementalReachabilityPending() || !api->asset.exitPurge || *api->asset.exitPurge ||
-            definition.TargetGrids.empty())
-            return std::nullopt;
-        PrivateStreamingDefinition converted;
-        if (!converted.SetStreamingRegion(definition.StreamingBounds) ||
-            !converted.SetPackages(definition, CreateInstanceSuffix()))
-            return std::nullopt;
+        if (!api)
+        {
+            if (rejectionReason) *rejectionReason = "native-api-unavailable";
+            return false;
+        }
+        if (!api->captureAdmission.IsComplete())
+        {
+            if (rejectionReason) *rejectionReason = "capture-admission-bindings-incomplete";
+            return false;
+        }
+        if (!api->player.isGameThread())
+        {
+            if (rejectionReason) *rejectionReason = "not-on-native-game-thread";
+            return false;
+        }
+        if (api->world.isGarbageCollectingAndLocking())
+        {
+            if (rejectionReason) *rejectionReason = "garbage-collection-locking-active";
+            return false;
+        }
+        if (api->world.isIncrementalPurgePending())
+        {
+            if (rejectionReason) *rejectionReason = "incremental-purge-pending";
+            return false;
+        }
+        if (api->world.isIncrementalReachabilityPending())
+        {
+            if (rejectionReason) *rejectionReason = "incremental-reachability-pending";
+            return false;
+        }
+        if (!api->asset.exitPurge || *api->asset.exitPurge)
+        {
+            if (rejectionReason) *rejectionReason = "exit-purge-active-or-unavailable";
+            return false;
+        }
+        return true;
+    }
+
+    /** Converts only copied residency metadata and preserves the current package/name resolution rules. */
+    bool PrivateStreamingDefinition::ConvertResidencyInputs(
+        const ITerrainDataProvider::CaptureDefinition& definition,
+        PrivateStreamingDefinition& converted, const char** rejectionReason)
+    {
+        if (!converted.SetStreamingRegion(definition.StreamingBounds))
+        {
+            if (rejectionReason) *rejectionReason = "invalid-streaming-bounds";
+            return false;
+        }
+        if (!converted.SetPackages(definition, CreateInstanceSuffix()))
+        {
+            if (rejectionReason) *rejectionReason = "invalid-world-or-cooked-cell-package-identity";
+            return false;
+        }
         for (const auto& grid : definition.TargetGrids)
         {
             const auto name = ResolveName(grid);
             if (!name)
-                return std::nullopt;
+            {
+                if (rejectionReason) *rejectionReason = "target-grid-name-resolution-failed";
+                return false;
+            }
             converted.TargetGrids.push_back(*name);
         }
         for (const auto& asset : definition.ActivatedDataLayerAssets)
         {
             const auto layer = ResolveDataLayerAsset(asset);
             if (!layer)
-                return std::nullopt;
+            {
+                if (rejectionReason) *rejectionReason = "data-layer-asset-resolution-failed";
+                return false;
+            }
             converted.DataLayers.push_back(*layer);
         }
-        return converted;
+        return true;
     }
 }
 #endif

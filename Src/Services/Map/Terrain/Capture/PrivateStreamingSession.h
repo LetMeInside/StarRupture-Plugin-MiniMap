@@ -30,7 +30,7 @@ namespace Services::Map::Terrain::Capture
         /** Describes native progression; logical cancellation/failure is reported separately in the reason. */
         enum class Status { Inactive, LoadingRoot, Streaming, SubmittingDeferredWork, Ready, Retiring, Retired };
         /** Reports the last admitted capture's outcome independently from its native retirement state. */
-        enum class CaptureResultStatus { None, Pending, ImageAvailable, Completed, Failed };
+        enum class CaptureResultStatus { None, Pending, Processing, ImageAvailable, Completed, Failed };
         /** Creates inert ownership; neither loads a package nor installs a hook. */
         PrivateStreamingSession();
         /** Requires acknowledged retirement and stopped hook before releasing owners. */
@@ -39,19 +39,19 @@ namespace Services::Map::Terrain::Capture
         PrivateStreamingSession(const PrivateStreamingSession&) = delete;
         /** Prevents replacing native ownership. */
         PrivateStreamingSession& operator=(const PrivateStreamingSession&) = delete;
-        /** Starts a configured asynchronous root load; false can leave explicit retirement debt. */
+        /** Starts a configured asynchronous root load; false can leave retirement debt and reports its rejection code. */
         bool Submit(PrivateStreamingDefinition definition, SDK::UWorld* gameplayWorld,
             std::uint64_t generation, const ITerrainDataProvider::CaptureDefinition& residencyDefinition,
-            MiniMap::Services::INativeHooks& hooks);
-        /** Admits one fresh image capture over the unchanged, positively ready residency set. */
+            MiniMap::Services::INativeHooks& hooks, const char** rejectionReason = nullptr);
+        /** Admits one fresh image over ready residency; reports a stable rejection and transient deferral when supplied. */
         bool RequestCapture(const ITerrainDataProvider::CaptureDefinition& definition,
-            std::uint64_t generation, bool retainDiagnosticPixels);
+            std::uint64_t generation, const char** rejectionReason = nullptr, bool* deferred = nullptr);
+        /** Moves the completed-and-retired native readback pixels out of the capture owner once. */
+        std::vector<float> TakeProcessingPixels() noexcept;
+        /** Publishes one worker result while this admitted capture remains eligible. */
+        bool CompleteImageProcessing(std::shared_ptr<const TerrainImage> image, std::string failureReason);
         /** Transfers completed immutable image ownership while capture issuance remains open. */
         std::shared_ptr<const TerrainImage> TakeCompletedImage();
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Transfers temporary raw RGB samples for immediate opt-in diagnostic export. */
-        TerrainCaptureDiagnosticPixels TakeCompletedDiagnosticPixels() noexcept;
-#endif
         /** Reports pending work, available output, completed delivery or terminal capture failure. */
         CaptureResultStatus GetCaptureResultStatus() const noexcept { return captureResultStatus_; }
         /** Reports whether the prior capture's native owner has reached its retirement boundary. */
@@ -75,8 +75,18 @@ namespace Services::Map::Terrain::Capture
     private:
         /** Balances the native allocation returned by the private manager's layer enumeration. */
         struct DataLayerList;
-        /** Requires complete bindings, the native game thread and no native GC/purge. */
-        bool CanAdvance() const;
+        /** Writes one static rejection code without allocating and always returns false. */
+        static bool RejectAdmission(const char** rejectionReason, const char* reason) noexcept;
+        /** Recognizes only GC and purge guards that may clear before the next scheduled advancement. */
+        static bool IsTemporaryAdmissionBlock(const char* reason) noexcept;
+        /** Checks stable session identity and temporary native guards before allocating a capture owner. */
+        bool CheckCaptureRequest(const ITerrainDataProvider::CaptureDefinition& definition,
+            std::uint64_t generation, const char** rejectionReason, bool* deferred) const;
+        /** Submits one admitted capture and retains native retirement debt on interrupted setup. */
+        bool SubmitCapture(const ITerrainDataProvider::CaptureDefinition& definition,
+            const char** rejectionReason, bool* deferred);
+        /** Requires complete bindings, the native game thread and no native GC/purge; optionally reports the first blocker. */
+        bool CanAdvance(const char** rejectionReason = nullptr) const;
         /** Submits under reentrancy exclusion and converts interrupted native submission into retirement debt. */
         bool SubmitRoot();
         /** Excludes reentrant shutdown while request-specific waits execute native callbacks. */
@@ -150,9 +160,7 @@ namespace Services::Map::Terrain::Capture
         std::unique_ptr<PackageLoadOperation> rootLoad_;
         std::unique_ptr<TerrainImageCapture> capture_;
         std::shared_ptr<const TerrainImage> completedImage_;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        TerrainCaptureDiagnosticPixels completedDiagnosticPixels_;
-#endif
+        std::vector<float> processingPixels_;
         CaptureResultStatus captureResultStatus_ = CaptureResultStatus::None;
         std::string captureResultReason_;
         WorldPartitionAdmissionHook hook_;

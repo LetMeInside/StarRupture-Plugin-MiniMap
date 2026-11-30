@@ -14,6 +14,15 @@ namespace Services::Map::Terrain::Cache
     class TerrainFileCache final
     {
     public:
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Separates cache mutex admission delay from work performed while holding the file lock. */
+        struct StoreTiming final
+        {
+            double LockWaitMs = 0.0;
+            double LockHeldWorkMs = 0.0;
+            double FileOperationMs = 0.0;
+        };
+#endif
         /** Pairs synchronous diagnostic notifications across early returns/exceptions, without retaining state. */
         class Activity final
         {
@@ -72,7 +81,11 @@ namespace Services::Map::Terrain::Cache
             const TerrainService::CacheTrace* trace) const;
         /** Holds instance exclusion through temporary cleanup/publication; rejects writes if closed. */
         TerrainService::CacheResult StoreSourceTile(const TerrainCacheIdentity& key,
-            const std::uint8_t* source, std::size_t size, const TerrainService::CacheTrace* trace) const;
+            const std::uint8_t* source, std::size_t size, const TerrainService::CacheTrace* trace
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            , StoreTiming* timing = nullptr
+#endif
+        ) const;
 
     private:
         /** Creates only the configured Terrain root, including on lookup. */

@@ -15,11 +15,46 @@ namespace Services::Map::Terrain::Capture
     thread_local unsigned WorldPartitionAdmissionHook::entryDepth_ = 0;
 
     /** Excludes detour/scope reentrancy and requires the native game-thread boundary. */
-    bool WorldPartitionAdmissionHook::CanChangeHook() noexcept
+    bool WorldPartitionAdmissionHook::RejectInstall(const char** rejectionReason, const char* reason) noexcept
+    {
+        if (rejectionReason)
+            *rejectionReason = reason;
+        return false;
+    }
+
+    /** Excludes detour/scope reentrancy and requires the native game-thread boundary. */
+    bool WorldPartitionAdmissionHook::CanChangeHook(const char** rejectionReason) noexcept
     {
         const auto* api = MiniMapNative::Get();
-        return api && api->player.isGameThread && api->player.isGameThread() &&
-            !entryDepth_ && !WorldPartitionAdmissionScope::HasOpenScope();
+        if (rejectionReason)
+            *rejectionReason = nullptr;
+        if (!api || !api->player.isGameThread)
+            return RejectInstall(rejectionReason, "native-game-thread-binding-unavailable");
+        if (!api->player.isGameThread())
+            return RejectInstall(rejectionReason, "not-on-native-game-thread");
+        if (entryDepth_)
+            return RejectInstall(rejectionReason, "admission-hook-detour-reentrant");
+        if (WorldPartitionAdmissionScope::HasOpenScope())
+            return RejectInstall(rejectionReason, "admission-scope-already-open");
+        return true;
+    }
+
+    /** Maps the existing hook backend result to one stable diagnostic without changing ownership. */
+    const char* WorldPartitionAdmissionHook::FindInstallFailureReason(
+        const MiniMap::Services::HookInstallation& installation,
+        const MiniMap::Services::Hook& hook) noexcept
+    {
+        if (installation.state == MiniMap::Services::HookInstallState::Rejected)
+            return "hook-backend-rejected-installation";
+        if (installation.state == MiniMap::Services::HookInstallState::BackendUnknown)
+            return "hook-backend-ownership-uncertain";
+        if (installation.status.error != MiniMap::Services::Error::None)
+            return "hook-backend-returned-error";
+        if (installation.state != MiniMap::Services::HookInstallState::Active)
+            return "hook-backend-not-active";
+        if (!hook.id)
+            return "hook-backend-returned-no-handle";
+        return nullptr;
     }
 
     /** Makes the broker continuation callable before the serialized caller may create any world. */
@@ -36,11 +71,18 @@ namespace Services::Map::Terrain::Capture
     }
 
     /** Installs only without current/uncertain ownership; uncertainty remains retirement debt. */
-    bool WorldPartitionAdmissionHook::Install(MiniMap::Services::INativeHooks& hooks)
+    bool WorldPartitionAdmissionHook::Install(MiniMap::Services::INativeHooks& hooks,
+        const char** rejectionReason)
     {
+        if (rejectionReason)
+            *rejectionReason = nullptr;
         const auto* api = MiniMapNative::Get();
-        if (!CanChangeHook() || installationActiveOrUncertain_ || !api->captureAdmission.IsComplete())
+        if (!CanChangeHook(rejectionReason))
             return false;
+        if (installationActiveOrUncertain_)
+            return RejectInstall(rejectionReason, "admission-hook-already-active-or-uncertain");
+        if (!api->captureAdmission.IsComplete())
+            return RejectInstall(rejectionReason, "capture-admission-bindings-incomplete");
         installationActiveOrUncertain_ = true;
         originalValidated_ = false;
         hooks_ = &hooks;
@@ -55,7 +97,7 @@ namespace Services::Map::Terrain::Capture
         }
         catch (...)
         {
-            return false;
+            return RejectInstall(rejectionReason, "hook-backend-threw-during-installation");
         }
         hook_ = installation.handle;
         const bool rejectedWithoutOwnership =
@@ -66,13 +108,15 @@ namespace Services::Map::Terrain::Capture
             (installation.state == MiniMap::Services::HookInstallState::Rejected && !rejectedWithoutOwnership);
         if (rejectedWithoutOwnership)
             installationActiveOrUncertain_ = false;
-        if (installation.state != MiniMap::Services::HookInstallState::Active ||
-            installation.status.error != MiniMap::Services::Error::None || !hook_.id)
-            return false;
+        const auto* installationFailure = FindInstallFailureReason(installation, hook_);
+        if (installationFailure)
+            return RejectInstall(rejectionReason, installationFailure);
         if (!originalValidated_)
         {
-            Stop();
-            return false;
+            const bool stopped = Stop();
+            return RejectInstall(rejectionReason, stopped
+                ? "hook-original-continuation-invalid"
+                : "hook-original-continuation-invalid-retirement-unacknowledged");
         }
         return true;
     }

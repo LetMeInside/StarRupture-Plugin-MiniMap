@@ -52,11 +52,17 @@ namespace Services::Map::Terrain::Capture
 
         /** Converts on the admitted game thread; returns no value for unsupported streaming metadata.
          * Interns names and generates transient identities only; never loads, registers or submits work.
-         * Data Layer entries require original cooked object paths (package.asset).
+         * Data Layer entries require original cooked object paths (package.asset). The optional output identifies
+         * the first rejected native-context or input condition using a stable code string.
          */
         static std::optional<PrivateStreamingDefinition> FromCaptureDefinition(
-            const ITerrainDataProvider::CaptureDefinition& definition);
+            const ITerrainDataProvider::CaptureDefinition& definition, const char** rejectionReason = nullptr);
     private:
+        /** Checks native name-conversion context and reports the exact existing admission restriction. */
+        static bool CanResolveOnCurrentGameThread(const char** rejectionReason);
+        /** Converts bounds, package names, target grids and layer assets into owned native identities. */
+        static bool ConvertResidencyInputs(const ITerrainDataProvider::CaptureDefinition& definition,
+            PrivateStreamingDefinition& converted, const char** rejectionReason);
         /** Interns validated UTF-8 text through the existing SDK name conversion; rejects None/overlong names. */
         static std::optional<StreamingName> ResolveName(const std::string& text);
         /** Requires a rooted long package path with nonempty segments and no object/subobject suffix. */
