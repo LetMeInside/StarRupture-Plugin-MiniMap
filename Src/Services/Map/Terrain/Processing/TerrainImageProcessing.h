@@ -4,6 +4,7 @@
 #include "../TerrainService.h"
 #include "../Cache/TerrainCacheIdentity.h"
 #include "../ITerrainDataProvider.h"
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <condition_variable>
@@ -56,6 +57,13 @@ namespace Services::Map::Terrain::Processing
             double DispatchToStartMs = 0.0;
             double ConversionMs = 0.0;
             double InclusionMaskMs = 0.0;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            double OutputInitializationMs = 0.0;
+#endif
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            std::size_t MergedInclusionSpanCount = 0;
+            std::size_t IncludedPixelCount = 0;
+#endif
             double EncodeAndSealMs = 0.0;
             double CpuProcessingMs = 0.0;
             double CachePersistenceMs = 0.0;
@@ -107,6 +115,14 @@ namespace Services::Map::Terrain::Processing
         void Stop();
 
     private:
+        /** Identifies one half-open included pixel run on a single image row. */
+        struct InclusionSpan final
+        {
+            std::uint32_t Y = 0;
+            std::uint32_t BeginX = 0;
+            std::uint32_t EndX = 0;
+        };
+
         /** Waits while idle, processes one unlocked job, and publishes one completed result. */
         void Run();
         /** Converts one moved CPU buffer and performs its persistence/diagnostic side effects. */
@@ -118,13 +134,23 @@ namespace Services::Map::Terrain::Processing
         static void FinalizeWorkerTimings(const Job& job, Result& result,
             std::chrono::steady_clock::time_point workerStart);
 #endif
-        /** Converts and masks existing capture pixels, then seals the provider-selected immutable image. */
+        /** Converts owned pixels or only included spans, then seals the provider-selected immutable image. */
         static std::shared_ptr<const TerrainImage> CreateImage(Job& job, Result& result,
+            std::vector<std::uint8_t>& finalPixels);
+        /** Selects the full-image path or the inclusion-span path and records their separate timings. */
+        static bool ConvertCapturePixels(Job& job, Result& result,
+            std::vector<std::uint8_t>& finalPixels);
+        /** Generates spans, initializes black output, and converts only included output footprints. */
+        static bool ConvertMaskedCapturePixels(Job& job, Result& result,
             std::vector<std::uint8_t>& finalPixels);
         /** Converts each integer HDR footprint using the existing transfer and output channel semantics. */
         static bool DownsamplePixels(std::span<const std::uint16_t> capturePixels,
             const ITerrainDataProvider::CaptureDefinition& definition,
             std::vector<std::uint8_t>& finalPixels);
+        /** Validates capture/output layout and returns the integer source footprint ratio. */
+        static bool ValidateCapturePixelLayout(std::span<const std::uint16_t> capturePixels,
+            const ITerrainDataProvider::CaptureDefinition& definition, std::uint32_t& ratio,
+            bool& rgba8);
         /** Converts an equal-resolution input without spatial averaging. */
         static void ConvertEqualResolutionPixels(std::span<const std::uint16_t> capturePixels,
             std::size_t pixelCount, bool sRgb, bool rgba8, std::vector<std::uint8_t>& finalPixels);
@@ -132,28 +158,55 @@ namespace Services::Map::Terrain::Processing
         static void DownsampleIntegerFootprints(std::span<const std::uint16_t> capturePixels,
             std::uint32_t captureWidth, std::uint32_t finalWidth, std::uint32_t finalHeight,
             std::uint32_t ratio, bool sRgb, bool rgba8, std::vector<std::uint8_t>& finalPixels);
+        /** Converts only the included spans, preserving the complete HDR footprint per output pixel. */
+        static void DownsampleIncludedPixels(std::span<const std::uint16_t> capturePixels,
+            std::uint32_t captureWidth, std::uint32_t finalWidth,
+            std::uint32_t ratio, bool sRgb, bool rgba8, const std::vector<InclusionSpan>& spans,
+            std::vector<std::uint8_t>& finalPixels);
+        /** Converts included equal-resolution pixels in span order without searching for their spans. */
+        static void ConvertEqualResolutionSpans(std::span<const std::uint16_t> capturePixels,
+            std::uint32_t width, bool sRgb, std::size_t outputChannels,
+            const std::vector<InclusionSpan>& spans, std::vector<std::uint8_t>& outputPixels);
+        /** Averages complete integer HDR footprints for each output pixel in each span. */
+        static void DownsampleIntegerFootprintSpans(std::span<const std::uint16_t> capturePixels,
+            std::uint32_t captureWidth, std::uint32_t finalWidth, std::uint32_t ratio,
+            bool sRgb, bool rgba8, const std::vector<InclusionSpan>& spans,
+            std::vector<std::uint8_t>& finalPixels);
         /** Decodes one IEEE binary16 sample with the same finite-value handling as the prior readback. */
         static float DecodeHalfFloat(std::uint16_t sample) noexcept;
-        /** Applies the exact existing oriented inclusion-box union at output pixel centers. */
-        static bool ApplyInclusionMask(std::span<std::uint8_t> pixels,
-            std::uint32_t width, std::uint32_t height,
+        /** Generates and merges the exact inclusion union at this image's pixel centers. */
+        static bool GenerateInclusionSpans(std::uint32_t width, std::uint32_t height,
             const TerrainImage::Registration& registration,
-            std::span<const ITerrainDataProvider::CaptureDefinition::InclusionBox> boxes);
-        /** Computes one box's bounded pixel rectangle and marks exact pixel-center members. */
+            std::span<const ITerrainDataProvider::CaptureDefinition::InclusionBox> boxes,
+            std::vector<InclusionSpan>& spans,
+            std::size_t* mergedSpanCount = nullptr, std::size_t* includedPixelCount = nullptr);
+        /** Transforms one box once and appends its exact pixel-center interval for each intersecting row. */
         static bool MarkInclusionBox(const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,
             const TerrainImage::Registration& registration, std::uint32_t width, std::uint32_t height,
-            std::vector<std::uint8_t>& coverage);
-        /** Finds a conservative image-space rectangle for one oriented box. */
+            std::vector<InclusionSpan>& spans);
+        /** Finds conservative clipped row bounds for an image-space convex quadrilateral. */
         static bool TryGetInclusionBoxPixelBounds(
-            const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,
-            const TerrainImage::Registration& registration, std::uint32_t width, std::uint32_t height,
-            double cosine, double sine, std::uint32_t& minimumX, std::uint32_t& minimumY,
-            std::uint32_t& maximumX, std::uint32_t& maximumY);
-        /** Finds image-space unit bounds for the four oriented inclusion-box corners. */
-        static bool GetInclusionBoxUnitBounds(
+            const std::array<TerrainImage::Point, 4>& corners, std::uint32_t height,
+            std::uint32_t& minimumY, std::uint32_t& maximumY);
+        /** Maps all four oriented box corners through the registration exactly once. */
+        static bool GetInclusionBoxImageCorners(
             const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,
             const TerrainImage::Registration& registration, double cosine, double sine,
-            double& minimumU, double& minimumV, double& maximumU, double& maximumV);
+            std::array<TerrainImage::Point, 4>& corners);
+        /** Finds a conservative horizontal intersection interval for one pixel-center scanline. */
+        static bool TryGetInclusionBoxScanlineBounds(
+            const std::array<TerrainImage::Point, 4>& corners, std::uint32_t y,
+            std::uint32_t width, std::uint32_t height, std::uint32_t& minimumX,
+            std::uint32_t& maximumX);
+        /** Validates a boundary candidate with the original pixel-center membership predicate. */
+        static bool TryGetInclusionBoxRowSpan(
+            const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,
+            const TerrainImage::Registration& registration, double cosine, double sine,
+            std::uint32_t width, std::uint32_t height, std::uint32_t y, std::uint32_t minimumX,
+            std::uint32_t maximumX, InclusionSpan& span);
+        /** Initializes contiguous RGB or opaque RGBA output storage to black before span conversion. */
+        static void InitializeBlackPixels(std::vector<std::uint8_t>& pixels, std::size_t pixelCount,
+            std::size_t outputChannels);
         /** Tests the established half-open local-axis predicate for one output pixel center. */
         static bool IsInsideInclusionBox(TerrainImage::Point worldPoint,
             const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,

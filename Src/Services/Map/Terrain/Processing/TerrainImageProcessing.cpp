@@ -223,22 +223,12 @@ namespace Services::Map::Terrain::Processing
         Job& job, Result& result, std::vector<std::uint8_t>& finalPixels)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        const auto conversionStart = std::chrono::steady_clock::now();
+        const auto processingStart = std::chrono::steady_clock::now();
 #endif
-        if (!job.CapturePixels || !DownsamplePixels(
-            std::span<const std::uint16_t>(job.CapturePixels.get(), job.CapturePixelCount),
-            job.Definition, finalPixels))
-            return nullptr;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        const auto maskStart = std::chrono::steady_clock::now();
-        result.Timing.ConversionMs = ElapsedMilliseconds(maskStart - conversionStart);
-#endif
-        if (!ApplyInclusionMask(finalPixels, job.Definition.WidthPixels, job.Definition.HeightPixels,
-            job.Definition.ImageRegistration, job.Definition.InclusionBoxes))
+        if (!ConvertCapturePixels(job, result, finalPixels))
             return nullptr;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto encodeStart = std::chrono::steady_clock::now();
-        result.Timing.InclusionMaskMs = ElapsedMilliseconds(encodeStart - maskStart);
 #endif
         std::vector<std::uint8_t> payload;
         if (!EncodePayload(job, finalPixels, payload, result))
@@ -249,15 +239,112 @@ namespace Services::Map::Terrain::Processing
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto sealed = std::chrono::steady_clock::now();
         result.Timing.EncodeAndSealMs = ElapsedMilliseconds(sealed - encodeStart);
-        result.Timing.CpuProcessingMs = ElapsedMilliseconds(sealed - conversionStart);
+        result.Timing.CpuProcessingMs = ElapsedMilliseconds(sealed - processingStart);
 #endif
         return image;
+    }
+
+    /** Selects the unchanged unmasked conversion or optimized included-span conversion. */
+    bool TerrainImageProcessing::ConvertCapturePixels(Job& job, Result& result,
+        std::vector<std::uint8_t>& finalPixels)
+    {
+        if (!job.CapturePixels)
+            return false;
+        const auto capturePixels = std::span<const std::uint16_t>(
+            job.CapturePixels.get(), job.CapturePixelCount);
+        if (job.Definition.InclusionBoxes.empty())
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            const auto conversionStart = std::chrono::steady_clock::now();
+#endif
+            if (!DownsamplePixels(capturePixels, job.Definition, finalPixels))
+                return false;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            result.Timing.ConversionMs = ElapsedMilliseconds(
+                std::chrono::steady_clock::now() - conversionStart);
+#endif
+            return true;
+        }
+        return ConvertMaskedCapturePixels(job, result, finalPixels);
+    }
+
+    /** Builds the image's own merged spans before initialization and HDR pixel conversion. */
+    bool TerrainImageProcessing::ConvertMaskedCapturePixels(Job& job, Result& result,
+        std::vector<std::uint8_t>& finalPixels)
+    {
+#if !MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        static_cast<void>(result);
+#endif
+        const auto capturePixels = std::span<const std::uint16_t>(
+            job.CapturePixels.get(), job.CapturePixelCount);
+        std::uint32_t ratio = 0;
+        bool rgba8 = false;
+        if (!ValidateCapturePixelLayout(capturePixels, job.Definition, ratio, rgba8))
+            return false;
+        std::vector<InclusionSpan> spans;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto spanStart = std::chrono::steady_clock::now();
+        const bool spansGenerated = GenerateInclusionSpans(job.Definition.WidthPixels,
+            job.Definition.HeightPixels, job.Definition.ImageRegistration,
+            job.Definition.InclusionBoxes, spans, &result.Timing.MergedInclusionSpanCount,
+            &result.Timing.IncludedPixelCount);
+#else
+        const bool spansGenerated = GenerateInclusionSpans(job.Definition.WidthPixels,
+            job.Definition.HeightPixels, job.Definition.ImageRegistration,
+            job.Definition.InclusionBoxes, spans);
+#endif
+        if (!spansGenerated)
+            return false;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        result.Timing.InclusionMaskMs = ElapsedMilliseconds(
+            std::chrono::steady_clock::now() - spanStart);
+        const auto initializationStart = std::chrono::steady_clock::now();
+#endif
+        const std::size_t pixelCount = static_cast<std::size_t>(
+            job.Definition.WidthPixels) * job.Definition.HeightPixels;
+        InitializeBlackPixels(finalPixels, pixelCount, rgba8 ? 4u : 3u);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        result.Timing.OutputInitializationMs = ElapsedMilliseconds(
+            std::chrono::steady_clock::now() - initializationStart);
+        const auto conversionStart = std::chrono::steady_clock::now();
+#endif
+        DownsampleIncludedPixels(capturePixels, job.Definition.CaptureWidthPixels,
+            job.Definition.WidthPixels, ratio,
+            job.Definition.SRgb, rgba8, spans, finalPixels);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        result.Timing.ConversionMs = ElapsedMilliseconds(
+            std::chrono::steady_clock::now() - conversionStart);
+#endif
+        return true;
     }
 
     /** Validates integer equal-axis dimensions and transfers/averages the owned linear HDR samples. */
     bool TerrainImageProcessing::DownsamplePixels(std::span<const std::uint16_t> capturePixels,
         const ITerrainDataProvider::CaptureDefinition& definition,
         std::vector<std::uint8_t>& finalPixels)
+    {
+        std::uint32_t ratio = 0;
+        bool rgba8 = false;
+        if (!ValidateCapturePixelLayout(capturePixels, definition, ratio, rgba8))
+            return false;
+        const auto captureWidth = definition.CaptureWidthPixels;
+        const auto finalWidth = definition.WidthPixels;
+        const auto finalHeight = definition.HeightPixels;
+        finalPixels.resize(static_cast<std::size_t>(finalWidth) * finalHeight * (rgba8 ? 4u : 3u));
+        if (ratio == 1u)
+            ConvertEqualResolutionPixels(capturePixels, static_cast<std::size_t>(finalWidth) * finalHeight,
+                definition.SRgb, rgba8, finalPixels);
+        else
+            DownsampleIntegerFootprints(capturePixels, captureWidth, finalWidth, finalHeight,
+                ratio, definition.SRgb, rgba8, finalPixels);
+        return true;
+    }
+
+    /** Validates both image dimensions and the complete owned RGBA16F capture allocation. */
+    bool TerrainImageProcessing::ValidateCapturePixelLayout(
+        std::span<const std::uint16_t> capturePixels,
+        const ITerrainDataProvider::CaptureDefinition& definition, std::uint32_t& ratio,
+        bool& rgba8)
     {
         const auto captureWidth = definition.CaptureWidthPixels;
         const auto captureHeight = definition.CaptureHeightPixels;
@@ -269,17 +356,12 @@ namespace Services::Map::Terrain::Processing
             !TerrainImage::IsValidSourceDimensions(finalWidth, finalHeight) ||
             !TerrainImage::IsValidSourceDimensions(captureWidth, captureHeight))
             return false;
-        if (capturePixels.size() != static_cast<std::size_t>(captureWidth) * captureHeight * 4u)
+        const std::size_t capturePixelCount = static_cast<std::size_t>(captureWidth) * captureHeight;
+        if (capturePixelCount > (std::numeric_limits<std::size_t>::max)() / 4u ||
+            capturePixels.size() != capturePixelCount * 4u)
             return false;
-        const auto ratio = captureWidth / finalWidth;
-        const bool rgba8 = definition.OutputEncoding == TerrainImage::Encoding::Rgba8;
-        finalPixels.resize(static_cast<std::size_t>(finalWidth) * finalHeight * (rgba8 ? 4u : 3u));
-        if (ratio == 1u)
-            ConvertEqualResolutionPixels(capturePixels, static_cast<std::size_t>(finalWidth) * finalHeight,
-                definition.SRgb, rgba8, finalPixels);
-        else
-            DownsampleIntegerFootprints(capturePixels, captureWidth, finalWidth, finalHeight,
-                ratio, definition.SRgb, rgba8, finalPixels);
+        ratio = captureWidth / finalWidth;
+        rgba8 = definition.OutputEncoding == TerrainImage::Encoding::Rgba8;
         return true;
     }
 
@@ -332,6 +414,87 @@ namespace Services::Map::Terrain::Processing
         }
     }
 
+    /** Chooses the unchanged equal-resolution or integer-footprint converter for merged spans. */
+    void TerrainImageProcessing::DownsampleIncludedPixels(
+        std::span<const std::uint16_t> capturePixels, std::uint32_t captureWidth,
+        std::uint32_t finalWidth, std::uint32_t ratio,
+        bool sRgb, bool rgba8, const std::vector<InclusionSpan>& spans,
+        std::vector<std::uint8_t>& finalPixels)
+    {
+        if (ratio == 1u)
+        {
+            ConvertEqualResolutionSpans(capturePixels, finalWidth, sRgb,
+                rgba8 ? 4u : 3u, spans, finalPixels);
+            return;
+        }
+        DownsampleIntegerFootprintSpans(capturePixels, captureWidth, finalWidth, ratio,
+            sRgb, rgba8, spans, finalPixels);
+    }
+
+    /** Converts only span pixels at equal resolution, preserving opaque RGBA8 alpha. */
+    void TerrainImageProcessing::ConvertEqualResolutionSpans(
+        std::span<const std::uint16_t> capturePixels, std::uint32_t width,
+        bool sRgb, std::size_t outputChannels, const std::vector<InclusionSpan>& spans,
+        std::vector<std::uint8_t>& outputPixels)
+    {
+        for (const auto& span : spans)
+        {
+            for (std::uint32_t x = span.BeginX; x < span.EndX; ++x)
+            {
+                const std::size_t pixel = static_cast<std::size_t>(span.Y) * width + x;
+                const std::size_t source = pixel * 4u;
+                const std::size_t destination = pixel * outputChannels;
+                for (std::size_t channel = 0; channel < 3u; ++channel)
+                    outputPixels[destination + channel] = EncodeOutputChannel(
+                        DecodeHalfFloat(capturePixels[source + channel]), sRgb);
+            }
+        }
+    }
+
+    /** Converts complete linear HDR footprints for included pixels only, in row-span order. */
+    void TerrainImageProcessing::DownsampleIntegerFootprintSpans(
+        std::span<const std::uint16_t> capturePixels, std::uint32_t captureWidth,
+        std::uint32_t finalWidth, std::uint32_t ratio, bool sRgb, bool rgba8,
+        const std::vector<InclusionSpan>& spans, std::vector<std::uint8_t>& finalPixels)
+    {
+        const std::size_t outputChannels = rgba8 ? 4u : 3u;
+        const double sampleWeight = 1.0 / static_cast<double>(ratio * ratio);
+        for (const auto& span : spans)
+        {
+            for (std::uint32_t x = span.BeginX; x < span.EndX; ++x)
+            {
+                const std::size_t destination =
+                    (static_cast<std::size_t>(span.Y) * finalWidth + x) * outputChannels;
+                for (std::uint32_t channel = 0; channel < 3u; ++channel)
+                {
+                    double total = 0.0;
+                    for (std::uint32_t sampleY = 0; sampleY < ratio; ++sampleY)
+                    {
+                        for (std::uint32_t sampleX = 0; sampleX < ratio; ++sampleX)
+                        {
+                            const std::size_t source =
+                                (static_cast<std::size_t>(span.Y * ratio + sampleY) * captureWidth +
+                                    x * ratio + sampleX) * 4u + channel;
+                            total += DecodeHalfFloat(capturePixels[source]);
+                        }
+                    }
+                    finalPixels[destination + channel] = EncodeOutputChannel(total * sampleWeight, sRgb);
+                }
+            }
+        }
+    }
+
+    /** Fills contiguous output bytes with black and sets opaque alpha for RGBA8. */
+    void TerrainImageProcessing::InitializeBlackPixels(std::vector<std::uint8_t>& pixels,
+        std::size_t pixelCount, std::size_t outputChannels)
+    {
+        pixels.assign(pixelCount * outputChannels, 0);
+        if (outputChannels != 4u)
+            return;
+        for (std::size_t pixel = 0; pixel < pixelCount; ++pixel)
+            pixels[pixel * outputChannels + 3u] = 255;
+    }
+
     /** Expands one IEEE binary16 sample to float and maps nonfinite values to zero. */
     float TerrainImageProcessing::DecodeHalfFloat(std::uint16_t sample) noexcept
     {
@@ -368,99 +531,110 @@ namespace Services::Map::Terrain::Processing
         return std::isfinite(value) ? value : 0.0f;
     }
 
-    /** Applies the existing oriented inclusion-box union without changing output channel semantics. */
-    bool TerrainImageProcessing::ApplyInclusionMask(std::span<std::uint8_t> pixels,
-        std::uint32_t width, std::uint32_t height, const TerrainImage::Registration& registration,
-        std::span<const ITerrainDataProvider::CaptureDefinition::InclusionBox> boxes)
+    /** Builds and merges the exact pixel-center union without a dense coverage image. */
+    bool TerrainImageProcessing::GenerateInclusionSpans(std::uint32_t width, std::uint32_t height,
+        const TerrainImage::Registration& registration,
+        std::span<const ITerrainDataProvider::CaptureDefinition::InclusionBox> boxes,
+        std::vector<InclusionSpan>& spans, std::size_t* mergedSpanCount,
+        std::size_t* includedPixelCount)
     {
         if (boxes.empty())
             return true;
-        const auto pixelCount = static_cast<std::size_t>(width) * height;
-        if (!registration.IsValid() || !width || !height ||
-            (pixels.size() != pixelCount * 3u && pixels.size() != pixelCount * 4u))
+        if (!registration.IsValid() || width == 0 || height == 0 ||
+            static_cast<std::size_t>(width) > (std::numeric_limits<std::size_t>::max)() / height)
             return false;
-        const std::size_t pixelChannels = pixels.size() / pixelCount;
-        std::vector<std::uint8_t> coverage(pixelCount, 0);
+        spans.clear();
         for (const auto& box : boxes)
         {
             if (!box.IsValid())
                 return false;
-            if (!MarkInclusionBox(box, registration, width, height, coverage))
+            if (!MarkInclusionBox(box, registration, width, height, spans))
                 return false;
         }
-        for (std::size_t pixel = 0; pixel < pixelCount; ++pixel)
+        std::sort(spans.begin(), spans.end(), [](const InclusionSpan& left, const InclusionSpan& right)
         {
-            if (coverage[pixel])
+            return left.Y < right.Y || (left.Y == right.Y && left.BeginX < right.BeginX);
+        });
+        std::size_t mergedCount = 0;
+        for (const auto& span : spans)
+        {
+            if (mergedCount != 0 && spans[mergedCount - 1u].Y == span.Y &&
+                span.BeginX <= spans[mergedCount - 1u].EndX)
+            {
+                spans[mergedCount - 1u].EndX = (std::max)(spans[mergedCount - 1u].EndX, span.EndX);
                 continue;
-            const auto offset = pixel * pixelChannels;
-            pixels[offset] = 0;
-            pixels[offset + 1u] = 0;
-            pixels[offset + 2u] = 0;
-            if (pixelChannels == 4u)
-                pixels[offset + 3u] = 255;
+            }
+            spans[mergedCount++] = span;
         }
+        spans.resize(mergedCount);
+        std::size_t includedPixels = 0;
+        for (const auto& span : spans)
+            includedPixels += span.EndX - span.BeginX;
+        if (mergedSpanCount)
+            *mergedSpanCount = mergedCount;
+        if (includedPixelCount)
+            *includedPixelCount = includedPixels;
         return true;
     }
 
-    /** Computes one box's bounded pixel rectangle and marks its exact pixel-center members. */
+    /** Transforms a box once, then appends at most one validated span for each intersecting row. */
     bool TerrainImageProcessing::MarkInclusionBox(
         const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,
         const TerrainImage::Registration& registration, std::uint32_t width, std::uint32_t height,
-        std::vector<std::uint8_t>& coverage)
+        std::vector<InclusionSpan>& spans)
     {
         const double cosine = std::cos(box.OrientationRadians);
         const double sine = std::sin(box.OrientationRadians);
-        std::uint32_t minimumX = 0;
+        std::array<TerrainImage::Point, 4> corners{};
+        if (!GetInclusionBoxImageCorners(box, registration, cosine, sine, corners))
+            return false;
         std::uint32_t minimumY = 0;
-        std::uint32_t maximumX = 0;
         std::uint32_t maximumY = 0;
-        if (!TryGetInclusionBoxPixelBounds(box, registration, width, height,
-            cosine, sine, minimumX, minimumY, maximumX, maximumY))
+        if (!TryGetInclusionBoxPixelBounds(corners, height, minimumY, maximumY))
             return false;
         for (std::uint32_t y = minimumY; y < maximumY; ++y)
         {
-            for (std::uint32_t x = minimumX; x < maximumX; ++x)
-            {
-                const auto world = registration.ImageToWorld((static_cast<double>(x) + 0.5) / width,
-                    (static_cast<double>(y) + 0.5) / height);
-                if (IsInsideInclusionBox(world, box, cosine, sine))
-                    coverage[static_cast<std::size_t>(y) * width + x] = 1;
-            }
+            std::uint32_t minimumX = 0;
+            std::uint32_t maximumX = 0;
+            if (!TryGetInclusionBoxScanlineBounds(corners, y, width, height, minimumX, maximumX))
+                continue;
+            InclusionSpan span{};
+            if (TryGetInclusionBoxRowSpan(box, registration, cosine, sine, width, height, y,
+                minimumX, maximumX, span))
+                spans.push_back(span);
         }
         return true;
     }
 
-    /** Maps all oriented box corners into a clipped conservative pixel-center search rectangle. */
+    /** Maps the quadrilateral's vertical extent to a clipped conservative pixel-center row range. */
     bool TerrainImageProcessing::TryGetInclusionBoxPixelBounds(
-        const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,
-        const TerrainImage::Registration& registration, std::uint32_t width, std::uint32_t height,
-        double cosine, double sine, std::uint32_t& minimumX, std::uint32_t& minimumY,
-        std::uint32_t& maximumX, std::uint32_t& maximumY)
+        const std::array<TerrainImage::Point, 4>& corners, std::uint32_t height,
+        std::uint32_t& minimumY, std::uint32_t& maximumY)
     {
-        double minimumU = (std::numeric_limits<double>::max)();
         double minimumV = (std::numeric_limits<double>::max)();
-        double maximumU = (std::numeric_limits<double>::lowest)();
         double maximumV = (std::numeric_limits<double>::lowest)();
-        if (!GetInclusionBoxUnitBounds(box, registration, cosine, sine,
-            minimumU, minimumV, maximumU, maximumV))
-            return false;
-        if (maximumU <= 0.0 || maximumV <= 0.0 || minimumU >= 1.0 || minimumV >= 1.0)
+        for (const auto& corner : corners)
         {
-            minimumX = minimumY = maximumX = maximumY = 0;
+            minimumV = (std::min)(minimumV, corner.Y);
+            maximumV = (std::max)(maximumV, corner.Y);
+        }
+        if (maximumV <= 0.0 || minimumV >= 1.0)
+        {
+            minimumY = maximumY = 0;
             return true;
         }
-        minimumX = static_cast<std::uint32_t>(std::floor((std::max)(0.0, minimumU) * width));
-        minimumY = static_cast<std::uint32_t>(std::floor((std::max)(0.0, minimumV) * height));
-        maximumX = static_cast<std::uint32_t>(std::ceil((std::min)(1.0, maximumU) * width));
-        maximumY = static_cast<std::uint32_t>(std::ceil((std::min)(1.0, maximumV) * height));
+        const double firstRow = std::floor((std::max)(0.0, minimumV) * height - 0.5) - 1.0;
+        const double endRow = std::ceil((std::min)(1.0, maximumV) * height - 0.5) + 2.0;
+        minimumY = static_cast<std::uint32_t>((std::max)(0.0, firstRow));
+        maximumY = static_cast<std::uint32_t>((std::min)(static_cast<double>(height), endRow));
         return true;
     }
 
-    /** Finds the image-space unit bounds of the four rotated box corners. */
-    bool TerrainImageProcessing::GetInclusionBoxUnitBounds(
+    /** Maps each oriented corner through the inverse affine registration once. */
+    bool TerrainImageProcessing::GetInclusionBoxImageCorners(
         const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,
         const TerrainImage::Registration& registration, double cosine, double sine,
-        double& minimumU, double& minimumV, double& maximumU, double& maximumV)
+        std::array<TerrainImage::Point, 4>& corners)
     {
         for (std::uint32_t corner = 0; corner < 4; ++corner)
         {
@@ -471,11 +645,98 @@ namespace Services::Map::Terrain::Processing
             const auto image = registration.WorldToImage(world);
             if (!image)
                 return false;
-            minimumU = (std::min)(minimumU, image->X);
-            minimumV = (std::min)(minimumV, image->Y);
-            maximumU = (std::max)(maximumU, image->X);
-            maximumV = (std::max)(maximumV, image->Y);
+            corners[corner] = *image;
         }
+        return true;
+    }
+
+    /** Intersects one horizontal pixel-center scanline with the transformed convex quadrilateral. */
+    bool TerrainImageProcessing::TryGetInclusionBoxScanlineBounds(
+        const std::array<TerrainImage::Point, 4>& corners, std::uint32_t y,
+        std::uint32_t width, std::uint32_t height, std::uint32_t& minimumX,
+        std::uint32_t& maximumX)
+    {
+        const std::array<std::uint32_t, 4> perimeter{0, 1, 3, 2};
+        const double scanV = (static_cast<double>(y) + 0.5) / height;
+        double leftU = (std::numeric_limits<double>::max)();
+        double rightU = (std::numeric_limits<double>::lowest)();
+        bool intersects = false;
+        for (std::size_t edge = 0; edge < perimeter.size(); ++edge)
+        {
+            const auto& first = corners[perimeter[edge]];
+            const auto& second = corners[perimeter[(edge + 1u) % perimeter.size()]];
+            if (first.Y == second.Y)
+            {
+                if (scanV == first.Y)
+                {
+                    leftU = (std::min)(leftU, (std::min)(first.X, second.X));
+                    rightU = (std::max)(rightU, (std::max)(first.X, second.X));
+                    intersects = true;
+                }
+                continue;
+            }
+            if (scanV < (std::min)(first.Y, second.Y) || scanV > (std::max)(first.Y, second.Y))
+                continue;
+            const double fraction = (scanV - first.Y) / (second.Y - first.Y);
+            const double intersectionU = (1.0 - fraction) * first.X + fraction * second.X;
+            if (!std::isfinite(intersectionU))
+                return false;
+            leftU = (std::min)(leftU, intersectionU);
+            rightU = (std::max)(rightU, intersectionU);
+            intersects = true;
+        }
+        if (!intersects || rightU < 0.0 || leftU > 1.0)
+            return false;
+        const double firstCenter = (std::max)(0.0, leftU) * width - 0.5;
+        const double lastCenter = (std::min)(1.0, rightU) * width - 0.5;
+        const double begin = (std::max)(0.0, std::floor(firstCenter) - 2.0);
+        const double end = (std::min)(static_cast<double>(width), std::ceil(lastCenter) + 3.0);
+        minimumX = static_cast<std::uint32_t>(begin);
+        maximumX = static_cast<std::uint32_t>(end);
+        return minimumX < maximumX;
+    }
+
+    /** Uses the legacy predicate on a fixed boundary neighborhood to settle half-open endpoints. */
+    bool TerrainImageProcessing::TryGetInclusionBoxRowSpan(
+        const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,
+        const TerrainImage::Registration& registration, double cosine, double sine,
+        std::uint32_t width, std::uint32_t height, std::uint32_t y, std::uint32_t minimumX,
+        std::uint32_t maximumX, InclusionSpan& span)
+    {
+        const std::uint32_t candidateWidth = maximumX - minimumX;
+        const std::uint32_t firstSearchEnd = candidateWidth <= 16u
+            ? maximumX : minimumX + 8u;
+        const double normalizedY = (static_cast<double>(y) + 0.5) / height;
+        std::uint32_t firstX = maximumX;
+        for (std::uint32_t x = minimumX; x < firstSearchEnd; ++x)
+        {
+            const auto world = registration.ImageToWorld((static_cast<double>(x) + 0.5) / width,
+                normalizedY);
+            if (IsInsideInclusionBox(world, box, cosine, sine))
+            {
+                firstX = x;
+                break;
+            }
+        }
+        if (firstX == maximumX)
+            return false;
+        const std::uint32_t lastSearchBegin = candidateWidth <= 16u
+            ? minimumX : maximumX - 8u;
+        std::uint32_t lastX = minimumX;
+        for (std::uint32_t x = maximumX; x > lastSearchBegin;)
+        {
+            --x;
+            const auto world = registration.ImageToWorld((static_cast<double>(x) + 0.5) / width,
+                normalizedY);
+            if (IsInsideInclusionBox(world, box, cosine, sine))
+            {
+                lastX = x;
+                break;
+            }
+        }
+        if (lastX < firstX)
+            return false;
+        span = {y, firstX, lastX + 1u};
         return true;
     }
 
@@ -581,30 +842,44 @@ namespace Services::Map::Terrain::Processing
     {
         try
         {
-            const auto pixelCount = static_cast<std::size_t>(job.Definition.CaptureWidthPixels) *
-                job.Definition.CaptureHeightPixels;
-            if (!job.CapturePixels || job.CapturePixelCount != pixelCount * 4u)
+            const auto width = job.Definition.CaptureWidthPixels;
+            const auto height = job.Definition.CaptureHeightPixels;
+            if (!job.CapturePixels || !TerrainImage::IsValidSourceDimensions(width, height))
             {
                 RecordDiagnosticError(result, "capture-resolution diagnostic input was invalid");
                 return;
             }
-            std::vector<std::uint8_t> rgb(pixelCount * 3u);
-            for (std::size_t pixel = 0; pixel < pixelCount; ++pixel)
+            const std::size_t pixelCount = static_cast<std::size_t>(width) * height;
+            if (pixelCount > (std::numeric_limits<std::size_t>::max)() / 4u ||
+                job.CapturePixelCount != pixelCount * 4u)
             {
-                for (std::size_t channel = 0; channel < 3u; ++channel)
-                {
-                    rgb[pixel * 3u + channel] = EncodeOutputChannel(
-                        DecodeHalfFloat(job.CapturePixels[pixel * 4u + channel]), job.Definition.SRgb);
-                }
-            }
-            if (!ApplyInclusionMask(rgb, job.Definition.CaptureWidthPixels, job.Definition.CaptureHeightPixels,
-                job.Definition.ImageRegistration, job.Definition.InclusionBoxes))
-            {
-                RecordDiagnosticError(result, "capture-resolution diagnostic mask failed");
+                RecordDiagnosticError(result, "capture-resolution diagnostic input was invalid");
                 return;
             }
+            std::vector<std::uint8_t> rgb;
+            if (job.Definition.InclusionBoxes.empty())
+            {
+                rgb.resize(pixelCount * 3u);
+                ConvertEqualResolutionPixels(std::span<const std::uint16_t>(
+                    job.CapturePixels.get(), job.CapturePixelCount), pixelCount,
+                    job.Definition.SRgb, false, rgb);
+            }
+            else
+            {
+                std::vector<InclusionSpan> spans;
+                if (!GenerateInclusionSpans(width, height, job.Definition.ImageRegistration,
+                    job.Definition.InclusionBoxes, spans))
+                {
+                    RecordDiagnosticError(result, "capture-resolution diagnostic mask failed");
+                    return;
+                }
+                InitializeBlackPixels(rgb, pixelCount, 3u);
+                ConvertEqualResolutionSpans(std::span<const std::uint16_t>(
+                    job.CapturePixels.get(), job.CapturePixelCount), width,
+                    job.Definition.SRgb, 3u, spans, rgb);
+            }
             const auto path = job.DiagnosticsDirectory / (job.DiagnosticBaseName + L"_CaptureResolution.png");
-            if (!WriteRgbPng(path, rgb, job.Definition.CaptureWidthPixels, job.Definition.CaptureHeightPixels))
+            if (!WriteRgbPng(path, rgb, width, height))
                 RecordDiagnosticError(result, "capture-resolution PNG export failed");
         }
         catch (...)

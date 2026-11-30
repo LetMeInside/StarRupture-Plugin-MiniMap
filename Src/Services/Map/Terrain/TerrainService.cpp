@@ -1159,7 +1159,10 @@ namespace Services::Map::Terrain
         const double acceptanceMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - acceptanceStart).count();
         LogImageProcessingResult(definition.Source.SourceId, failureReasonForLog,
             result.DiagnosticErrors, result.Timing.DispatchToStartMs, result.Timing.ConversionMs,
-            result.Timing.InclusionMaskMs, result.Timing.EncodeAndSealMs, result.Timing.CpuProcessingMs,
+            result.Timing.InclusionMaskMs, result.Timing.OutputInitializationMs,
+            result.Timing.MergedInclusionSpanCount,
+            result.Timing.IncludedPixelCount, result.Timing.EncodeAndSealMs,
+            result.Timing.CpuProcessingMs,
             completionToAcceptanceMs, result.Timing.GameThreadDispatchMs, acceptanceMs,
             result.Timing.CachePersistenceMs, result.Timing.CacheLockWaitMs,
             result.Timing.CacheLockHeldWorkMs, result.Timing.CacheFileOperationMs,
@@ -1202,7 +1205,9 @@ namespace Services::Map::Terrain
     void TerrainService::LogImageProcessingResult(const std::string& sourceId,
         const std::string& processingError, const std::vector<std::string>& diagnosticErrors,
         double dispatchToStartMs,
-        double conversionMs, double inclusionMaskMs, double encodeAndSealMs,
+        double conversionMs, double inclusionMaskMs, double outputInitializationMs,
+        std::size_t mergedSpanCount,
+        std::size_t includedPixelCount, double encodeAndSealMs,
         double cpuProcessingMs, double completionToAcceptanceMs, double dispatchMs,
         double acceptanceMs, double cachePersistenceMs, double cacheLockWaitMs,
         double cacheLockHeldWorkMs, double cacheFileOperationMs, double diagnosticExportMs,
@@ -1212,8 +1217,10 @@ namespace Services::Map::Terrain
         if (auto* log = MiniMap::Services::TryLog())
         {
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                "MiniMap: terrain CPU processing source=%s gameThreadDispatchMs=%.2f workerStartDelayMs=%.2f halfFloatConversionDownsampleTransferMs=%.2f maskingMs=%.2f encodeSealMs=%.2f cpuProcessingMs=%.2f workerExecutionMs=%.2f completionToAcceptanceMs=%.2f gameThreadAcceptanceMs=%.2f admissionToWorkerCompletionMs=%.2f cachePersistenceMs=%.2f cacheLockWaitMs=%.2f cacheLockHeldWorkMs=%.2f cacheFileOperationMs=%.2f diagnosticExportMs=%.2f",
+                "MiniMap: terrain CPU processing source=%s gameThreadDispatchMs=%.2f workerStartDelayMs=%.2f halfFloatConversionDownsampleTransferMs=%.2f spanGenerationMergingMs=%.2f outputInitializationMs=%.2f mergedSpans=%zu includedPixels=%zu encodeSealMs=%.2f cpuProcessingMs=%.2f workerExecutionMs=%.2f completionToAcceptanceMs=%.2f gameThreadAcceptanceMs=%.2f admissionToWorkerCompletionMs=%.2f cachePersistenceMs=%.2f cacheLockWaitMs=%.2f cacheLockHeldWorkMs=%.2f cacheFileOperationMs=%.2f diagnosticExportMs=%.2f",
                 sourceId.c_str(), dispatchMs, dispatchToStartMs, conversionMs, inclusionMaskMs,
+                outputInitializationMs,
+                mergedSpanCount, includedPixelCount,
                 encodeAndSealMs, cpuProcessingMs, workerExecutionMs,
                 completionToAcceptanceMs, acceptanceMs, admissionToWorkerCompletionMs, cachePersistenceMs,
                 cacheLockWaitMs, cacheLockHeldWorkMs, cacheFileOperationMs, diagnosticExportMs);
