@@ -291,6 +291,7 @@ namespace MiniMapMap
             MatchesObjectArrayEntry(object, *objectIndex, native->asset.objectArray);
     }
 
+    /** Verifies the borrowed object's bounded chunk entry, exact registration pointer and live flags. */
     bool PlayerFieldAccessors::MatchesObjectArrayEntry(
         const SDK::UObject* object,
         int32_t objectIndex,
@@ -328,10 +329,6 @@ namespace MiniMapMap
             return false;
 
         const uintptr_t chunkEntry = chunkTable + chunkIndex * sizeof(uintptr_t);
-        if (!MiniMapNative::IsMemoryRangeReadable(
-            chunkEntry, sizeof(uintptr_t), alignof(uintptr_t)))
-            return false;
-
         uintptr_t chunk = 0;
         std::memcpy(&chunk, reinterpret_cast<const void*>(chunkEntry), sizeof(chunk));
         const size_t itemOffset = size_t(uint32_t(objectIndex) & 65535) * 0x18;
@@ -339,9 +336,6 @@ namespace MiniMapMap
             return false;
 
         const uintptr_t item = chunk + itemOffset;
-        if (!MiniMapNative::IsMemoryRangeReadable(item, 0x18, alignof(uintptr_t)))
-            return false;
-
         uintptr_t registeredObject = 0;
         uint32_t internalFlags = 0;
         std::memcpy(&registeredObject, reinterpret_cast<const void*>(item), sizeof(registeredObject));

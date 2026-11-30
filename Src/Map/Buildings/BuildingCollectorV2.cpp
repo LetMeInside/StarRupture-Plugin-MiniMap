@@ -1035,15 +1035,8 @@ namespace MiniMap::BuildingAcquisition
             const auto resident = objects->FindResident(
                 enumClass, nullptr, L"/Script/AuActorPlacement.ECrBuildingID", true);
             auto* enumObject = resident.value ? *resident.value : nullptr;
-            SDK::UClass* runtimeClass = nullptr;
-            std::int32_t runtimeClassSize = 0;
-            if (!enumObject ||
-                !MiniMapNative::ReadMemory(reinterpret_cast<std::uintptr_t>(enumObject) +
-                    offsetof(SDK::UObject, Class), &runtimeClass, sizeof(runtimeClass)) ||
-                runtimeClass != enumClass ||
-                !MiniMapNative::ReadMemory(reinterpret_cast<std::uintptr_t>(runtimeClass) +
-                    offsetof(SDK::UStruct, Size), &runtimeClassSize, sizeof(runtimeClassSize)) ||
-                runtimeClassSize != sizeof(SDK::UEnum))
+            if (!enumObject || enumObject->Class != enumClass ||
+                enumObject->Class->Size != sizeof(SDK::UEnum))
             {
                 Services::LogMessage(Services::Level::Error,
                     "MiniMap: Spline policy initialization failed: ECrBuildingID identity or UEnum size is incompatible.");
@@ -1053,37 +1046,26 @@ namespace MiniMap::BuildingAcquisition
             return enumObject;
         }
 
-        /** Copies a bounded, readable Names array into collector-owned temporary entries. */
+        /** Copies a bounded registry-owned Names array into collector-owned temporary entries. */
         std::vector<SplineEnumNameValueCopy> ReadSplineEnumEntries(SDK::UObject* enumObject)
         {
-            SplineEnumArrayLayout names{};
-            if (!MiniMapNative::ReadMemory(reinterpret_cast<std::uintptr_t>(enumObject) +
-                offsetof(SDK::UEnum, Names), &names, sizeof(names)))
-            {
-                Services::LogMessage(Services::Level::Error,
-                    "MiniMap: Spline policy initialization could not read ECrBuildingID Names metadata.");
-                return {};
-            }
-            const auto count = names.Num;
+            const auto& names = static_cast<const SDK::UEnum*>(enumObject)->Names;
+            const auto count = names.Num();
             if (count <= 0 || static_cast<std::size_t>(count) > MaxSplineEnumEntries ||
-                names.Max < count || names.Max < 0 || !names.Data)
+                names.Max() < count || names.Max() < 0 || !names.GetDataPtr())
             {
                 LogSplinePolicy(Services::Level::Error,
                     "MiniMap: Spline policy initialization rejected ECrBuildingID Names metadata (num=%d max=%d).",
-                    count, names.Max);
+                    count, names.Max());
                 return {};
             }
 
             std::vector<SplineEnumNameValueCopy> result(static_cast<std::size_t>(count));
-            const auto byteCount = result.size() * sizeof(result.front());
-            if (!MiniMapNative::IsMemoryRangeReadable(reinterpret_cast<std::uintptr_t>(names.Data),
-                    byteCount, alignof(SplineEnumNameValueCopy)) ||
-                !MiniMapNative::ReadMemory(reinterpret_cast<std::uintptr_t>(names.Data),
-                result.data(), byteCount))
+            static_assert(sizeof(SplineEnumNameValueCopy) == sizeof(SDK::TPair<SDK::FName, std::int64_t>));
+            for (std::int32_t index = 0; index < count; ++index)
             {
-                Services::LogMessage(Services::Level::Error,
-                    "MiniMap: Spline policy initialization could not read ECrBuildingID Names entries.");
-                return {};
+                const auto& entry = names[index];
+                result[static_cast<std::size_t>(index)] = {entry.Key(), entry.Value()};
             }
             return result;
         }
