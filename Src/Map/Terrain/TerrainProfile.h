@@ -306,8 +306,7 @@ namespace MiniMapTerrainProfile
             BatchValidation, CacheAdmission, RootRequest, WorldInitialization, NativeWorldInit,
             WorldComponentUpdate, SourceSetup, PartitionUpdate, LevelUpdate,
             ResidencyCheck, ActorRouting, RetirementCleanup, CapturePreparation,
-            ComponentCollection, MeshExclusion, MeshPathMatching, ComponentRegistration,
-            HideComponent, SceneSubmit, FencePoll, ReadbackAdvance, Count
+            SceneSubmit, FencePoll, ReadbackAdvance, Count
         };
 
         /** Copies transient gameplay labels into fixed storage; no engine or service pointer is retained. */
@@ -626,7 +625,6 @@ namespace MiniMapTerrainProfile
             "batchValidation", "cacheAdmission", "rootRequest", "worldInit", "nativeWorldInit",
             "worldComponents", "sourceSetup", "partitionUpdate", "levelUpdate",
             "residencyCheck", "actorRouting", "retirementCleanup", "capturePreparation",
-            "componentCollection", "meshExclusion", "meshPathMatch", "componentRegistration", "hideComponent",
             "sceneSubmit", "fencePoll", "readbackAdvance"
         };
 

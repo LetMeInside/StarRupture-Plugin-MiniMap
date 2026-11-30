@@ -927,7 +927,6 @@ namespace Services::Map::Terrain
         return left.Source.SourceId == right.Source.SourceId &&
             left.Source.ContentRevision == right.Source.ContentRevision && left.Page == right.Page &&
             HasSameCaptureResidency(left, right) &&
-            left.ExcludedStaticMeshAssets == right.ExcludedStaticMeshAssets &&
             left.InclusionBoxes == right.InclusionBoxes &&
             leftCapture.Minimum.X == rightCapture.Minimum.X && leftCapture.Minimum.Y == rightCapture.Minimum.Y &&
             leftCapture.Minimum.Z == rightCapture.Minimum.Z && leftCapture.Maximum.X == rightCapture.Maximum.X &&

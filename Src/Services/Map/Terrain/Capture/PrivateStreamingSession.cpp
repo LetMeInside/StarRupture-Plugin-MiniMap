@@ -283,8 +283,7 @@ namespace Services::Map::Terrain::Capture
         bool accepted = false;
         try
         {
-            const auto* streamingSourceActor = source_ ? static_cast<const SDK::AActor*>(source_->Outer) : nullptr;
-            accepted = capture_->Submit(world_, definition, streamingSourceActor, &captureRejection);
+            accepted = capture_->Submit(world_, definition, &captureRejection);
         }
         catch (...)
         {

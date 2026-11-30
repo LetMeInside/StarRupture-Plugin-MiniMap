@@ -186,9 +186,6 @@ namespace Services::Map::Terrain
             std::array<std::uint8_t, 3> OpaqueBackground{0, 0, 0};
             // Empty preserves the current unmasked capture; otherwise pixels use the boxes' world-space union.
             std::vector<InclusionBox> InclusionBoxes;
-            // Exact case-sensitive top-level cooked static mesh object paths (/Mount/Package.Asset).
-            // Each match suppresses the whole component for this capture, including all its instances.
-            std::vector<std::string> ExcludedStaticMeshAssets;
         };
 
         /** Owns copied source metadata and exactly one acquisition kind; monostate means unavailable. */

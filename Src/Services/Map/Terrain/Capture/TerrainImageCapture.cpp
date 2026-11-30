@@ -160,8 +160,7 @@ namespace Services::Map::Terrain::Capture
 
     /** Rejects unsupported metadata before allocation; setup failure preserves explicit cleanup ownership. */
     bool TerrainImageCapture::Submit(SDK::UWorld* residentWorld,
-        const ITerrainDataProvider::CaptureDefinition& definition, const SDK::AActor* streamingSourceActor,
-        const char** rejectionReason)
+        const ITerrainDataProvider::CaptureDefinition& definition, const char** rejectionReason)
     {
         if (rejectionReason)
             *rejectionReason = nullptr;
@@ -212,7 +211,7 @@ namespace Services::Map::Terrain::Capture
                     MiniMapTerrainProfile::CaptureAdvancement,
                     MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::CapturePreparation);
 #endif
-                resourcesPrepared = PrepareCaptureResources(streamingSourceActor);
+                resourcesPrepared = PrepareCaptureResources();
             }
             if (resourcesPrepared)
             {
@@ -292,8 +291,8 @@ namespace Services::Map::Terrain::Capture
             actor_->Outer == world_->PersistentLevel;
     }
 
-    /** Measures native actor/component/target setup separately from level component exclusions. */
-    bool TerrainImageCapture::PrepareCaptureResources(const SDK::AActor* streamingSourceActor)
+    /** Measures native capture actor/component/target setup without visiting resident world components. */
+    bool TerrainImageCapture::PrepareCaptureResources()
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto resourceStart = std::chrono::steady_clock::now();
@@ -310,164 +309,7 @@ namespace Services::Map::Terrain::Capture
         resourceCreationMs_ = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - resourceStart).count();
 #endif
-        return ApplyComponentConfiguration(streamingSourceActor);
-    }
-
-    /** Enumerates resident components only when this definition excludes specific meshes. */
-    bool TerrainImageCapture::ApplyComponentConfiguration(const SDK::AActor* streamingSourceActor)
-    {
-        if (definition_.ExcludedStaticMeshAssets.empty())
-            return true;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        const auto collectionStart = std::chrono::steady_clock::now();
-        std::vector<SDK::UActorComponent*> components;
-        {
-            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope collectionTiming(
-                MiniMapTerrainProfile::CaptureAdvancement,
-                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::ComponentCollection);
-            components = CollectResidentComponents(streamingSourceActor);
-        }
-#else
-        const auto components = CollectResidentComponents(streamingSourceActor);
-#endif
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        residentComponentCollectionMs_ = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - collectionStart).count();
-        const auto exclusionStart = std::chrono::steady_clock::now();
-#endif
-        const bool applied = ApplyMeshExclusions(components);
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        meshExclusionMs_ = std::chrono::duration<double, std::milli>(
-            std::chrono::steady_clock::now() - exclusionStart).count();
-#endif
-        return applied;
-    }
-
-    /** Borrows only owned components of live actors from levels belonging to this capture world. */
-    std::vector<SDK::UActorComponent*> TerrainImageCapture::CollectResidentComponents(
-        const SDK::AActor* streamingSourceActor) const
-    {
-        std::vector<SDK::UActorComponent*> components;
-        for (const auto* level : world_->Levels)
-        {
-            if (!level || level->OwningWorld != world_)
-                continue;
-            for (const auto* actor : level->Actors)
-            {
-                if (actor && actor != actor_ && actor != streamingSourceActor && actor->Outer == level &&
-                    SDK::UKismetSystemLibrary::IsValid(actor))
-                    PrivateWorldNative::AppendOwnedComponents(actor, components);
-            }
-        }
-        return components;
-    }
-
-    /** Adds registered matches to the capture-local weak list and reports match and insertion totals. */
-    bool TerrainImageCapture::ApplyMeshExclusions(std::span<SDK::UActorComponent* const> components)
-    {
-        if (definition_.ExcludedStaticMeshAssets.empty())
-            return true;
-        auto* staticMeshComponentClass = SDK::UStaticMeshComponent::StaticClass();
-        if (!staticMeshComponentClass)
-            return false;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope exclusionTiming(
-            MiniMapTerrainProfile::CaptureAdvancement,
-            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::MeshExclusion);
-        const auto hiddenBefore = component_->HiddenComponents.Num();
-        MeshExclusionTiming timing;
-        for (auto* actorComponent : components)
-            ApplyMeshExclusion(actorComponent, staticMeshComponentClass, timing);
-        if (auto* log = MiniMap::Services::TryLog())
-            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                "MiniMap: terrain capture %s mesh exclusions matched=%zu hiddenListAdded=%d pathMatchingMs=%.3f registrationCalls=%zu registrationMs=%.3f hideCalls=%zu hideComponentMs=%.3f",
-                definition_.Page.CollectionKey.c_str(), timing.Matched,
-                component_->HiddenComponents.Num() - hiddenBefore, timing.PathMatchingMs,
-                timing.RegistrationCalls, timing.RegistrationMs, timing.HideCalls, timing.HideComponentMs);
-#else
-        for (auto* actorComponent : components)
-        {
-            if (!actorComponent->IsA(staticMeshComponentClass))
-                continue;
-            auto* staticMeshComponent = static_cast<SDK::UStaticMeshComponent*>(actorComponent);
-            if (!MatchesExcludedMesh(staticMeshComponent))
-                continue;
-            if (PrivateWorldNative::IsComponentRegistered(staticMeshComponent))
-                component_->HideComponent(staticMeshComponent);
-        }
-#endif
         return true;
-    }
-
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    /** Matches one component and separates its path, registration and native hide call durations. */
-    bool TerrainImageCapture::ApplyMeshExclusion(SDK::UActorComponent* actorComponent,
-        SDK::UClass* staticMeshComponentClass, MeshExclusionTiming& timing)
-    {
-        if (!actorComponent->IsA(staticMeshComponentClass))
-            return false;
-        auto* staticMeshComponent = static_cast<SDK::UStaticMeshComponent*>(actorComponent);
-        if (!MatchesExcludedMeshWithTiming(staticMeshComponent, timing))
-            return false;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        ++timing.Matched;
-#endif
-        if (!IsComponentRegisteredWithTiming(staticMeshComponent, timing))
-            return true;
-        HideExcludedComponentWithTiming(staticMeshComponent, timing);
-        return true;
-    }
-
-    /** Times only the existing exact mesh object-path construction and comparison. */
-    bool TerrainImageCapture::MatchesExcludedMeshWithTiming(
-        const SDK::UStaticMeshComponent* component, MeshExclusionTiming& timing) const
-    {
-        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope matchTiming(
-            MiniMapTerrainProfile::CaptureAdvancement,
-            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::MeshPathMatching);
-        const bool matches = MatchesExcludedMesh(component);
-        matchTiming.Finish();
-        timing.PathMatchingMs += matchTiming.ElapsedMilliseconds();
-        return matches;
-    }
-
-    /** Times the existing typed registration check for one matched mesh component. */
-    bool TerrainImageCapture::IsComponentRegisteredWithTiming(
-        SDK::UStaticMeshComponent* component, MeshExclusionTiming& timing) const
-    {
-        ++timing.RegistrationCalls;
-        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope registrationTiming(
-            MiniMapTerrainProfile::CaptureAdvancement,
-            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::ComponentRegistration);
-        const bool registered = PrivateWorldNative::IsComponentRegistered(component);
-        registrationTiming.Finish();
-        timing.RegistrationMs += registrationTiming.ElapsedMilliseconds();
-        return registered;
-    }
-
-    /** Times HideComponent, which performs hidden-list mutation inside the native engine call. */
-    void TerrainImageCapture::HideExcludedComponentWithTiming(
-        SDK::UStaticMeshComponent* component, MeshExclusionTiming& timing)
-    {
-        ++timing.HideCalls;
-        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope hideTiming(
-            MiniMapTerrainProfile::CaptureAdvancement,
-            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::HideComponent);
-        component_->HideComponent(component);
-        hideTiming.Finish();
-        timing.HideComponentMs += hideTiming.ElapsedMilliseconds();
-    }
-#endif
-
-    /** Builds the cooked top-level object path from the mesh's owning package and raw object name. */
-    bool TerrainImageCapture::MatchesExcludedMesh(const SDK::UStaticMeshComponent* component) const
-    {
-        const auto* mesh = component->StaticMesh;
-        if (!mesh || !mesh->Outer || !mesh->Outer->IsA(SDK::UPackage::StaticClass()))
-            return false;
-        const auto objectPath = mesh->Outer->Name.GetRawString() + "." + mesh->Name.GetRawString();
-        const auto& excludedAssets = definition_.ExcludedStaticMeshAssets;
-        return std::find(excludedAssets.begin(), excludedAssets.end(), objectPath) != excludedAssets.end();
     }
 
     /** Disables continuous/main-view capture and initializes an opaque non-mipped linear HDR target. */
@@ -480,7 +322,7 @@ namespace Services::Map::Terrain::Capture
         component_->SetHiddenInGame(false, false);
         component_->bCaptureEveryFrame = false;
         component_->bCaptureOnMovement = false;
-        component_->bAlwaysPersistRenderingState = true;
+        component_->bAlwaysPersistRenderingState = false;
         component_->bUseRayTracingIfEnabled = false;
         component_->bMainViewFamily = false;
         component_->bMainViewResolution = false;
@@ -512,10 +354,6 @@ namespace Services::Map::Terrain::Capture
     {
         component_->PostProcessBlendWeight = 1.0f;
         auto& settings = component_->PostProcessSettings;
-        settings.bOverride_DynamicGlobalIlluminationMethod = true;
-        settings.DynamicGlobalIlluminationMethod = SDK::EDynamicGlobalIlluminationMethod::Lumen;
-        settings.bOverride_ReflectionMethod = true;
-        settings.ReflectionMethod = SDK::EReflectionMethod::Lumen;
         settings.bOverride_BloomMethod = true;
         settings.BloomMethod = SDK::EBloomMethod::BM_SOG;
         settings.bOverride_BloomIntensity = true;
@@ -784,7 +622,7 @@ namespace Services::Map::Terrain::Capture
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
                 "MiniMap: terrain capture timing source=%s gameThreadPreparationMs=%.2f initialSceneSubmitMs=%.2f "
                 "warmUpElapsedMs=%.2f finalSceneSubmitMs=%.2f finalSubmitToReadbackMs=%.2f "
-                "resourceCreationMs=%.2f residentComponentCollectionMs=%.2f meshExclusionMs=%.2f "
+                "resourceCreationMs=%.2f "
                 "gameThreadReadbackTargetAcquireMs=%.2f gameThreadCpuBufferAllocationMs=%.2f "
                 "readbackCommandSubmitCallMs=%.2f gpuReadbackMs=%.2f readbackLockMs=%.2f rowCopyMs=%.2f "
                 "readbackUnlockMs=%.2f nativeReadbackRetirementMs=%.2f retirementObservationMs=%.2f",
@@ -794,7 +632,7 @@ namespace Services::Map::Terrain::Capture
                 Milliseconds(finalSubmissionStart_ - initialSubmissionEnd_).count(),
                 finalSceneCaptureCallMs_,
                 Milliseconds(readbackStart_ - finalSubmissionStart_).count(),
-                resourceCreationMs_, residentComponentCollectionMs_, meshExclusionMs_,
+                resourceCreationMs_,
                 readback_.GetTargetAcquireMs(),
                 readback_.GetCpuBufferAllocationMs(),
                 readback_.GetSubmissionCallMs(),

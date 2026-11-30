@@ -134,21 +134,6 @@ namespace Services::Map::Terrain::Capture
         return nativeWorld && !nativeWorld->bIsTearingDown;
     }
 
-    /** Reads the genuine UE owned set and copies only its borrowed pointers into caller storage. */
-    void PrivateWorldNative::AppendOwnedComponents(const SDK::AActor* actor,
-        std::vector<SDK::UActorComponent*>& components)
-    {
-        // CL130045 client PDB: OwnedComponents at 560, InstanceComponents at 640.
-        static_assert(sizeof(AActor) == 680 && offsetof(AActor, BlueprintCreatedComponents) == 656);
-        static_assert(sizeof(TSet<UActorComponent*>) == 80 && sizeof(TSet<TObjectPtr<UActorComponent>>) == 80);
-        const auto* nativeActor = reinterpret_cast<const AActor*>(actor);
-        for (auto* nativeComponent : nativeActor->GetComponents())
-        {
-            if (nativeComponent)
-                components.push_back(reinterpret_cast<SDK::UActorComponent*>(nativeComponent));
-        }
-    }
-
     /** Reads the genuine component registration state through the isolated Engine-header boundary. */
     bool PrivateWorldNative::IsComponentRegistered(const SDK::UActorComponent* component)
     {

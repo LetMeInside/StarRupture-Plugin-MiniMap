@@ -3,8 +3,7 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 #include <memory>
 #include <cstdint>
-#include <vector>
-namespace SDK { class UWorld; class ULevel; class AActor; class UActorComponent; class UWorldPartitionSubsystem; class UWorldPartitionStreamingSourceComponent; }
+namespace SDK { class UWorld; class ULevel; class UActorComponent; class UWorldPartitionSubsystem; class UWorldPartitionStreamingSourceComponent; }
 
 namespace Services::Map::Terrain::Capture
 {
@@ -49,8 +48,6 @@ namespace Services::Map::Terrain::Capture
 #endif
         /** Preserves the native component creation guard for a missing or tearing-down world. */
         static bool CanCreateComponentInWorld(const SDK::UWorld* world);
-        /** Appends borrowed native component pointers for one admitted actor without actor reflection. */
-        static void AppendOwnedComponents(const SDK::AActor* actor, std::vector<SDK::UActorComponent*>& components);
         /** Observes native component registration when the neutral SDK omits the inline query. */
         static bool IsComponentRegistered(const SDK::UActorComponent* component);
         /** Observes real registration and render-state creation for a required representative component. */

@@ -132,8 +132,6 @@ namespace MiniMapTerrainSource
         level5.InclusionBoxes.assign(kLevel5InclusionBoxes.begin(), kLevel5InclusionBoxes.end());
         auto level4 = CreateDefinition("ChimeraMain_ForgottenEngine1_Level4", 5468.0, 5820.0);
         level4.InclusionBoxes.assign(kLevel4InclusionBoxes.begin(), kLevel4InclusionBoxes.end());
-        level4.ExcludedStaticMeshAssets = {
-            "/Game/Chimera/Buildings/ForgottenEngine/Interior/SM_FE_ceiling.SM_FE_ceiling"};
         auto level3 = CreateDefinition("ChimeraMain_ForgottenEngine1_Level3", 6185.0, 6640.0);
         level3.InclusionBoxes.assign(kLevel3InclusionBoxes.begin(), kLevel3InclusionBoxes.end());
         auto level2 = CreateDefinition("ChimeraMain_ForgottenEngine1_Level2", 6810.0, 7110.0);

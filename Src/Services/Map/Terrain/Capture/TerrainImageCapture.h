@@ -1,4 +1,4 @@
-// Owns one native terrain capture, its component selection, readback and provider-encoded output.
+// Owns one native terrain capture, its readback and provider-encoded output.
 // The initialized resident private world is borrowed; this operation never streams or retires it.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
@@ -8,10 +8,8 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <span>
 #include <string>
-#include <vector>
-namespace SDK { class UWorld; class AActor; class UActorComponent; class UClass; class UStaticMeshComponent; class USceneCaptureComponent2D; class UTextureRenderTarget2D; }
+namespace SDK { class UWorld; class AActor; class USceneCaptureComponent2D; class UTextureRenderTarget2D; }
 namespace Services::Map::Terrain { class TerrainService; }
 
 namespace Services::Map::Terrain::Capture
@@ -38,11 +36,10 @@ namespace Services::Map::Terrain::Capture
          * False may leave Retiring debt after a native setup failure; continue Advance until Retired.
          * Supports positive world-X image U and positive world-Y image V, matching CaptureBounds XY.
          * Rejects rotated, reflected, sheared or differently framed registration before native allocation.
-         * The session's streaming source actor is borrowed only to omit it from the component inventory.
          * rejectionReason receives a stable pre-ownership admission code when supplied.
          */
         bool Submit(SDK::UWorld* residentWorld, const ITerrainDataProvider::CaptureDefinition& definition,
-            const SDK::AActor* streamingSourceActor, const char** rejectionReason = nullptr);
+            const char** rejectionReason = nullptr);
         /** Advances native capture, GPU readback and cleanup without native waits/world ticks. */
         void Advance();
         /** Withdraws image/target eligibility immediately; Advance drains readback and ordered cleanup. */
@@ -78,40 +75,8 @@ namespace Services::Map::Terrain::Capture
         static bool IsGeometrySupported(const ITerrainDataProvider::CaptureDefinition& definition);
         /** Creates and retains an actor, capture component and native render target. */
         bool CreateResources();
-        /** Separates native resource construction from the existing component exclusion pass. */
-        bool PrepareCaptureResources(const SDK::AActor* streamingSourceActor);
-        /** Collects resident components for configured mesh exclusions only. */
-        bool ApplyComponentConfiguration(const SDK::AActor* streamingSourceActor);
-        /** Returns borrowed components from valid resident-level actors, omitting the two infrastructure actors. */
-        std::vector<SDK::UActorComponent*> CollectResidentComponents(const SDK::AActor* streamingSourceActor) const;
-        /** Adds registered matching mesh components to the capture's weak hidden list. */
-        bool ApplyMeshExclusions(std::span<SDK::UActorComponent* const> components);
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Holds per-pass match counts and separated synchronous sub-operation durations. */
-        struct MeshExclusionTiming final
-        {
-            std::size_t Matched = 0;
-            std::size_t RegistrationCalls = 0;
-            std::size_t HideCalls = 0;
-            double PathMatchingMs = 0.0;
-            double RegistrationMs = 0.0;
-            double HideComponentMs = 0.0;
-        };
-        /** Processes one component and records only the existing path, registration and hide operations. */
-        bool ApplyMeshExclusion(SDK::UActorComponent* actorComponent, SDK::UClass* staticMeshComponentClass,
-            MeshExclusionTiming& timing);
-        /** Times one exact configured mesh-path match. */
-        bool MatchesExcludedMeshWithTiming(const SDK::UStaticMeshComponent* component,
-            MeshExclusionTiming& timing) const;
-        /** Times the existing registration predicate without changing native ownership checks. */
-        bool IsComponentRegisteredWithTiming(SDK::UStaticMeshComponent* component,
-            MeshExclusionTiming& timing) const;
-        /** Times the existing native hide call; list mutation remains inside that engine call. */
-        void HideExcludedComponentWithTiming(SDK::UStaticMeshComponent* component,
-            MeshExclusionTiming& timing);
-#endif
-        /** Compares the component's top-level mesh object path with the configured exact paths. */
-        bool MatchesExcludedMesh(const SDK::UStaticMeshComponent* component) const;
+        /** Creates native capture objects and records the existing resource-creation duration. */
+        bool PrepareCaptureResources();
         /** Configures independent rendering, opaque target clear and manual final-color output. */
         void ConfigureResources();
         /** Sets capture-local native standard bloom parameters. */
@@ -173,8 +138,6 @@ namespace Services::Map::Terrain::Capture
         std::chrono::steady_clock::time_point finalSubmissionStart_;
         double finalSceneCaptureCallMs_ = 0.0;
         double resourceCreationMs_ = 0.0;
-        double residentComponentCollectionMs_ = 0.0;
-        double meshExclusionMs_ = 0.0;
         double gameThreadFencePollTotalMs_ = 0.0;
         double gameThreadFencePollMaxMs_ = 0.0;
         double gameThreadRetirementTotalMs_ = 0.0;
