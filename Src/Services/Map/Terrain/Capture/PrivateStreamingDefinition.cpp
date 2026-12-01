@@ -158,6 +158,11 @@ namespace Services::Map::Terrain::Capture
             if (rejectionReason) *rejectionReason = "not-on-native-game-thread";
             return false;
         }
+        if (!api->asset.exitPurge || *api->asset.exitPurge)
+        {
+            if (rejectionReason) *rejectionReason = "exit-purge-active-or-unavailable";
+            return false;
+        }
         if (api->world.isGarbageCollectingAndLocking())
         {
             if (rejectionReason) *rejectionReason = "garbage-collection-locking-active";
@@ -171,11 +176,6 @@ namespace Services::Map::Terrain::Capture
         if (api->world.isIncrementalReachabilityPending())
         {
             if (rejectionReason) *rejectionReason = "incremental-reachability-pending";
-            return false;
-        }
-        if (!api->asset.exitPurge || *api->asset.exitPurge)
-        {
-            if (rejectionReason) *rejectionReason = "exit-purge-active-or-unavailable";
             return false;
         }
         return true;

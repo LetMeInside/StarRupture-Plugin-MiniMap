@@ -225,7 +225,7 @@ namespace Services::Map::Terrain
             std::string Error;
             std::shared_ptr<const TerrainImage> UnpersistedImage;
         };
-        /** Admits a finite cache-first collection; native context is used only if images are missing. */
+        /** Admits a finite cache-first collection. The hook service must outlive the batch, including deferred admission. */
         bool RequestPrivateCaptureBatch(
             const std::vector<ITerrainDataProvider::CaptureDefinition>& definitions,
             SDK::UWorld* gameplayWorld, MiniMap::Services::INativeHooks& hooks);
@@ -462,8 +462,11 @@ namespace Services::Map::Terrain
         bool advancingImages_ = false;
 #if defined(MODLOADER_CLIENT_BUILD)
         /** Tracks the single finite cache-first capture collection through the existing session owner. */
-        enum class CaptureBatchPhase { Idle, AwaitingResidency, Capturing, Processing, AwaitingCaptureRetirement };
-        /** Owns definitions and indices only; retains at most one unpersisted completed result image. */
+        enum class CaptureBatchPhase
+        {
+            Idle, PendingResidencyAdmission, AwaitingResidency, Capturing, Processing, AwaitingCaptureRetirement
+        };
+        /** Owns queued definitions and indices, borrows native context, and retains at most one unpersisted image. */
         struct CaptureBatchState
         {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -484,6 +487,7 @@ namespace Services::Map::Terrain
             std::shared_ptr<const TerrainImage> UnpersistedImage;
             Session Context;
             SDK::UWorld* GameplayWorld = nullptr;
+            MiniMap::Services::INativeHooks* PendingHooks = nullptr;
             bool OwnsStreamingSession = false;
         };
         /** Validates every output, page filename and shared residency contract before native work. */
@@ -512,20 +516,25 @@ namespace Services::Map::Terrain
         void LogPrivateCaptureBatchCacheSummary() const;
         /** Completes the finite request without constructing or loading a private world. */
         void CompletePrivateCaptureBatchFromCache();
-        /** Starts the sole private session only after a genuine cache miss has been found. */
-        bool SubmitPrivateCaptureResidency(
-            const ITerrainDataProvider::CaptureDefinition& definition,
-            SDK::UWorld* gameplayWorld, MiniMap::Services::INativeHooks& hooks);
+        /** Attempts to start the pending private session through the existing native admission path. */
+        bool SubmitPrivateCaptureResidency();
+        /** Preserves a pre-ownership transient rejection or publishes a definitive admission result. */
+        bool CompletePrivateCaptureResidencyAdmission(bool accepted, std::string rejection);
         /** Advances only the current batch using existing private-streaming status and retirement. */
         void AdvancePrivateCaptureBatch();
         /** Waits for positive retained-session readiness before submitting the next missing capture. */
         void AdvanceCaptureBatchResidency();
         /** Consumes a ready immutable image or records the existing capture failure. */
         void AdvanceCaptureBatchImage();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Handles one export-only perspective result without publishing it as a terrain page. */
+        bool AdvancePerspectiveReferenceExport();
+#endif
         /** Transfers readback pixels into the sole worker using copied definition/cache/export values. */
         void SubmitPendingImageProcessing();
-        /** Builds and admits the sole worker job from already transferred CPU pixels. */
-        bool TrySubmitImageProcessing(std::unique_ptr<std::uint16_t[]>&& pixels, std::size_t pixelCount);
+        /** Admits owned color and optional scene-depth buffers to the sole CPU worker. */
+        bool TrySubmitImageProcessing(std::unique_ptr<std::uint16_t[]>&& pixels, std::size_t pixelCount,
+            std::unique_ptr<std::uint16_t[]>&& sceneDepthPixels, std::size_t sceneDepthPixelCount);
         /** Accepts a worker result only when its request and gameplay generation are still current. */
         void AcceptCompletedImageProcessing();
         /** Confirms one pending service capture still belongs to the worker's returned session identity. */
@@ -552,6 +561,9 @@ namespace Services::Map::Terrain
             double cacheLockHeldWorkMs, double cacheFileOperationMs, double diagnosticExportMs,
             double admissionToWorkerCompletionMs,
             double workerExecutionMs) const;
+        /** Completes the development-only export result without admitting terrain publication or persistence. */
+        void CompletePerspectiveReferenceProcessing(const std::string& sourceId, bool exported,
+            const std::string& failureReason, const std::vector<std::string>& diagnosticErrors);
 #endif
         /** Submits exactly the next missing image after positive residency and prior capture retirement. */
         bool SubmitNextPrivateCapture();

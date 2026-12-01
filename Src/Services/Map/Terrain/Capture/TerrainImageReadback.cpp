@@ -498,13 +498,16 @@ namespace Services::Map::Terrain::Capture
     }
 #endif
 
-    /** Drops temporary acquisition storage after every native object and callable owner is gone. */
-    bool TerrainImageReadback::Reset() noexcept
+    /** Drops retired storage and optionally preserves this submission's completion acknowledgement. */
+    bool TerrainImageReadback::Reset(bool preserveGpuCompletionAcknowledgement) noexcept
     {
         if (!IsRetired())
             return false;
-        if (state_ && state_->GpuCompletionAcknowledged.load(std::memory_order_acquire))
+        if (preserveGpuCompletionAcknowledgement && state_ &&
+            state_->GpuCompletionAcknowledged.load(std::memory_order_acquire))
             gpuCompletionAcknowledged_ = true;
+        else if (!preserveGpuCompletionAcknowledgement)
+            gpuCompletionAcknowledged_ = false;
         state_.reset();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         submissionCallMs_ = 0.0;

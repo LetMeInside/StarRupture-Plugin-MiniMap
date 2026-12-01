@@ -414,9 +414,27 @@ namespace MiniMapTerrainSource
     {
         if (progressing_ || observingSelection_ || worldId.empty() || !generation || contentRevision.empty()) return false;
         const TerrainService::Session nextSession{std::move(worldId), generation};
-        if (nextSession == session_ && registration_.IsRegistered() &&
-            std::all_of(alternateRegistrations_.begin(), alternateRegistrations_.end(),
+        if (nextSession == session_ && registration_.IsRegistered())
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            if (forgottenCaptureDefinitions_.size() == alternateRegistrations_.size())
+            {
+                bool alternateProvidersReady = true;
+                for (std::size_t index = 0; index < alternateRegistrations_.size(); ++index)
+                {
+                    if (!alternateRegistrations_[index].IsRegistered())
+                    {
+                        alternateProvidersReady = false;
+                        break;
+                    }
+                }
+                if (alternateProvidersReady) return true;
+            }
+#else
+            if (std::all_of(alternateRegistrations_.begin(), alternateRegistrations_.end(),
                 [](const auto& registration) { return registration.IsRegistered(); })) return true;
+#endif
+        }
         viewport_.Withdraw();
         ClearRequests();
         if (session_.IsValid()) service_.StopSession(session_);

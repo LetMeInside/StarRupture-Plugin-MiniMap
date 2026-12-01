@@ -3,7 +3,16 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 #include <memory>
 #include <cstdint>
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+#include <string>
+#include <vector>
+#endif
+class AActor;
+class UActorComponent;
+class ULevel;
+class UWorld;
 namespace SDK { class UWorld; class ULevel; class UActorComponent; class UWorldPartitionSubsystem; class UWorldPartitionStreamingSourceComponent; }
+namespace SDK { class AActor; class UClass; class UDirectionalLightComponent; }
 
 namespace Services::Map::Terrain::Capture
 {
@@ -16,10 +25,23 @@ namespace Services::Map::Terrain::Capture
         /** Summarizes native actor and component initialization for one level. */
         struct ActorInitializationDiagnostics final
         {
+            /** Owns formatted values; borrowed candidate pointers remain only through the synchronous census call. */
+            struct DirectionalLightRecord final
+            {
+                std::string Detail;
+                /** Borrowed candidate identity, populated only for one eligible light during the synchronous census. */
+                const SDK::UWorld* CandidateWorld = nullptr;
+                const SDK::ULevel* CandidateLevel = nullptr;
+                const SDK::AActor* CandidateActor = nullptr;
+                const SDK::UActorComponent* CandidateComponent = nullptr;
+                const SDK::UDirectionalLightComponent* SuppressionCandidate = nullptr;
+            };
             std::uint32_t ActorCount = 0;
             std::uint32_t InitializedActorCount = 0;
             std::uint32_t ComponentCount = 0;
             std::uint32_t InitializedComponentCount = 0;
+            bool DirectionalLightTypeResolved = false;
+            std::vector<DirectionalLightRecord> DirectionalLights;
         };
 #endif
         /** Allocates inert fence storage using the genuine type's size/alignment. */
@@ -43,8 +65,12 @@ namespace Services::Map::Terrain::Capture
         /** Returns this borrowed level's native routing completion state without changing initialization flags. */
         static bool IsActorInitializationComplete(const SDK::ULevel* level);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Returns native actor/component initialization counts for this borrowed level without changing it. */
-        static ActorInitializationDiagnostics GetActorInitializationDiagnostics(const SDK::ULevel* level);
+        /** Returns initialization counts and copied directional-light details for one private resident level. */
+        static ActorInitializationDiagnostics GetActorInitializationDiagnostics(const SDK::ULevel* level,
+            const SDK::UWorld* privateWorld);
+        /** Revalidates native ownership, registration and render state immediately before diagnostic suppression. */
+        static bool IsDirectionalLightCandidateReadyInPrivateWorld(const SDK::UWorld* retainedWorld,
+            const ActorInitializationDiagnostics::DirectionalLightRecord& candidate);
 #endif
         /** Preserves the native component creation guard for a missing or tearing-down world. */
         static bool CanCreateComponentInWorld(const SDK::UWorld* world);
@@ -64,6 +90,38 @@ namespace Services::Map::Terrain::Capture
         /** Reports native fence ownership, independently of logical readiness/cancellation. */
         bool HasFence() const noexcept;
     private:
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Resolves the typed SDK class once before the native component traversal. */
+        static const SDK::UClass* ResolveDirectionalLightClass();
+        /** Checks one borrowed SDK component against the pre-resolved directional class. */
+        static bool IsDirectionalLightComponent(const SDK::UActorComponent* component,
+            const SDK::UClass* directionalLightClass);
+        /** Formats a matched light from borrowed SDK objects and copied native ownership observations. */
+        static void AppendDirectionalLightDiagnostic(ActorInitializationDiagnostics::DirectionalLightRecord& record,
+            const SDK::UWorld* privateWorld, const SDK::ULevel* level, const SDK::AActor* actor,
+            const SDK::UActorComponent* component, bool exclusivelyPrivate, bool registered, bool renderState);
+        /** Formats identifying object paths and copied native ownership observations. */
+        static void AppendDirectionalLightIdentity(std::string& detail, const SDK::UWorld* privateWorld,
+            const SDK::ULevel* level, const SDK::AActor* actor, const SDK::UActorComponent* component,
+            const SDK::UDirectionalLightComponent* light, bool exclusivelyPrivate, bool registered,
+            bool renderState);
+        /** Formats copied lighting, transform, shadow and atmosphere properties. */
+        static void AppendDirectionalLightProperties(std::string& detail,
+            const SDK::UDirectionalLightComponent* light);
+        /** Formats component transform and basic photometric values. */
+        static void AppendDirectionalLightPhotometricProperties(std::string& detail,
+            const SDK::UDirectionalLightComponent* light);
+        /** Formats directional shadow, channel and atmosphere-sun settings. */
+        static void AppendDirectionalLightShadowProperties(std::string& detail,
+            const SDK::UDirectionalLightComponent* light);
+        /** Returns the diagnostic label for one SDK light intensity unit. */
+        static const char* GetDirectionalLightIntensityUnitName(const SDK::UDirectionalLightComponent* light);
+        /** Returns the diagnostic label for one SDK component mobility. */
+        static const char* GetDirectionalLightMobilityName(const SDK::UDirectionalLightComponent* light);
+        /** Checks the retained native ownership chain and excludes class defaults and archetypes. */
+        static bool HasExclusivePrivateWorldOwnership(const UWorld* privateWorld, const ULevel* level,
+            const AActor* actor, const UActorComponent* component);
+#endif
         /** Contains genuine-sized native placement storage, never a substitute fence representation. */
         struct State;
         std::unique_ptr<State> state_;

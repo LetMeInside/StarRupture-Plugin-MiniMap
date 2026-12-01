@@ -12,7 +12,8 @@ namespace Services::Map::Terrain::Capture
 
     /** Opens admission only after validating and additionally retaining the exact private identity. */
     WorldPartitionAdmissionScope::WorldPartitionAdmissionScope(SDK::UWorld* world,
-        SDK::UPackage* package, const std::uint64_t& generation, const SDK::UWorld* sourceWorld)
+        SDK::UPackage* package, const std::uint64_t& generation, const SDK::UWorld* sourceWorld,
+        const std::vector<SDK::UClass*>& additionalSubsystemClasses)
         : api_(MiniMapNative::Get()), world_(world), package_(package),
           currentGeneration_(&generation), generation_(generation), thread_(std::this_thread::get_id())
     {
@@ -20,16 +21,27 @@ namespace Services::Map::Terrain::Capture
             !sourceWorld || sourceWorld == world_ || sourceWorld->Outer == package_ ||
             !api_->captureAdmission.IsComplete() || !HasPrivateWorldAssociation())
             return;
-        targets_[0].Class = SDK::UWorldPartitionSubsystem::StaticClass();
-        targets_[1].Class = SDK::UWorldPartitionHLODRuntimeSubsystem::StaticClass();
+        targets_.push_back({SDK::UWorldPartitionSubsystem::StaticClass(), nullptr});
+        targets_.push_back({SDK::UWorldPartitionHLODRuntimeSubsystem::StaticClass(), nullptr});
+        for (auto* subsystemClass : additionalSubsystemClasses)
+        {
+            if (!subsystemClass)
+                return;
+            for (const auto& target : targets_)
+            {
+                if (target.Class == subsystemClass)
+                    return;
+            }
+            targets_.push_back({subsystemClass, nullptr});
+        }
         for (auto& target : targets_)
         {
-            if (!target.Class || !target.Class->ClassDefaultObject)
+            auto* defaultObject = target.Class ? target.Class->ClassDefaultObject : nullptr;
+            if (!target.Class || !defaultObject || defaultObject->Class != target.Class ||
+                !(defaultObject->Flags & SDK::EObjectFlags::ClassDefaultObject) ||
+                !defaultObject->IsA(SDK::UWorldSubsystem::StaticClass()))
                 return;
-            target.DefaultObject = static_cast<SDK::UWorldSubsystem*>(target.Class->ClassDefaultObject);
-            if (target.DefaultObject->Class != target.Class ||
-                !(target.DefaultObject->Flags & SDK::EObjectFlags::ClassDefaultObject))
-                return;
+            target.DefaultObject = static_cast<SDK::UWorldSubsystem*>(defaultObject);
         }
         api_->asset.retainObject(world_);
         api_->asset.retainObject(package_);

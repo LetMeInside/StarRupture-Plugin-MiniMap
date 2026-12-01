@@ -128,6 +128,7 @@ namespace Services::Map::Terrain::Processing
                 result.CacheIdentity = std::move(job->CacheIdentity);
                 result.ProcessingFailed = true;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+                result.IsPerspectiveReference = job->IsPerspectiveReference;
                 result.CompletedAt = std::chrono::steady_clock::now();
                 result.Timing.DispatchToStartMs = ElapsedMilliseconds(result.CompletedAt - job->DispatchedAt);
                 result.Timing.AdmissionToCompletionMs = ElapsedMilliseconds(
@@ -173,6 +174,7 @@ namespace Services::Map::Terrain::Processing
         result.RequestId = job.RequestId;
         result.Generation = job.Generation;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        result.IsPerspectiveReference = job.IsPerspectiveReference;
         const auto workerStart = std::chrono::steady_clock::now();
         result.Timing.DispatchToStartMs = ElapsedMilliseconds(workerStart - job.DispatchedAt);
         result.Timing.GameThreadDispatchMs = job.GameThreadDispatchMs;
@@ -180,6 +182,15 @@ namespace Services::Map::Terrain::Processing
         {
             RecordDiagnosticError(result, "diagnostic path could not be resolved on the game thread");
             job.ExportDiagnostics = false;
+        }
+#endif
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (job.IsPerspectiveReference)
+        {
+            ProcessPerspectiveReference(job, result, workerStart);
+            result.WorldId = std::move(job.WorldId);
+            result.CacheIdentity = std::move(job.CacheIdentity);
+            return result;
         }
 #endif
         std::vector<std::uint8_t> finalPixels;
@@ -218,6 +229,23 @@ namespace Services::Map::Terrain::Processing
         return result;
     }
 
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Writes the perspective PNG and completes worker timing without constructing a terrain image. */
+    void TerrainImageProcessing::ProcessPerspectiveReference(Job& job, Result& result,
+        std::chrono::steady_clock::time_point workerStart)
+    {
+        if (!job.DiagnosticPathUnavailable)
+            ExportCaptureResolution(job, result);
+        result.PerspectiveReferenceExported = result.DiagnosticErrors.empty();
+        if (!result.PerspectiveReferenceExported)
+        {
+            result.ProcessingFailed = true;
+            result.ProcessingError = "Perspective reference PNG export failed.";
+        }
+        FinalizeWorkerTimings(job, result, workerStart);
+    }
+#endif
+
     /** Processes only owned CPU pixels and constructs the provider-selected immutable image. */
     std::shared_ptr<const TerrainImage> TerrainImageProcessing::CreateImage(
         Job& job, Result& result, std::vector<std::uint8_t>& finalPixels)
@@ -250,6 +278,8 @@ namespace Services::Map::Terrain::Processing
     {
         if (!job.CapturePixels)
             return false;
+        if (job.Definition.IsolateFloorBySceneDepth && !ApplySceneDepthFloorIsolation(job))
+            return false;
         const auto capturePixels = std::span<const std::uint16_t>(
             job.CapturePixels.get(), job.CapturePixelCount);
         if (job.Definition.InclusionBoxes.empty())
@@ -266,6 +296,35 @@ namespace Services::Map::Terrain::Processing
             return true;
         }
         return ConvertMaskedCapturePixels(job, result, finalPixels);
+    }
+
+    /** Rejects background and out-of-slab opaque surfaces before any color filtering or downsampling. */
+    bool TerrainImageProcessing::ApplySceneDepthFloorIsolation(Job& job)
+    {
+        if (!job.Definition.IsolateFloorBySceneDepth || !job.CapturePixels || !job.SceneDepthPixels ||
+            job.CapturePixelCount == 0 || job.SceneDepthPixelCount != job.CapturePixelCount ||
+            job.Definition.CaptureWidthPixels == 0 || job.Definition.CaptureHeightPixels == 0 ||
+            !job.Definition.CaptureBounds.IsValid())
+            return false;
+        const std::size_t pixelCount = static_cast<std::size_t>(job.Definition.CaptureWidthPixels) *
+            job.Definition.CaptureHeightPixels;
+        if (pixelCount > (std::numeric_limits<std::size_t>::max)() / 4u ||
+            job.CapturePixelCount != pixelCount * 4u)
+            return false;
+        const auto& bounds = job.Definition.CaptureBounds;
+        for (std::size_t pixel = 0; pixel < pixelCount; ++pixel)
+        {
+            const float sceneDepth = DecodeHalfFloatIncludingNonfinite(job.SceneDepthPixels[pixel * 4u]);
+            const double worldZ = bounds.Maximum.Z - static_cast<double>(sceneDepth);
+            if (std::isfinite(sceneDepth) && sceneDepth >= 0.0f && std::isfinite(worldZ) &&
+                worldZ >= bounds.Minimum.Z && worldZ <= bounds.Maximum.Z)
+                continue;
+            const std::size_t colorSample = pixel * 4u;
+            job.CapturePixels[colorSample] = 0;
+            job.CapturePixels[colorSample + 1u] = 0;
+            job.CapturePixels[colorSample + 2u] = 0;
+        }
+        return true;
     }
 
     /** Builds the image's own merged spans before initialization and HDR pixel conversion. */
@@ -495,8 +554,8 @@ namespace Services::Map::Terrain::Processing
             pixels[pixel * outputChannels + 3u] = 255;
     }
 
-    /** Expands one IEEE binary16 sample to float and maps nonfinite values to zero. */
-    float TerrainImageProcessing::DecodeHalfFloat(std::uint16_t sample) noexcept
+    /** Expands one IEEE binary16 sample to float without changing nonfinite values. */
+    float TerrainImageProcessing::DecodeHalfFloatIncludingNonfinite(std::uint16_t sample) noexcept
     {
         const std::uint32_t sign = static_cast<std::uint32_t>(sample & 0x8000u) << 16u;
         std::uint32_t exponent = (sample >> 10u) & 0x1fu;
@@ -528,6 +587,13 @@ namespace Services::Map::Terrain::Processing
         }
         float value = 0.0f;
         std::memcpy(&value, &bits, sizeof(value));
+        return value;
+    }
+
+    /** Preserves the existing color conversion rule that nonfinite HDR samples contribute black. */
+    float TerrainImageProcessing::DecodeHalfFloat(std::uint16_t sample) noexcept
+    {
+        const float value = DecodeHalfFloatIncludingNonfinite(sample);
         return std::isfinite(value) ? value : 0.0f;
     }
 
@@ -837,11 +903,13 @@ namespace Services::Map::Terrain::Processing
         }
     }
 
-    /** Converts, masks, and exports the original-resolution owned HDR samples. */
+    /** Converts and exports owned HDR samples, optionally bypassing the terrain mask for one reference view. */
     void TerrainImageProcessing::ExportCaptureResolution(Job& job, Result& result)
     {
         try
         {
+            if (job.IsPerspectiveReference)
+                std::filesystem::create_directories(job.DiagnosticsDirectory);
             const auto width = job.Definition.CaptureWidthPixels;
             const auto height = job.Definition.CaptureHeightPixels;
             if (!job.CapturePixels || !TerrainImage::IsValidSourceDimensions(width, height))
@@ -857,7 +925,7 @@ namespace Services::Map::Terrain::Processing
                 return;
             }
             std::vector<std::uint8_t> rgb;
-            if (job.Definition.InclusionBoxes.empty())
+            if (job.IsPerspectiveReference || job.Definition.InclusionBoxes.empty())
             {
                 rgb.resize(pixelCount * 3u);
                 ConvertEqualResolutionPixels(std::span<const std::uint16_t>(
@@ -878,7 +946,8 @@ namespace Services::Map::Terrain::Processing
                     job.CapturePixels.get(), job.CapturePixelCount), width,
                     job.Definition.SRgb, 3u, spans, rgb);
             }
-            const auto path = job.DiagnosticsDirectory / (job.DiagnosticBaseName + L"_CaptureResolution.png");
+            const auto path = job.DiagnosticsDirectory / (job.DiagnosticBaseName +
+                (job.IsPerspectiveReference ? L".png" : L"_CaptureResolution.png"));
             if (!WriteRgbPng(path, rgb, width, height))
                 RecordDiagnosticError(result, "capture-resolution PNG export failed");
         }

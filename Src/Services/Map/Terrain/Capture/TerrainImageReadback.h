@@ -65,8 +65,8 @@ namespace Services::Map::Terrain::Capture
         double GetReadbackUnlockMs() const noexcept;
         double GetNativeRetirementMs() const noexcept;
 #endif
-        /** Releases temporary HDR/state only after native retirement, otherwise preserves all owners. */
-        bool Reset() noexcept;
+        /** Releases retired state; preserveGpuCompletionAcknowledgement selects whether this pass's GPU evidence remains. */
+        bool Reset(bool preserveGpuCompletionAcknowledgement = true) noexcept;
 
     private:
         /** Shares native ownership with submitted callbacks until their genuine destruction boundary. */

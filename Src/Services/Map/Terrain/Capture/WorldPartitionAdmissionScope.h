@@ -6,6 +6,7 @@
 #include "Native/CaptureAdmissionApi.h"
 #include <cstdint>
 #include <thread>
+#include <vector>
 
 namespace SDK { class UClass; }
 namespace MiniMapNative { struct NativeApi; }
@@ -22,10 +23,12 @@ namespace Services::Map::Terrain::Capture
     public:
         /** Validates an independently owned graph and opens the thread-local exception.
          * package is the expected private instance; sourceWorld must be a distinct live world.
-         * generation is borrowed only until destruction; zero or an existing scope rejects admission.
+         * generation and additional subsystem classes are borrowed only until destruction;
+         * zero generation, invalid identities or an existing scope reject admission.
          */
         WorldPartitionAdmissionScope(SDK::UWorld* world, SDK::UPackage* package,
-            const std::uint64_t& generation, const SDK::UWorld* sourceWorld);
+            const std::uint64_t& generation, const SDK::UWorld* sourceWorld,
+            const std::vector<SDK::UClass*>& additionalSubsystemClasses);
 
         /** Closes admission before releasing only the scope's additional native retentions. */
         ~WorldPartitionAdmissionScope();
@@ -59,13 +62,13 @@ namespace Services::Map::Terrain::Capture
         const MiniMapNative::NativeApi* api_ = nullptr;
         SDK::UWorld* world_ = nullptr;
         SDK::UPackage* package_ = nullptr;
-        /** Exact class and temporarily retained CDO for one required subsystem. */
+        /** Exact class and temporarily retained CDO admitted during this private InitWorld call. */
         struct AdmissionTarget
         {
             SDK::UClass* Class = nullptr;
             SDK::UWorldSubsystem* DefaultObject = nullptr;
         };
-        AdmissionTarget targets_[2];
+        std::vector<AdmissionTarget> targets_;
         const std::uint64_t* currentGeneration_ = nullptr;
         std::uint64_t generation_ = 0;
         std::thread::id thread_;

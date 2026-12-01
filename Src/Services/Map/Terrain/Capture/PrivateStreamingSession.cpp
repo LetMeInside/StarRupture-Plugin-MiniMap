@@ -73,16 +73,16 @@ namespace Services::Map::Terrain::Capture
             return RejectAdmission(rejectionReason, "package-load-bindings-incomplete");
         if (!api->player.isGameThread())
             return RejectAdmission(rejectionReason, "not-on-native-game-thread");
+        if (!api->asset.exitPurge)
+            return RejectAdmission(rejectionReason, "exit-purge-binding-unavailable");
+        if (*api->asset.exitPurge)
+            return RejectAdmission(rejectionReason, "exit-purge-active");
         if (api->world.isGarbageCollectingAndLocking())
             return RejectAdmission(rejectionReason, "garbage-collection-locking-active");
         if (api->world.isIncrementalPurgePending())
             return RejectAdmission(rejectionReason, "incremental-purge-pending");
         if (api->world.isIncrementalReachabilityPending())
             return RejectAdmission(rejectionReason, "incremental-reachability-pending");
-        if (!api->asset.exitPurge)
-            return RejectAdmission(rejectionReason, "exit-purge-binding-unavailable");
-        if (*api->asset.exitPurge)
-            return RejectAdmission(rejectionReason, "exit-purge-active");
         if (!api->texture.memoryFree)
             return RejectAdmission(rejectionReason, "native-memory-free-binding-unavailable");
         return true;
@@ -164,6 +164,7 @@ namespace Services::Map::Terrain::Capture
         auto cookedCellPackages = residencyDefinition.CookedCellPackages;
         auto targetGridNames = residencyDefinition.TargetGrids;
         auto activatedDataLayerAssets = residencyDefinition.ActivatedDataLayerAssets;
+        auto additionalPrivateWorldSubsystemClasses = residencyDefinition.AdditionalPrivateWorldSubsystemClasses;
         const auto streamingBounds = residencyDefinition.StreamingBounds;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto hookInstallStart = std::chrono::steady_clock::now();
@@ -188,6 +189,7 @@ namespace Services::Map::Terrain::Capture
         cookedCellPackages_ = std::move(cookedCellPackages);
         targetGridNames_ = std::move(targetGridNames);
         activatedDataLayerAssets_ = std::move(activatedDataLayerAssets);
+        additionalPrivateWorldSubsystemClasses_ = std::move(additionalPrivateWorldSubsystemClasses);
         streamingBounds_ = streamingBounds;
         gameplayWorld_ = gameplayWorld;
         generation_ = generation;
@@ -343,6 +345,17 @@ namespace Services::Map::Terrain::Capture
         return std::exchange(processingPixels_, nullptr);
     }
 
+    /** Moves paired scene-depth samples only after the capture owner transferred its complete result. */
+    std::unique_ptr<std::uint16_t[]> PrivateStreamingSession::TakeProcessingDepthPixels(
+        std::size_t& elementCount) noexcept
+    {
+        elementCount = 0;
+        if (captureResultStatus_ != CaptureResultStatus::Processing)
+            return nullptr;
+        elementCount = std::exchange(processingDepthPixelCount_, 0);
+        return std::exchange(processingDepthPixels_, nullptr);
+    }
+
     /** Delivers only a still-eligible worker result into the existing capture-result state. */
     bool PrivateStreamingSession::CompleteImageProcessing(
         std::shared_ptr<const TerrainImage> image, std::string failureReason)
@@ -363,6 +376,19 @@ namespace Services::Map::Terrain::Capture
         return true;
     }
 
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Completes an export-only perspective job without making terrain output available. */
+    bool PrivateStreamingSession::CompletePerspectiveReference(bool exported, std::string failureReason)
+    {
+        if (retirementRequested_ || captureResultStatus_ != CaptureResultStatus::Processing)
+            return false;
+        captureResultReason_ = exported ? std::string{} : std::move(failureReason);
+        captureResultStatus_ = exported ? CaptureResultStatus::PerspectiveReferenceExported
+            : CaptureResultStatus::PerspectiveReferenceFailed;
+        return true;
+    }
+#endif
+
     /** Advances one capture operation without progressing private residency while the world is borrowed. */
     void PrivateStreamingSession::AdvanceCapture()
     {
@@ -373,11 +399,17 @@ namespace Services::Map::Terrain::Capture
         capture_->Advance();
         if (!retirementRequested_ && capture_->GetStatus() == TerrainImageCapture::Status::Processing)
         {
+            const bool requiresDepthIsolation = capture_->RequiresDepthIsolation();
             processingPixels_ = capture_->TakeProcessingPixels(processingPixelCount_);
-            if (!processingPixels_ || !processingPixelCount_)
+            if (requiresDepthIsolation)
+                processingDepthPixels_ = capture_->TakeProcessingDepthPixels(processingDepthPixelCount_);
+            if (!processingPixels_ || !processingPixelCount_ ||
+                (requiresDepthIsolation && (!processingDepthPixels_ || !processingDepthPixelCount_)))
             {
                 captureResultStatus_ = CaptureResultStatus::Failed;
-                captureResultReason_ = "Completed terrain readback did not transfer owned CPU pixels.";
+                captureResultReason_ = requiresDepthIsolation
+                    ? "Completed terrain color/depth readbacks did not transfer both owned CPU buffers."
+                    : "Completed terrain readback did not transfer owned CPU pixels.";
             }
             else
             {
@@ -530,7 +562,8 @@ namespace Services::Map::Terrain::Capture
         partition_->ServerStreamingMode = SDK::EWorldPartitionServerStreamingMode::Enabled;
         partition_->ServerStreamingOutMode = SDK::EWorldPartitionServerStreamingOutMode::Enabled;
         {
-            WorldPartitionAdmissionScope scope(world_, package_, generation_, gameplayWorld_);
+            WorldPartitionAdmissionScope scope(world_, package_, generation_, gameplayWorld_,
+                additionalPrivateWorldSubsystemClasses_);
             if (!scope.IsOpen())
                 return false;
             initialized_ = true;
@@ -934,6 +967,144 @@ namespace Services::Map::Terrain::Capture
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Resolves the generated SDK class used by the one resident-level directional-light census. */
+    const SDK::UClass* PrivateWorldNative::ResolveDirectionalLightClass()
+    {
+        static const auto* directionalLightClass = SDK::UDirectionalLightComponent::StaticClass();
+        return directionalLightClass;
+    }
+
+    /** Checks one borrowed component against the class resolved before native component traversal. */
+    bool PrivateWorldNative::IsDirectionalLightComponent(const SDK::UActorComponent* component,
+        const SDK::UClass* directionalLightClass)
+    {
+        return component && directionalLightClass && component->IsA(directionalLightClass);
+    }
+
+    /** Copies SDK identity and property values into the temporary diagnostic record. */
+    void PrivateWorldNative::AppendDirectionalLightDiagnostic(
+        ActorInitializationDiagnostics::DirectionalLightRecord& record, const SDK::UWorld* privateWorld,
+        const SDK::ULevel* level, const SDK::AActor* actor, const SDK::UActorComponent* component,
+        bool exclusivelyPrivate, bool registered, bool renderState)
+    {
+        const auto* light = reinterpret_cast<const SDK::UDirectionalLightComponent*>(component);
+        AppendDirectionalLightIdentity(record.Detail, privateWorld, level, actor, component, light,
+            exclusivelyPrivate, registered, renderState);
+        AppendDirectionalLightProperties(record.Detail, light);
+        if (exclusivelyPrivate && registered && renderState && light->bAtmosphereSunLight &&
+            light->AtmosphereSunLightIndex == 0)
+        {
+            record.CandidateWorld = privateWorld;
+            record.CandidateLevel = level;
+            record.CandidateActor = actor;
+            record.CandidateComponent = component;
+            record.SuppressionCandidate = light;
+        }
+    }
+
+    /** Formats object paths and copied native ownership, registration and render-state observations. */
+    void PrivateWorldNative::AppendDirectionalLightIdentity(std::string& detail,
+        const SDK::UWorld* privateWorld, const SDK::ULevel* level, const SDK::AActor* actor,
+        const SDK::UActorComponent* component, const SDK::UDirectionalLightComponent* light,
+        bool exclusivelyPrivate, bool registered, bool renderState)
+    {
+        detail = "MiniMap: private terrain directional light world=" + privateWorld->GetFullName();
+        detail += " worldId=" + std::to_string(reinterpret_cast<std::uintptr_t>(privateWorld));
+        detail += " worldPackage=" + (privateWorld->Outer ? privateWorld->Outer->GetFullName() : std::string("<none>"));
+        detail += " level=" + level->GetName();
+        detail += " levelPath=" + level->GetFullName();
+        detail += " levelPackage=" + (level->Outer ? level->Outer->GetFullName() : std::string("<none>"));
+        detail += " actor=" + actor->GetName();
+        detail += " actorClass=" + actor->Class->GetFullName();
+        detail += " actorPath=" + actor->GetFullName();
+        detail += " component=" + component->GetName();
+        detail += " componentClass=" + component->Class->GetFullName();
+        detail += " componentPath=" + component->GetFullName();
+        detail += " privateWorldOwned=" + std::to_string(exclusivelyPrivate);
+        detail += " visible=" + std::to_string(light->bVisible);
+        detail += " registered=" + std::to_string(registered);
+        detail += " renderState=" + std::to_string(renderState);
+    }
+
+    /** Formats component transform, intensity, color, temperature and mobility values. */
+    void PrivateWorldNative::AppendDirectionalLightPhotometricProperties(std::string& detail,
+        const SDK::UDirectionalLightComponent* light)
+    {
+        const auto location = light->K2_GetComponentLocation();
+        const auto rotation = light->K2_GetComponentRotation();
+        const auto direction = light->GetForwardVector();
+        detail += " location=" + std::to_string(location.X) + "," + std::to_string(location.Y) + "," +
+            std::to_string(location.Z);
+        detail += " rotation=" + std::to_string(rotation.Pitch) + "," + std::to_string(rotation.Yaw) + "," +
+            std::to_string(rotation.Roll);
+        detail += " direction=" + std::to_string(direction.X) + "," + std::to_string(direction.Y) + "," +
+            std::to_string(direction.Z);
+        detail += " intensity=" + std::to_string(light->Intensity);
+        detail += " intensityUnits=" + std::string(GetDirectionalLightIntensityUnitName(light));
+        detail += " color=" + std::to_string(light->LightColor.R) + "," + std::to_string(light->LightColor.G) +
+            "," + std::to_string(light->LightColor.B) + "," + std::to_string(light->LightColor.A);
+        detail += " temperatureEnabled=" + std::to_string(light->bUseTemperature);
+        detail += " temperature=" + std::to_string(light->Temperature);
+        detail += " mobility=" + std::string(GetDirectionalLightMobilityName(light));
+    }
+
+    /** Reports UE 5.6.1's fixed directional-light unit, documented as lux. */
+    const char* PrivateWorldNative::GetDirectionalLightIntensityUnitName(
+        const SDK::UDirectionalLightComponent*)
+    {
+        return "lux";
+    }
+
+    /** Maps SDK component mobility without invoking another engine operation. */
+    const char* PrivateWorldNative::GetDirectionalLightMobilityName(
+        const SDK::UDirectionalLightComponent* light)
+    {
+        switch (light->Mobility)
+        {
+        case SDK::EComponentMobility::Static:
+            return "static";
+        case SDK::EComponentMobility::Stationary:
+            return "stationary";
+        case SDK::EComponentMobility::Movable:
+            return "movable";
+        case SDK::EComponentMobility::EComponentMobility_MAX:
+            return "unknown";
+        }
+        return "unknown";
+    }
+
+    /** Formats directional shadow, lighting-channel and atmosphere-sun settings. */
+    void PrivateWorldNative::AppendDirectionalLightShadowProperties(std::string& detail,
+        const SDK::UDirectionalLightComponent* light)
+    {
+        detail += " shadows=" + std::to_string(light->CastShadows) + "," +
+            std::to_string(light->CastStaticShadows) + "," + std::to_string(light->CastDynamicShadows) + "," +
+            std::to_string(light->bCastVolumetricShadow) + "," + std::to_string(light->CastTranslucentShadows);
+        detail += " shadowCascades=" + std::to_string(light->DynamicShadowCascades);
+        detail += " shadowDistance=" + std::to_string(light->DynamicShadowDistanceMovableLight) + "," +
+            std::to_string(light->DynamicShadowDistanceStationaryLight);
+        detail += " shadowCascadeSettings=" + std::to_string(light->CascadeDistributionExponent) + "," +
+            std::to_string(light->CascadeTransitionFraction) + "," +
+            std::to_string(light->ShadowDistanceFadeoutFraction) + "," +
+            std::to_string(light->FarShadowCascadeCount) + "," + std::to_string(light->FarShadowDistance) + "," +
+            std::to_string(light->DistanceFieldShadowDistance);
+        detail += " atmosphereCloudShadows=" + std::to_string(light->bCastShadowsOnClouds) + "," +
+            std::to_string(light->bCastShadowsOnAtmosphere) + "," + std::to_string(light->bCastCloudShadows);
+        detail += " channels=" + std::to_string(light->LightingChannels.bChannel0) + "," +
+            std::to_string(light->LightingChannels.bChannel1) + "," +
+            std::to_string(light->LightingChannels.bChannel2);
+        detail += " atmosphereSun=" + std::to_string(light->bAtmosphereSunLight);
+        detail += " atmosphereSunIndex=" + std::to_string(light->AtmosphereSunLightIndex);
+    }
+
+    /** Formats the combined directional-light properties after type identification. */
+    void PrivateWorldNative::AppendDirectionalLightProperties(std::string& detail,
+        const SDK::UDirectionalLightComponent* light)
+    {
+        AppendDirectionalLightPhotometricProperties(detail, light);
+        AppendDirectionalLightShadowProperties(detail, light);
+    }
+
     /** Emits counts at phase changes and at most once per second while the same phase persists. */
     void PrivateStreamingSession::ReportProgress(std::string_view phase)
     {
@@ -952,35 +1123,101 @@ namespace Services::Map::Terrain::Capture
                 std::chrono::duration<double, std::milli>(actorRoutingDuration_).count(), elapsedMs);
     }
 
-    /** Adds actor and component initialization observations for one retained level. */
+    /** Adds actor, component and directional-light observations for one retained private level. */
     void PrivateStreamingSession::AccumulateActorInitializationDiagnostics(SDK::ULevel* level,
+        SDK::UWorld* privateWorld,
         PrivateWorldNative::ActorInitializationDiagnostics& totals) const
     {
-        const auto values = PrivateWorldNative::GetActorInitializationDiagnostics(level);
+        const auto values = PrivateWorldNative::GetActorInitializationDiagnostics(level, privateWorld);
         totals.ActorCount += values.ActorCount;
         totals.InitializedActorCount += values.InitializedActorCount;
         totals.ComponentCount += values.ComponentCount;
         totals.InitializedComponentCount += values.InitializedComponentCount;
+        totals.DirectionalLightTypeResolved = values.DirectionalLightTypeResolved;
+        totals.DirectionalLights.insert(totals.DirectionalLights.end(), values.DirectionalLights.begin(),
+            values.DirectionalLights.end());
     }
 
-    /** Emits one compact aggregate after required residency and native routing both complete. */
+    /** Requires one private registered atmospheric sun before applying its requested visibility. */
+    bool PrivateStreamingSession::SetUniqueAtmosphericDirectionalLightVisibility(
+        const std::vector<PrivateWorldNative::ActorInitializationDiagnostics::DirectionalLightRecord>& lights,
+        bool visible) const
+    {
+        const PrivateWorldNative::ActorInitializationDiagnostics::DirectionalLightRecord* selectedCandidate = nullptr;
+        std::uint32_t eligibleCandidateCount = 0;
+        for (const auto& directionalLight : lights)
+        {
+            if (!directionalLight.SuppressionCandidate)
+                continue;
+            selectedCandidate = &directionalLight;
+            ++eligibleCandidateCount;
+        }
+        const char* visibilityResult = "not_changed";
+        const char* visibilityReason = "no_eligible_candidate";
+        const char* visibilityAfter = "not_applicable";
+        bool visibilitySet = false;
+        if (eligibleCandidateCount == 1)
+        {
+            const auto* light = selectedCandidate->SuppressionCandidate;
+            if (!light->bAtmosphereSunLight || light->AtmosphereSunLightIndex != 0)
+                visibilityReason = "candidate_properties_changed";
+            else if (!PrivateWorldNative::IsDirectionalLightCandidateReadyInPrivateWorld(world_, *selectedCandidate))
+                visibilityReason = "private_world_ownership_or_readiness_revalidation_failed";
+            else
+            {
+                if (light->bVisible != visible)
+                {
+                    auto* mutableLight = const_cast<SDK::UDirectionalLightComponent*>(light);
+                    mutableLight->SetVisibility(visible, false);
+                }
+                visibilityAfter = light->bVisible ? "true" : "false";
+                visibilitySet = light->bVisible == visible;
+                visibilityResult = visibilitySet ? (visible ? "visibility_enabled" : "visibility_disabled")
+                    : "visibility_update_not_observed";
+                visibilityReason = visibilitySet ? "unique_valid_candidate" : "visibility_update_not_observed";
+            }
+        }
+        else if (eligibleCandidateCount > 1)
+            visibilityReason = "multiple_eligible_candidates";
+        if (auto* log = MiniMap::Services::TryLog())
+        {
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                "MiniMap: private atmospheric sun visibility candidates=%u requested=%u result=%s reason=%s "
+                "visibilityAfter=%s selected=%s",
+                static_cast<unsigned>(eligibleCandidateCount), visible ? 1u : 0u,
+                visibilityResult, visibilityReason, visibilityAfter,
+                eligibleCandidateCount == 1 ? selectedCandidate->Detail.c_str() : "<none-or-ambiguous>");
+        }
+        return visibilitySet;
+    }
+
+    /** Emits one summary and all copied directional-light records after routing completes. */
     void PrivateStreamingSession::LogActorInitializationDiagnostics() const
     {
         PrivateWorldNative::ActorInitializationDiagnostics totals;
         for (auto* level : world_->Levels)
         {
             if (level && level->OwningWorld == world_ && PrivateWorldNative::IsLevelReady(level))
-                AccumulateActorInitializationDiagnostics(level, totals);
+                AccumulateActorInitializationDiagnostics(level, world_, totals);
         }
+        SetUniqueAtmosphericDirectionalLightVisibility(totals.DirectionalLights, false);
         const auto elapsed = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - actorInitializationStarted_).count();
         if (auto* log = MiniMap::Services::TryLog())
+        {
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                "MiniMap: native level initialization complete generation=%llu actors=%u/%u components=%u/%u routeCalls=%llu nativeRoutingMs=%.2f elapsedMs=%.2f",
+                "MiniMap: native level initialization complete generation=%llu actors=%u/%u components=%u/%u "
+                "directionalLights=%u directionalTypeResolved=%u routeCalls=%llu nativeRoutingMs=%.2f elapsedMs=%.2f",
                 static_cast<unsigned long long>(generation_), totals.InitializedActorCount, totals.ActorCount,
                 totals.InitializedComponentCount, totals.ComponentCount,
+                static_cast<unsigned>(totals.DirectionalLights.size()),
+                static_cast<unsigned>(totals.DirectionalLightTypeResolved),
                 static_cast<unsigned long long>(actorRoutingCalls_),
                 std::chrono::duration<double, std::milli>(actorRoutingDuration_).count(), elapsed);
+            for (const auto& directionalLight : totals.DirectionalLights)
+                MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info, "%s",
+                    directionalLight.Detail.c_str());
+        }
     }
 #endif
 
@@ -1170,6 +1407,8 @@ namespace Services::Map::Terrain::Capture
         completedImage_.reset();
         processingPixels_.reset();
         processingPixelCount_ = 0;
+        processingDepthPixels_.reset();
+        processingDepthPixelCount_ = 0;
         if (captureResultStatus_ == CaptureResultStatus::Processing)
             captureResultStatus_ = CaptureResultStatus::Completed;
         RetireCapture();

@@ -13,6 +13,9 @@
 #include "PrivateWorldNative.h"
 #include "PrivateStreamingDefinition.h"
 #include "Native/NativeApi.h"
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+#include <utility>
+#endif
 #include <exception>
 #include <cstddef>
 
@@ -98,14 +101,18 @@ namespace Services::Map::Terrain::Capture
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    /** Collects native initialized-state counts without activating or changing components. */
+    /** Collects initialized-state counts and copied directional-light values without changing components. */
     PrivateWorldNative::ActorInitializationDiagnostics
-        PrivateWorldNative::GetActorInitializationDiagnostics(const SDK::ULevel* level)
+        PrivateWorldNative::GetActorInitializationDiagnostics(const SDK::ULevel* level,
+            const SDK::UWorld* privateWorld)
     {
         ActorInitializationDiagnostics diagnostics;
         const auto* nativeLevel = reinterpret_cast<const ULevel*>(level);
         if (!nativeLevel)
             return diagnostics;
+        const auto* nativePrivateWorld = reinterpret_cast<const UWorld*>(privateWorld);
+        const auto* directionalLightClass = ResolveDirectionalLightClass();
+        diagnostics.DirectionalLightTypeResolved = directionalLightClass != nullptr;
         for (const auto& actorReference : nativeLevel->Actors)
         {
             const AActor* nativeActor = actorReference.Get();
@@ -121,9 +128,45 @@ namespace Services::Map::Terrain::Capture
                 ++diagnostics.ComponentCount;
                 if (component->HasBeenInitialized())
                     ++diagnostics.InitializedComponentCount;
+                const auto* sdkComponent = reinterpret_cast<const SDK::UActorComponent*>(component);
+                if (!IsDirectionalLightComponent(sdkComponent, directionalLightClass))
+                    continue;
+                const bool exclusivelyPrivate = HasExclusivePrivateWorldOwnership(nativePrivateWorld, nativeLevel,
+                    nativeActor, component);
+                ActorInitializationDiagnostics::DirectionalLightRecord record;
+                AppendDirectionalLightDiagnostic(record,
+                    reinterpret_cast<const SDK::UWorld*>(nativePrivateWorld),
+                    reinterpret_cast<const SDK::ULevel*>(nativeLevel),
+                    reinterpret_cast<const SDK::AActor*>(nativeActor), sdkComponent, exclusivelyPrivate,
+                    component->IsRegistered(), component->IsRenderStateCreated());
+                diagnostics.DirectionalLights.push_back(std::move(record));
             }
         }
         return diagnostics;
+    }
+
+    /** Rechecks the native ownership chain, registration and render state before changing a candidate. */
+    bool PrivateWorldNative::IsDirectionalLightCandidateReadyInPrivateWorld(const SDK::UWorld* retainedWorld,
+        const ActorInitializationDiagnostics::DirectionalLightRecord& candidate)
+    {
+        const auto* nativeRetainedWorld = reinterpret_cast<const UWorld*>(retainedWorld);
+        const auto* nativeCandidateWorld = reinterpret_cast<const UWorld*>(candidate.CandidateWorld);
+        const auto* nativeLevel = reinterpret_cast<const ULevel*>(candidate.CandidateLevel);
+        const auto* nativeActor = reinterpret_cast<const AActor*>(candidate.CandidateActor);
+        const auto* nativeComponent = reinterpret_cast<const UActorComponent*>(candidate.CandidateComponent);
+        return nativeCandidateWorld == nativeRetainedWorld &&
+            HasExclusivePrivateWorldOwnership(nativeCandidateWorld, nativeLevel, nativeActor, nativeComponent) &&
+            nativeComponent->IsRegistered() && nativeComponent->IsRenderStateCreated();
+    }
+
+    /** Requires direct ownership by this private world's level and excludes templates and archetypes. */
+    bool PrivateWorldNative::HasExclusivePrivateWorldOwnership(const UWorld* privateWorld, const ULevel* level,
+        const AActor* actor, const UActorComponent* component)
+    {
+        return privateWorld && level && actor && component && level->OwningWorld == privateWorld &&
+            actor->GetOuter() == level && component->GetOwner() == actor && component->GetOuter() == actor &&
+            !actor->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject) &&
+            !component->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject);
     }
 #endif
 

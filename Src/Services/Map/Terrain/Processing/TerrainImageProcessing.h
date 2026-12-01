@@ -39,8 +39,11 @@ namespace Services::Map::Terrain::Processing
             bool DiagnosticPathUnavailable = false;
             std::unique_ptr<std::uint16_t[]> CapturePixels;
             std::size_t CapturePixelCount = 0;
+            std::unique_ptr<std::uint16_t[]> SceneDepthPixels;
+            std::size_t SceneDepthPixelCount = 0;
             Cache::TerrainFileCache* FileCache = nullptr;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            bool IsPerspectiveReference = false;
             bool ExportDiagnostics = false;
             bool RetainPreCompressionPixels = false;
             std::filesystem::path DiagnosticsDirectory;
@@ -90,6 +93,10 @@ namespace Services::Map::Terrain::Processing
             bool ProcessingFailed = false;
             std::string ProcessingError;
             std::vector<std::string> DiagnosticErrors;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            bool IsPerspectiveReference = false;
+            bool PerspectiveReferenceExported = false;
+#endif
             Timings Timing;
             std::chrono::steady_clock::time_point CompletedAt{};
         };
@@ -130,6 +137,9 @@ namespace Services::Map::Terrain::Processing
         /** Converts one steady-clock duration to milliseconds for diagnostic result values. */
         static double ElapsedMilliseconds(std::chrono::steady_clock::duration duration) noexcept;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Exports one perspective reference result without terrain conversion or cache persistence. */
+        static void ProcessPerspectiveReference(Job& job, Result& result,
+            std::chrono::steady_clock::time_point workerStart);
         /** Seals wall-clock measurements after processing, persistence and optional exports have finished. */
         static void FinalizeWorkerTimings(const Job& job, Result& result,
             std::chrono::steady_clock::time_point workerStart);
@@ -140,6 +150,8 @@ namespace Services::Map::Terrain::Processing
         /** Selects the full-image path or the inclusion-span path and records their separate timings. */
         static bool ConvertCapturePixels(Job& job, Result& result,
             std::vector<std::uint8_t>& finalPixels);
+        /** Zeros color samples outside the original floor slab before any HDR filtering or downsampling. */
+        static bool ApplySceneDepthFloorIsolation(Job& job);
         /** Generates spans, initializes black output, and converts only included output footprints. */
         static bool ConvertMaskedCapturePixels(Job& job, Result& result,
             std::vector<std::uint8_t>& finalPixels);
@@ -174,6 +186,8 @@ namespace Services::Map::Terrain::Processing
             std::vector<std::uint8_t>& finalPixels);
         /** Decodes one IEEE binary16 sample with the same finite-value handling as the prior readback. */
         static float DecodeHalfFloat(std::uint16_t sample) noexcept;
+        /** Expands binary16 while preserving NaN and infinity for geometric validity checks. */
+        static float DecodeHalfFloatIncludingNonfinite(std::uint16_t sample) noexcept;
         /** Generates and merges the exact inclusion union at this image's pixel centers. */
         static bool GenerateInclusionSpans(std::uint32_t width, std::uint32_t height,
             const TerrainImage::Registration& registration,

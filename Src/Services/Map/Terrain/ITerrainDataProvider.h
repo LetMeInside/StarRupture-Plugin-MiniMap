@@ -12,6 +12,8 @@
 #include <variant>
 #include <vector>
 
+namespace SDK { class UClass; }
+
 namespace Services::Map::Terrain
 {
     /** Describes terrain sources without owning service acquisition, cache, conversion or presentation. */
@@ -159,6 +161,34 @@ namespace Services::Map::Terrain
                 }
             };
 
+            /** Supplies native exposure inputs from the game integration to the generic capture owner. */
+            struct ExposureConfiguration
+            {
+                /** Selects whether the capture inherits scene exposure defaults or uses a native manual setting. */
+                enum class Mode
+                {
+                    SceneDefaults,
+                    Manual
+                };
+
+                Mode ExposureMode = Mode::SceneDefaults;
+                double AutoExposureBias = 0.0;
+                bool ApplyPhysicalCameraExposure = true;
+                bool EnableEyeAdaptation = false;
+            };
+
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            /** Selects one temporary perspective reference capture without extending release definitions. */
+            struct PerspectiveReferenceView
+            {
+                Position CameraPosition;
+                double PitchDegrees = 0.0;
+                double YawDegrees = 0.0;
+                double RollDegrees = 0.0;
+                double FieldOfViewDegrees = 90.0;
+            };
+#endif
+
             // Stable output identity is independent of coverage, shared cells and private instance names.
             // Revision must change with cooked content or any capture/output configuration affecting pixels.
             TerrainImage::Identity Source;
@@ -169,6 +199,8 @@ namespace Services::Map::Terrain
             std::vector<std::string> TargetGrids;
             // Original cooked object paths (package.asset), resolved in the private world's own layer manager.
             std::vector<std::string> ActivatedDataLayerAssets;
+            /** Exact game-integration subsystem classes admitted only during this private world's InitWorld call. */
+            std::vector<SDK::UClass*> AdditionalPrivateWorldSubsystemClasses;
             // Regional Activated demand with streaming and streaming-out enabled; layers are explicit inputs.
             // Bounds describe residency demand, not exact cell membership or a capture clipping guarantee.
             Bounds StreamingBounds;
@@ -184,8 +216,17 @@ namespace Services::Map::Terrain
             TerrainImage::Encoding OutputEncoding = TerrainImage::Encoding::Bc1;
             bool SRgb = false;
             std::array<std::uint8_t, 3> OpaqueBackground{0, 0, 0};
+            /** Capture-local exposure inputs supplied by the owning game's integration. */
+            ExposureConfiguration Exposure;
+            /** Keeps the original Z slab as the floor selector while extending native orthographic rendering depth. */
+            bool IsolateFloorBySceneDepth = false;
             // Empty preserves the current unmasked capture; otherwise pixels use the boxes' world-space union.
             std::vector<InclusionBox> InclusionBoxes;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            // Development-only export bypasses terrain publication and the inclusion mask.
+            bool IsPerspectiveReference = false;
+            PerspectiveReferenceView PerspectiveReference;
+#endif
         };
 
         /** Owns copied source metadata and exactly one acquisition kind; monostate means unavailable. */

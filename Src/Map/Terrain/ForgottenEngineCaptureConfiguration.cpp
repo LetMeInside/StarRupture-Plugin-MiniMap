@@ -1,6 +1,7 @@
 // Defines the accepted five-floor Forgotten Engine capture metadata outside the generic terrain service.
 #include "ForgottenEngineCaptureConfiguration.h"
 #if defined(MODLOADER_CLIENT_BUILD)
+#include "SDK/Chimera_classes.hpp"
 #include "Services/Map/Terrain/TerrainService.h"
 #endif
 #include <array>
@@ -121,6 +122,12 @@ namespace MiniMapTerrainSource
         definition.OutputEncoding = Services::Map::Terrain::TerrainImage::Encoding::Rgba8;
         definition.SRgb = true;
         definition.OpaqueBackground = kOpaqueBackground;
+        definition.Exposure.ExposureMode =
+            Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition::ExposureConfiguration::Mode::Manual;
+        definition.Exposure.AutoExposureBias = 2.5999973;
+        definition.Exposure.ApplyPhysicalCameraExposure = false;
+        definition.Exposure.EnableEyeAdaptation = true;
+        definition.IsolateFloorBySceneDepth = true;
         return definition;
     }
 
@@ -153,12 +160,18 @@ namespace MiniMapTerrainSource
         SDK::UWorld* gameplayWorld,
         MiniMap::Services::INativeHooks* hooks)
     {
-        const auto definitions = CreateDefinitions();
+        auto definitions = CreateDefinitions();
         if (!hooks || !gameplayWorld || definitions.size() != 5)
         {
             terrainService.RejectPrivateCaptureBatchAdmission(
                 definitions, "Capture batch world or native hooks are unavailable.");
             return false;
+        }
+        for (auto& definition : definitions)
+        {
+            definition.AdditionalPrivateWorldSubsystemClasses.push_back(SDK::UCrWeatherSubsystem::StaticClass());
+            definition.AdditionalPrivateWorldSubsystemClasses.push_back(
+                SDK::UCrEnviroWaveVisualsWorldSubsystem::StaticClass());
         }
         return terrainService.RequestPrivateCaptureBatch(definitions, gameplayWorld, *hooks);
     }

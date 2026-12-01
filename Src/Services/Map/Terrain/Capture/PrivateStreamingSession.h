@@ -31,7 +31,19 @@ namespace Services::Map::Terrain::Capture
         /** Describes native progression; logical cancellation/failure is reported separately in the reason. */
         enum class Status { Inactive, LoadingRoot, Streaming, SubmittingDeferredWork, Ready, Retiring, Retired };
         /** Reports the last admitted capture's outcome independently from its native retirement state. */
-        enum class CaptureResultStatus { None, Pending, Processing, ImageAvailable, Completed, Failed };
+        enum class CaptureResultStatus
+        {
+            None,
+            Pending,
+            Processing,
+            ImageAvailable,
+            Completed,
+            Failed,
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            PerspectiveReferenceExported,
+            PerspectiveReferenceFailed
+#endif
+        };
         /** Creates inert ownership; neither loads a package nor installs a hook. */
         PrivateStreamingSession();
         /** Requires acknowledged retirement and stopped hook before releasing owners. */
@@ -49,8 +61,14 @@ namespace Services::Map::Terrain::Capture
             std::uint64_t generation, const char** rejectionReason = nullptr, bool* deferred = nullptr);
         /** Moves completed retired RGBA16F pixels out of the capture owner once. */
         std::unique_ptr<std::uint16_t[]> TakeProcessingPixels(std::size_t& elementCount) noexcept;
+        /** Moves matching depth samples out of the same retired capture operation. */
+        std::unique_ptr<std::uint16_t[]> TakeProcessingDepthPixels(std::size_t& elementCount) noexcept;
         /** Publishes one worker result while this admitted capture remains eligible. */
         bool CompleteImageProcessing(std::shared_ptr<const TerrainImage> image, std::string failureReason);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Marks the export-only perspective job terminal without publishing a TerrainImage. */
+        bool CompletePerspectiveReference(bool exported, std::string failureReason);
+#endif
         /** Transfers completed immutable image ownership while capture issuance remains open. */
         std::shared_ptr<const TerrainImage> TakeCompletedImage();
         /** Reports pending work, available output, completed delivery or terminal capture failure. */
@@ -79,13 +97,13 @@ namespace Services::Map::Terrain::Capture
 #endif
         /** Describes a logical failure/cancellation without implying successful resource retirement. */
         const std::string& GetReason() const noexcept { return reason_; }
+        /** Recognizes only GC and purge guards that may clear before the next scheduled advancement. */
+        static bool IsTemporaryAdmissionBlock(const char* reason) noexcept;
     private:
         /** Balances the native allocation returned by the private manager's layer enumeration. */
         struct DataLayerList;
         /** Writes one static rejection code without allocating and always returns false. */
         static bool RejectAdmission(const char** rejectionReason, const char* reason) noexcept;
-        /** Recognizes only GC and purge guards that may clear before the next scheduled advancement. */
-        static bool IsTemporaryAdmissionBlock(const char* reason) noexcept;
         /** Checks stable session identity and temporary native guards before allocating a capture owner. */
         bool CheckCaptureRequest(const ITerrainDataProvider::CaptureDefinition& definition,
             std::uint64_t generation, const char** rejectionReason, bool* deferred) const;
@@ -135,12 +153,16 @@ namespace Services::Map::Terrain::Capture
         /** Advances one registered level and reports whether its native routing is complete. */
         bool AdvanceLevelActorInitialization(SDK::ULevel* level);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Logs the first complete routing census of the capture-ready candidate. */
+        /** Runs and logs the one-time routing census before its existing capture synchronization boundary. */
         void LogActorInitializationDiagnostics() const;
+        /** Changes one uniquely eligible atmospheric sun from a synchronous private-world census. */
+        bool SetUniqueAtmosphericDirectionalLightVisibility(
+            const std::vector<PrivateWorldNative::ActorInitializationDiagnostics::DirectionalLightRecord>& lights,
+            bool visible) const;
         /** Reports phase changes promptly and throttles repeated observations of the same phase. */
         void ReportProgress(std::string_view phase);
-        /** Adds one level's native counts to the caller's aggregate totals. */
-        void AccumulateActorInitializationDiagnostics(SDK::ULevel* level,
+        /** Adds one private level's initialization and directional-light observations to the totals. */
+        void AccumulateActorInitializationDiagnostics(SDK::ULevel* level, SDK::UWorld* privateWorld,
             PrivateWorldNative::ActorInitializationDiagnostics& totals) const;
 #endif
         /** Requires all nonempty configured cells to be activated, privately owned and registered. */
@@ -169,12 +191,15 @@ namespace Services::Map::Terrain::Capture
         std::vector<std::string> cookedCellPackages_;
         std::vector<std::string> targetGridNames_;
         std::vector<std::string> activatedDataLayerAssets_;
+        std::vector<SDK::UClass*> additionalPrivateWorldSubsystemClasses_;
         ITerrainDataProvider::Bounds streamingBounds_;
         std::unique_ptr<PackageLoadOperation> rootLoad_;
         std::unique_ptr<TerrainImageCapture> capture_;
         std::shared_ptr<const TerrainImage> completedImage_;
         std::unique_ptr<std::uint16_t[]> processingPixels_;
         std::size_t processingPixelCount_ = 0;
+        std::unique_ptr<std::uint16_t[]> processingDepthPixels_;
+        std::size_t processingDepthPixelCount_ = 0;
         CaptureResultStatus captureResultStatus_ = CaptureResultStatus::None;
         std::string captureResultReason_;
         WorldPartitionAdmissionHook hook_;
