@@ -9,6 +9,7 @@
 #include "Native/NativeApi.h"
 #include "Services/Log.h"
 #include "SDK/Engine_classes.hpp"
+#include "SDK/Niagara_classes.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -874,8 +875,8 @@ namespace Services::Map::Terrain::Capture
         return true;
     }
 
-    /** Requires every explicit cell to be currently loaded and activated; an empty completion result cannot pass. */
-    bool PrivateStreamingSession::HasRequiredCells() const
+    /** Checks actual private cell residency without treating deferred render work as missing cells. */
+    bool PrivateStreamingSession::HasRequiredCellResidency() const
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope residencyTiming(
@@ -883,8 +884,7 @@ namespace Services::Map::Terrain::Capture
             MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::ResidencyCheck);
 #endif
         if (definition_.RequiredCells.empty() || !source_ || !source_->IsStreamingCompleted() ||
-            MiniMapNative::Get()->captureAdmission.visibilityPending(world_) ||
-            MiniMapNative::Get()->captureAdmission.hasEndOfFrameUpdates(world_) || !levels_.GetRequestIds().empty())
+            !levels_.GetRequestIds().empty())
             return false;
         if (dataLayers_.size() != definition_.DataLayers.size())
             return false;
@@ -912,6 +912,25 @@ namespace Services::Map::Terrain::Capture
                 return false;
         }
         return true;
+    }
+
+    /** Requires actual residency and an empty native deferred-work state before capture. */
+    bool PrivateStreamingSession::HasRequiredCells() const
+    {
+        return HasRequiredCellResidency() && !HasPendingDeferredWorldWork();
+    }
+
+    /** Observes the two native work queues serviced by the private-world end-of-frame boundary. */
+    bool PrivateStreamingSession::HasPendingDeferredWorldWork() const
+    {
+        const auto& admission = MiniMapNative::Get()->captureAdmission;
+        return admission.visibilityPending(world_) || admission.hasEndOfFrameUpdates(world_);
+    }
+
+    /** Separates world-partition visibility transitions from queued component render updates. */
+    bool PrivateStreamingSession::HasPendingWorldPartitionVisibility() const
+    {
+        return MiniMapNative::Get()->captureAdmission.visibilityPending(world_);
     }
 
     /** Routes actors in the activated levels of the private world after streaming has settled. */
@@ -964,6 +983,13 @@ namespace Services::Map::Terrain::Capture
             ReportProgress("native_actor_routing");
 #endif
         return complete && status_ != Status::Retiring;
+    }
+
+    /** Resolves the generated SDK class for native resident-level Niagara traversal. */
+    const SDK::UClass* PrivateWorldNative::ResolveNiagaraComponentClass()
+    {
+        static const auto* niagaraComponentClass = SDK::UNiagaraComponent::StaticClass();
+        return niagaraComponentClass;
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -1219,6 +1245,54 @@ namespace Services::Map::Terrain::Capture
                     directionalLight.Detail.c_str());
         }
     }
+
+    /** Logs one copied per-session summary without component-level Niagara records. */
+    void PrivateStreamingSession::LogNiagaraPreparationSummary() const
+    {
+        const auto& summary = niagara_.GetSummary();
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                "MiniMap: private terrain Niagara preparation complete discovered=%u registered=%u active=%u "
+                "scriptReady=%u eligibleCpuSystems=%u cpu=%u gpu=%u mixed=%u "
+                "controllerVisibility=not_exposed advanceCalls=%u submittedSteps=%u "
+                "skipped[inactive=%u unregistered=%u "
+                "renderState=%u asset=%u missingScriptData=%u gpu=%u mixed=%u stateless=%u unsupported=%u noTimebase=%u] "
+                "preparationMs=%.2f advancementMs=%.2f",
+                summary.Discovered, summary.Registered, summary.Active, summary.ScriptReady,
+                summary.EligibleSystems,
+                summary.Cpu, summary.Gpu, summary.Mixed, summary.AdvanceCalls, summary.Steps,
+                summary.SkippedInactive, summary.SkippedUnregistered, summary.SkippedRenderState,
+                summary.SkippedAsset,
+                summary.SkippedMissingScriptData, summary.SkippedGpu, summary.SkippedMixed,
+                summary.SkippedStateless, summary.SkippedUnsupported, summary.SkippedNoTimebase,
+                summary.PreparationMilliseconds, summary.AdvancementMilliseconds);
+    }
+
+    /** Logs one concise census summary when the session enters Niagara preparation. */
+    void PrivateStreamingSession::LogNiagaraPreparationStart() const
+    {
+        const auto& summary = niagara_.GetSummary();
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                "MiniMap: private terrain Niagara preparation started generation=%llu discovered=%u "
+                "registered=%u active=%u eligibleCpuSystems=%u gpu=%u mixed=%u",
+                static_cast<unsigned long long>(generation_), summary.Discovered, summary.Registered,
+                summary.Active, summary.EligibleSystems, summary.Gpu, summary.Mixed);
+    }
+
+    /** Identifies an actual residency loss that returns a prepared phase to streaming. */
+    void PrivateStreamingSession::LogNiagaraPhaseFallback(const char* phase, const char* reason)
+    {
+        if (std::string_view(phase) == lastNiagaraFallbackPhase_ &&
+            std::string_view(reason) == lastNiagaraFallbackReason_)
+            return;
+        lastNiagaraFallbackPhase_ = phase;
+        lastNiagaraFallbackReason_ = reason;
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Warn,
+                "MiniMap: private terrain phase fallback generation=%llu phase=%s reason=%s",
+                static_cast<unsigned long long>(generation_), phase, reason);
+    }
 #endif
 
     /** Advances private streaming and actor routing, then submits a fence for a positively ready candidate. */
@@ -1265,13 +1339,28 @@ namespace Services::Map::Terrain::Capture
             AdvanceResidencyReadiness();
     }
 
-    /** Routes the settled private scene, then submits its deferred component work and fences it. */
+    /** Routes the settled private scene, advances native Niagara, then fences deferred render work. */
     void PrivateStreamingSession::AdvanceResidencyReadiness()
     {
-        if (!HasRequiredCells())
+        if (!HasRequiredCellResidency())
         {
+            if (niagaraPreparationCompleted_)
+            {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+                LogNiagaraPhaseFallback("streaming", "required_cell_residency_lost");
+#endif
+                niagara_.Clear();
+                niagaraPreparationCompleted_ = false;
+            }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             ReportProgress("waiting_for_remaining_residency");
+#endif
+            return;
+        }
+        if (HasPendingDeferredWorldWork())
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            ReportProgress("waiting_for_deferred_world_work");
 #endif
             return;
         }
@@ -1284,6 +1373,80 @@ namespace Services::Map::Terrain::Capture
             actorInitializationReported_ = true;
         }
 #endif
+        MiniMapNative::Get()->captureAdmission.sendEndOfFrame(world_);
+        if (status_ == Status::Retiring)
+            return;
+        if (niagaraPreparationCompleted_)
+        {
+            SubmitDeferredWorldWork();
+            return;
+        }
+        std::vector<SDK::ULevel*> residentLevels;
+        for (auto* level : world_->Levels)
+        {
+            if (level)
+                residentLevels.push_back(level);
+        }
+        auto candidates = PrivateWorldNative::FindResidentNiagaraComponents(world_, residentLevels,
+            source_ ? source_->GetOwner() : nullptr);
+        niagara_.Begin(std::move(candidates));
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        LogNiagaraPreparationStart();
+#endif
+        if (status_ != Status::Retiring)
+            status_ = Status::PreparingNiagara;
+    }
+
+    /** Advances one eligible system's full native horizon before final deferred-work submission. */
+    void PrivateStreamingSession::AdvanceNiagaraPreparation()
+    {
+        if (status_ != Status::PreparingNiagara || retirementRequested_ || !world_)
+        {
+            niagara_.Clear();
+            niagaraPreparationCompleted_ = false;
+            if (status_ != Status::Retiring)
+                status_ = Status::Streaming;
+            return;
+        }
+        if (!HasRequiredCellResidency())
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            LogNiagaraPhaseFallback("preparing_niagara", "required_cell_residency_lost");
+#endif
+            niagara_.Clear();
+            niagaraPreparationCompleted_ = false;
+            status_ = Status::Streaming;
+            return;
+        }
+        niagaraPreparationCompleted_ = false;
+        auto* component = niagara_.GetNextComponent();
+        if (component)
+        {
+            std::vector<SDK::ULevel*> residentLevels;
+            for (auto* level : world_->Levels)
+            {
+                if (level)
+                    residentLevels.push_back(level);
+            }
+            if (!PrivateWorldNative::IsResidentNiagaraComponent(world_,
+                source_ ? source_->GetOwner() : nullptr, residentLevels,
+                reinterpret_cast<SDK::UActorComponent*>(component)))
+                niagara_.SkipNextSystem(false);
+            else if (!niagara_.AdvanceNextSystem())
+                niagara_.SkipNextSystem(true);
+        }
+        if (!niagara_.IsComplete())
+            return;
+        niagaraPreparationCompleted_ = true;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        LogNiagaraPreparationSummary();
+#endif
+        SubmitDeferredWorldWork();
+    }
+
+    /** Submits the native deferred-work boundary and fences the resulting render commands. */
+    void PrivateStreamingSession::SubmitDeferredWorldWork()
+    {
         MiniMapNative::Get()->captureAdmission.sendEndOfFrame(world_);
         if (status_ == Status::Retiring)
             return;
@@ -1301,6 +1464,7 @@ namespace Services::Map::Terrain::Capture
         case Status::Inactive: return "inactive";
         case Status::LoadingRoot: return "loading_root";
         case Status::Streaming: return "streaming";
+        case Status::PreparingNiagara: return "preparing_niagara";
         case Status::SubmittingDeferredWork: return "deferred_work";
         case Status::Ready: return "ready";
         case Status::Retiring: return "retiring";
@@ -1361,39 +1525,89 @@ namespace Services::Map::Terrain::Capture
             AdvanceRoot();
         else if (status_ == Status::Streaming)
             AdvanceStreaming();
+        else if (status_ == Status::PreparingNiagara)
+            AdvanceNiagaraPreparation();
         else if (status_ == Status::SubmittingDeferredWork)
+            AdvanceDeferredWorldWork();
+        else if (status_ == Status::Ready && status_ != Status::Retiring)
+            AdvanceReadyPhase();
+    }
+
+    /** Polls the submitted render fence before making the private scene capture-ready. */
+    void PrivateStreamingSession::AdvanceDeferredWorldWork()
+    {
+        bool fenceReady = false;
         {
-            bool fenceReady = false;
-            {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope fenceTiming(
-                    MiniMapTerrainProfile::CaptureAdvancement,
-                    MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::FencePoll);
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope fenceTiming(
+                MiniMapTerrainProfile::CaptureAdvancement,
+                MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::FencePoll);
 #endif
-                fenceReady = native_.PollFence();
-            }
-            if (fenceReady)
-            {
-                const bool ready = HasRequiredCells();
-                if (status_ == Status::Retiring)
-                    return;
-                status_ = ready ? Status::Ready : Status::Streaming;
-                if (ready)
-                {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                    ReportProgress("capture_ready_residency");
-#endif
-                    if (auto* log = MiniMap::Services::TryLog())
-                        MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                            "MiniMap: private terrain residency ready generation=%llu",
-                            static_cast<unsigned long long>(generation_));
-                }
-            }
+            fenceReady = native_.PollFence();
         }
-        else if (status_ == Status::Ready && !HasRequiredCells() && status_ != Status::Retiring)
+        if (!fenceReady || status_ == Status::Retiring)
+            return;
+        if (!HasRequiredCellResidency())
         {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            LogNiagaraPhaseFallback("deferred_work", "required_cell_residency_lost");
+#endif
+            niagara_.Clear();
+            niagaraPreparationCompleted_ = false;
             status_ = Status::Streaming;
+            return;
         }
+        if (!HasRequiredCells())
+        {
+            if (HasPendingWorldPartitionVisibility())
+            {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+                LogNiagaraPhaseFallback("deferred_work", "visibility_pending_requires_streaming_advance");
+#endif
+                status_ = Status::Streaming;
+            }
+            else
+            {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+                ReportProgress("waiting_for_deferred_world_work");
+#endif
+                SubmitDeferredWorldWork();
+            }
+            return;
+        }
+        status_ = Status::Ready;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        ReportProgress("capture_ready_residency");
+#endif
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                "MiniMap: private terrain residency ready generation=%llu",
+                static_cast<unsigned long long>(generation_));
+    }
+
+    /** Revalidates a ready scene and advances streaming when native visibility is unsettled. */
+    void PrivateStreamingSession::AdvanceReadyPhase()
+    {
+        if (!HasRequiredCellResidency())
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            LogNiagaraPhaseFallback("ready", "required_cell_residency_lost");
+#endif
+            niagara_.Clear();
+            niagaraPreparationCompleted_ = false;
+            status_ = Status::Streaming;
+            return;
+        }
+        if (HasPendingWorldPartitionVisibility())
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            LogNiagaraPhaseFallback("ready", "visibility_pending_requires_streaming_advance");
+#endif
+            status_ = Status::Streaming;
+            return;
+        }
+        if (HasPendingDeferredWorldWork())
+            SubmitDeferredWorldWork();
     }
 
     /** Separates logical cancellation from native unregistration, package completion and final cleanup. */
@@ -1402,6 +1616,8 @@ namespace Services::Map::Terrain::Capture
         if (retirementRequested_ || status_ == Status::Inactive || status_ == Status::Retired)
             return;
         retirementRequested_ = true;
+        niagara_.Clear();
+        niagaraPreparationCompleted_ = false;
         if (captureResultStatus_ == CaptureResultStatus::ImageAvailable)
             captureResultStatus_ = CaptureResultStatus::Completed;
         completedImage_.reset();

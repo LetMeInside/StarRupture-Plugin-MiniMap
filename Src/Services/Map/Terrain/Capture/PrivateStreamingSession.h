@@ -4,6 +4,7 @@
 #include "PrivateStreamingDefinition.h"
 #include "PrivateStreamingLevels.h"
 #include "PrivateWorldNative.h"
+#include "PrivateWorldNiagara.h"
 #include "WorldPartitionAdmissionHook.h"
 #include "TerrainImageCapture.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -29,7 +30,7 @@ namespace Services::Map::Terrain::Capture
     {
     public:
         /** Describes native progression; logical cancellation/failure is reported separately in the reason. */
-        enum class Status { Inactive, LoadingRoot, Streaming, SubmittingDeferredWork, Ready, Retiring, Retired };
+        enum class Status { Inactive, LoadingRoot, Streaming, PreparingNiagara, SubmittingDeferredWork, Ready, Retiring, Retired };
         /** Reports the last admitted capture's outcome independently from its native retirement state. */
         enum class CaptureResultStatus
         {
@@ -150,11 +151,25 @@ namespace Services::Map::Terrain::Capture
         void AdvanceResidencyReadiness();
         /** Routes visible, registered private levels and reports native completion or interruption. */
         bool AdvanceResidentLevelActorInitialization();
+        /** Advances eligible Niagara systems and submits render updates when complete. */
+        void AdvanceNiagaraPreparation();
+        /** Submits private-world end-of-frame work and begins the existing render fence. */
+        void SubmitDeferredWorldWork();
+        /** Polls deferred render work and establishes final capture readiness after the fence. */
+        void AdvanceDeferredWorldWork();
+        /** Revalidates capture readiness and resubmits native deferred work if needed. */
+        void AdvanceReadyPhase();
         /** Advances one registered level and reports whether its native routing is complete. */
         bool AdvanceLevelActorInitialization(SDK::ULevel* level);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Runs and logs the one-time routing census before its existing capture synchronization boundary. */
         void LogActorInitializationDiagnostics() const;
+        /** Emits one aggregate Niagara preparation summary for this private-world session. */
+        void LogNiagaraPreparationSummary() const;
+        /** Logs the discovered and eligible Niagara inventory when preparation starts. */
+        void LogNiagaraPreparationStart() const;
+        /** Logs why a Niagara/readiness phase returned to streaming. */
+        void LogNiagaraPhaseFallback(const char* phase, const char* reason);
         /** Changes one uniquely eligible atmospheric sun from a synchronous private-world census. */
         bool SetUniqueAtmosphericDirectionalLightVisibility(
             const std::vector<PrivateWorldNative::ActorInitializationDiagnostics::DirectionalLightRecord>& lights,
@@ -167,6 +182,12 @@ namespace Services::Map::Terrain::Capture
 #endif
         /** Requires all nonempty configured cells to be activated, privately owned and registered. */
         bool HasRequiredCells() const;
+        /** Checks cell ownership, package requests and layer state without deferred render-work conditions. */
+        bool HasRequiredCellResidency() const;
+        /** Checks world-partition visibility and queued end-of-frame component updates. */
+        bool HasPendingDeferredWorldWork() const;
+        /** Checks the visibility transition serviced by native streaming advancement. */
+        bool HasPendingWorldPartitionVisibility() const;
         /** Validates one loaded private cell package/world/level and completed native registration. */
         bool HasCellEvidence(const RequiredStreamingCell& cell, const SDK::ULevelStreaming* stream) const;
         /** Compares stable residency inputs without resolving native names or generated private identities. */
@@ -205,6 +226,7 @@ namespace Services::Map::Terrain::Capture
         WorldPartitionAdmissionHook hook_;
         PrivateStreamingLevels levels_;
         PrivateWorldNative native_;
+        PrivateWorldNiagara niagara_;
         std::vector<SDK::UObject*> owners_;
         std::vector<const SDK::UDataLayerInstance*> dataLayers_; // Borrowed from owners_, in definition order.
         SDK::UWorld* gameplayWorld_ = nullptr; // Identity only; no gameplay object is attached to the private world.
@@ -221,6 +243,7 @@ namespace Services::Map::Terrain::Capture
         bool cleaned_ = false;
         bool advancing_ = false;
         bool retirementRequested_ = false;
+        bool niagaraPreparationCompleted_ = false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         std::chrono::steady_clock::time_point cellStreamingStart_{};
         std::chrono::steady_clock::time_point actorInitializationStarted_{};
@@ -230,6 +253,8 @@ namespace Services::Map::Terrain::Capture
         std::chrono::steady_clock::duration actorRoutingDuration_{};
         bool actorInitializationStartedValid_ = false;
         bool actorInitializationReported_ = false;
+        std::string_view lastNiagaraFallbackPhase_;
+        std::string_view lastNiagaraFallbackReason_;
 #endif
     };
 }

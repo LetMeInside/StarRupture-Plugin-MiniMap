@@ -18,6 +18,8 @@
 #endif
 #include <exception>
 #include <cstddef>
+#include <chrono>
+#include <cmath>
 
 namespace Services::Map::Terrain::Capture
 {
@@ -113,6 +115,7 @@ namespace Services::Map::Terrain::Capture
         const auto* nativePrivateWorld = reinterpret_cast<const UWorld*>(privateWorld);
         const auto* directionalLightClass = ResolveDirectionalLightClass();
         diagnostics.DirectionalLightTypeResolved = directionalLightClass != nullptr;
+        std::vector<SDK::UActorComponent*> ownedComponents;
         for (const auto& actorReference : nativeLevel->Actors)
         {
             const AActor* nativeActor = actorReference.Get();
@@ -121,24 +124,27 @@ namespace Services::Map::Terrain::Capture
             ++diagnostics.ActorCount;
             if (nativeActor->IsActorInitialized())
                 ++diagnostics.InitializedActorCount;
-            for (const auto* component : nativeActor->GetComponents())
+            ownedComponents.clear();
+            AppendOwnedComponents(nativeActor, ownedComponents);
+            for (const auto* component : ownedComponents)
             {
                 if (!component)
                     continue;
                 ++diagnostics.ComponentCount;
-                if (component->HasBeenInitialized())
+                const auto* nativeComponent = reinterpret_cast<const UActorComponent*>(component);
+                if (nativeComponent->HasBeenInitialized())
                     ++diagnostics.InitializedComponentCount;
-                const auto* sdkComponent = reinterpret_cast<const SDK::UActorComponent*>(component);
+                const auto* sdkComponent = reinterpret_cast<const SDK::UActorComponent*>(nativeComponent);
                 if (!IsDirectionalLightComponent(sdkComponent, directionalLightClass))
                     continue;
                 const bool exclusivelyPrivate = HasExclusivePrivateWorldOwnership(nativePrivateWorld, nativeLevel,
-                    nativeActor, component);
+                    nativeActor, nativeComponent);
                 ActorInitializationDiagnostics::DirectionalLightRecord record;
                 AppendDirectionalLightDiagnostic(record,
                     reinterpret_cast<const SDK::UWorld*>(nativePrivateWorld),
                     reinterpret_cast<const SDK::ULevel*>(nativeLevel),
                     reinterpret_cast<const SDK::AActor*>(nativeActor), sdkComponent, exclusivelyPrivate,
-                    component->IsRegistered(), component->IsRenderStateCreated());
+                    nativeComponent->IsRegistered(), nativeComponent->IsRenderStateCreated());
                 diagnostics.DirectionalLights.push_back(std::move(record));
             }
         }
@@ -189,6 +195,117 @@ namespace Services::Map::Terrain::Capture
     {
         const auto* nativeComponent = reinterpret_cast<const UActorComponent*>(component);
         return nativeComponent && nativeComponent->IsRegistered() && nativeComponent->IsRenderStateCreated();
+    }
+
+    /** Finds components of the loaded Niagara class in registered private resident levels. */
+    std::vector<PrivateWorldNative::NiagaraComponentCandidate>
+        PrivateWorldNative::FindResidentNiagaraComponents(const SDK::UWorld* world,
+            const std::vector<SDK::ULevel*>& residentLevels, const SDK::AActor* excludedActor)
+    {
+        std::vector<NiagaraComponentCandidate> candidates;
+        const auto* nativeWorld = reinterpret_cast<const UWorld*>(world);
+        const auto* nativeExcludedActor = reinterpret_cast<const AActor*>(excludedActor);
+        const SDK::UClass* niagaraClass = ResolveNiagaraComponentClass();
+        if (!nativeWorld || !niagaraClass)
+            return candidates;
+        std::vector<SDK::UActorComponent*> ownedComponents;
+        for (const SDK::ULevel* sdkLevel : residentLevels)
+        {
+            const ULevel* level = reinterpret_cast<const ULevel*>(sdkLevel);
+            if (!level || level->OwningWorld != nativeWorld ||
+                !IsLevelReady(reinterpret_cast<const SDK::ULevel*>(level)) ||
+                !IsActorInitializationComplete(reinterpret_cast<const SDK::ULevel*>(level)))
+                continue;
+            AppendNiagaraComponentsFromLevel(level, nativeExcludedActor, niagaraClass,
+                ownedComponents, candidates);
+        }
+        return candidates;
+    }
+
+    /** Revalidates one borrowed component's class and ownership chain immediately before SDK calls. */
+    bool PrivateWorldNative::IsResidentNiagaraComponent(const SDK::UWorld* world,
+        const SDK::AActor* excludedActor, const std::vector<SDK::ULevel*>& residentLevels,
+        const SDK::UActorComponent* component)
+    {
+        const auto* nativeWorld = reinterpret_cast<const UWorld*>(world);
+        const auto* nativeExcludedActor = reinterpret_cast<const AActor*>(excludedActor);
+        const auto* nativeComponent = reinterpret_cast<const UActorComponent*>(component);
+        const SDK::UClass* niagaraClass = ResolveNiagaraComponentClass();
+        if (!nativeWorld || !nativeComponent || !niagaraClass || !nativeComponent->IsRegistered() ||
+            !nativeComponent->IsRenderStateCreated() ||
+            !nativeComponent->IsA(reinterpret_cast<const UClass*>(niagaraClass)))
+            return false;
+        const AActor* actor = nativeComponent->GetOwner();
+        if (!actor || actor == nativeExcludedActor || nativeComponent->GetOuter() != actor ||
+            actor->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject))
+            return false;
+        const UObject* actorOuter = actor->GetOuter();
+        const ULevel* level = nullptr;
+        for (const SDK::ULevel* residentLevel : residentLevels)
+        {
+            if (reinterpret_cast<const UObject*>(residentLevel) == actorOuter)
+            {
+                level = reinterpret_cast<const ULevel*>(residentLevel);
+                break;
+            }
+        }
+        if (!level || actor->GetOuter() != level || level->OwningWorld != nativeWorld)
+            return false;
+        if (!IsComponentInOwnerSet(actor, nativeComponent))
+            return false;
+        return IsLevelReady(reinterpret_cast<const SDK::ULevel*>(level)) &&
+            IsActorInitializationComplete(reinterpret_cast<const SDK::ULevel*>(level));
+    }
+
+    /** Searches only the validated owning actor's native component set. */
+    bool PrivateWorldNative::IsComponentInOwnerSet(const AActor* actor, const UActorComponent* component)
+    {
+        for (const UActorComponent* ownedComponent : const_cast<AActor*>(actor)->GetComponents())
+        {
+            if (ownedComponent == component)
+                return true;
+        }
+        return false;
+    }
+
+    /** Adds one private level's matching component candidates using native actor-owned enumeration. */
+    void PrivateWorldNative::AppendNiagaraComponentsFromLevel(const ULevel* level,
+        const AActor* excludedActor, const SDK::UClass* niagaraClass,
+        std::vector<SDK::UActorComponent*>& ownedComponents,
+        std::vector<NiagaraComponentCandidate>& candidates)
+    {
+        for (const auto& actorReference : level->Actors)
+        {
+            const AActor* actor = actorReference.Get();
+            if (!actor || actor == excludedActor || actor->GetOuter() != level ||
+                actor->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject))
+                continue;
+            ownedComponents.clear();
+            AppendOwnedComponents(actor, ownedComponents);
+            for (const auto* sdkComponent : ownedComponents)
+            {
+                const auto* component = reinterpret_cast<const UActorComponent*>(sdkComponent);
+                if (!component || component->GetOwner() != actor || component->GetOuter() != actor ||
+                    component->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject) ||
+                    !component->IsA(reinterpret_cast<const UClass*>(niagaraClass)))
+                    continue;
+                candidates.push_back({const_cast<SDK::UActorComponent*>(sdkComponent),
+                    component->IsRegistered(), component->IsRenderStateCreated()});
+            }
+        }
+    }
+
+    /** Reuses the native actor-owned component set and exposes only opaque SDK identities. */
+    void PrivateWorldNative::AppendOwnedComponents(const AActor* actor,
+        std::vector<SDK::UActorComponent*>& components)
+    {
+        if (!actor)
+            return;
+        for (UActorComponent* component : const_cast<AActor*>(actor)->GetComponents())
+        {
+            if (component)
+                components.push_back(reinterpret_cast<SDK::UActorComponent*>(component));
+        }
     }
 
     /** Allocates native-owned grid/shape arrays with the engine allocator, never an SDK container allocator. */

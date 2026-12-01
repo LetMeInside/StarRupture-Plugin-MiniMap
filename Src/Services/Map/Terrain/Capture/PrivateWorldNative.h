@@ -2,17 +2,23 @@
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
 #include <memory>
+#include <cstddef>
 #include <cstdint>
+#include <vector>
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include <string>
-#include <vector>
 #endif
 class AActor;
 class UActorComponent;
 class ULevel;
 class UWorld;
 namespace SDK { class UWorld; class ULevel; class UActorComponent; class UWorldPartitionSubsystem; class UWorldPartitionStreamingSourceComponent; }
-namespace SDK { class AActor; class UClass; class UDirectionalLightComponent; }
+namespace SDK
+{
+    class AActor;
+    class UClass;
+    class UDirectionalLightComponent;
+}
 
 namespace Services::Map::Terrain::Capture
 {
@@ -21,6 +27,13 @@ namespace Services::Map::Terrain::Capture
     class PrivateWorldNative final
     {
     public:
+        /** Carries an opaque SDK component borrowed from the native resident graph. */
+        struct NiagaraComponentCandidate final
+        {
+            SDK::UActorComponent* Component = nullptr;
+            bool Registered = false;
+            bool RenderStateCreated = false;
+        };
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Summarizes native actor and component initialization for one level. */
         struct ActorInitializationDiagnostics final
@@ -78,6 +91,13 @@ namespace Services::Map::Terrain::Capture
         static bool IsComponentRegistered(const SDK::UActorComponent* component);
         /** Observes real registration and render-state creation for a required representative component. */
         static bool IsComponentReady(const SDK::UActorComponent* component);
+        /** Finds directly owned Niagara components using genuine UE traversal and class identity. */
+        static std::vector<NiagaraComponentCandidate> FindResidentNiagaraComponents(
+            const SDK::UWorld* world, const std::vector<SDK::ULevel*>& residentLevels,
+            const SDK::AActor* excludedActor);
+        /** Revalidates one borrowed Niagara component against the retained private resident graph. */
+        static bool IsResidentNiagaraComponent(const SDK::UWorld* world, const SDK::AActor* excludedActor,
+            const std::vector<SDK::ULevel*>& residentLevels, const SDK::UActorComponent* component);
         /** Writes genuine source arrays before registration; failureReason receives static rejection text on false. */
         static bool ConfigureSource(SDK::UWorldPartitionStreamingSourceComponent* source,
             const PrivateStreamingDefinition& definition, const char** failureReason);
@@ -90,6 +110,18 @@ namespace Services::Map::Terrain::Capture
         /** Reports native fence ownership, independently of logical readiness/cancellation. */
         bool HasFence() const noexcept;
     private:
+        /** Resolves Niagara's SDK component class in the SDK-only session translation unit. */
+        static const SDK::UClass* ResolveNiagaraComponentClass();
+        /** Confirms a borrowed component still appears in its owner's native component set. */
+        static bool IsComponentInOwnerSet(const AActor* actor, const UActorComponent* component);
+        /** Appends an actor's native-owned components as opaque SDK identities. */
+        static void AppendOwnedComponents(const AActor* actor,
+            std::vector<SDK::UActorComponent*>& components);
+        /** Appends Niagara candidates from actors directly owned by one initialized resident level. */
+        static void AppendNiagaraComponentsFromLevel(const ULevel* level, const AActor* excludedActor,
+            const SDK::UClass* niagaraClass,
+            std::vector<SDK::UActorComponent*>& ownedComponents,
+            std::vector<NiagaraComponentCandidate>& candidates);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Resolves the typed SDK class once before the native component traversal. */
         static const SDK::UClass* ResolveDirectionalLightClass();
