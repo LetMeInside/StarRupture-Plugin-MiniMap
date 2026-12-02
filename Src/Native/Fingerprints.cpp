@@ -5,6 +5,7 @@
 #include "NativeApi.h"
 #include <array>
 #include <cstring>
+#include <iterator>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -2158,6 +2159,7 @@ namespace MiniMapFingerprints
             "48 8D 0D ?? ?? ?? ?? 48 89 45 E7 48 8D 45 E7 48 89 44 24 20 E8 ?? ?? ?? ?? 48 39 7D E7 0F 84 ?? ?? ?? ?? 48 8B 45 0F 48 8D 4D F7 48 85 C0 48 0F 45 C8 48 8B 01 FF 50 10", 3, 7, {0x48,0x8d,0x0d}, addresses.readbackPipe, "GRenderCommandPipe (anchor)")) return false;
         if (!resolveReadbackGlobal("MiniMap::Readback::GpuCount",
             "8B 0D ?? ?? ?? ?? D3 E2 48 8B C8 FF CA E9 ?? ?? ?? ?? CC CC CC CC CC CC 40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 88 FB FF FF 48 81 EC 78 05 00 00 48 8B 05 ?? ?? ?? ??", 2, 6, {0x8b,0x0d,0}, addresses.readbackGpuCount, "GNumExplicitGPUsForRendering (anchor)")) return false;
+
 #endif
 
 #if defined(MODLOADER_CLIENT_BUILD)
@@ -2330,9 +2332,9 @@ namespace MiniMapFingerprints
     }
 
     /** Supplies stable feature keys; every key remains mandatory within this group. */
-    std::span<const char* const> Fingerprints::CaptureAdmissionKeys() noexcept
+    std::span<const char* const> Fingerprints::CaptureAdmissionKeys()
     {
-        static constexpr const char* keys[] = {
+        static constexpr const char* captureKeys[] = {
             "MiniMap::PrivateWorld::ShouldCreateSubsystem",
             "MiniMap::PrivateWorld::IsGameWorld",
             "MiniMap::PrivateWorld::IsPreviewWorld",
@@ -2370,10 +2372,20 @@ namespace MiniMapFingerprints
             "MiniMap::PrivateWorld::WaitRenderFence",
             "MiniMap::PrivateWorld::HasEndOfFrameUpdates"
         };
+        static const std::vector<const char*> keys = []
+        {
+            std::vector<const char*> completeKeys;
+            const auto rendererBindings = RendererBindings();
+            completeKeys.reserve(std::size(captureKeys) + rendererBindings.size());
+            completeKeys.insert(completeKeys.end(), std::begin(captureKeys), std::end(captureKeys));
+            for (const RendererBinding& binding : rendererBindings)
+                completeKeys.push_back(binding.Name);
+            return completeKeys;
+        }();
         return keys;
     }
 
-    /** Supplies the verified CL-130045 admission and checked-delegate entry windows. */
+    /** Supplies required capture admission and native checked-delegate entry windows. */
     std::span<const char* const> Fingerprints::CaptureAdmissionPatterns() noexcept
     {
         static constexpr const char* patterns[] = {
@@ -2470,8 +2482,14 @@ namespace MiniMapFingerprints
             addresses.*field = 0;
         const auto keys = CaptureAdmissionKeys();
         const auto patterns = CaptureAdmissionPatterns();
-        if (keys.size() != fields.size() || patterns.size() != fields.size())
+        const auto rendererBindings = RendererBindings();
+        if (keys.size() != fields.size() + rendererBindings.size() ||
+            patterns.size() != fields.size())
+        {
+            scanner.Fail("MiniMap::CaptureAdmission::BindingInventory",
+                "declared keys, capture fields, and renderer binding inventory do not agree");
             return false;
+        }
         std::vector<uintptr_t> resolved(fields.size());
         for (std::size_t index = 0; index < resolved.size(); ++index)
         {
@@ -2503,11 +2521,347 @@ namespace MiniMapFingerprints
                 (fields[index] == &ResolvedAddresses::captureWorldTypePreloadMap
                     ? DecodeWorldTypePreloadMap(*result.value) : *result.value);
             if (!resolved[index])
+            {
+                const char* reason = fields[index] == &ResolvedAddresses::captureLoadingSuspended
+                    ? "native loading-suspended storage reference could not be decoded"
+                    : "native preload-map reference could not be decoded";
+                scanner.Fail(keys[index], reason);
                 return false;
+            }
         }
+        ResolvedAddresses rendererAddresses{};
+        if (!ResolveRendererBindings(scanner, rendererAddresses))
+            return false;
         for (std::size_t index = 0; index < resolved.size(); ++index)
             addresses.*fields[index] = resolved[index];
+        CopyRendererBindings(addresses, rendererAddresses);
         return true;
+    }
+
+    /** Copies only renderer addresses so unrelated resolved state is not overwritten. */
+    void Fingerprints::CopyRendererBindings(ResolvedAddresses& destination,
+        const ResolvedAddresses& source)
+    {
+        destination.rendererGetRendererModule = source.rendererGetRendererModule;
+        destination.rendererFamilyValuesConstruct = source.rendererFamilyValuesConstruct;
+        destination.rendererFamilyConstruct = source.rendererFamilyConstruct;
+        destination.rendererFamilyDestroy = source.rendererFamilyDestroy;
+        destination.rendererViewConstruct = source.rendererViewConstruct;
+        destination.rendererCanvasConstruct = source.rendererCanvasConstruct;
+        destination.rendererCanvasDestroy = source.rendererCanvasDestroy;
+        destination.rendererFixedScreenPercentageConstruct = source.rendererFixedScreenPercentageConstruct;
+        destination.rendererShowFlagOverride = source.rendererShowFlagOverride;
+        destination.rendererGatherExtensions = source.rendererGatherExtensions;
+        destination.rendererGetViewState = source.rendererGetViewState;
+        destination.rendererGetComponentScene = source.rendererGetComponentScene;
+        destination.rendererGetWorldSettings = source.rendererGetWorldSettings;
+        destination.rendererStartPostProcess = source.rendererStartPostProcess;
+        destination.rendererOverridePostProcess = source.rendererOverridePostProcess;
+        destination.rendererEndPostProcess = source.rendererEndPostProcess;
+        destination.rendererEngineGlobal = source.rendererEngineGlobal;
+        destination.rendererEngineExtensionsAccess = source.rendererEngineExtensionsAccess;
+        destination.rendererViewInitOptionsConstruct = source.rendererViewInitOptionsConstruct;
+        destination.rendererViewInitOptionsDestroy = source.rendererViewInitOptionsDestroy;
+        destination.rendererShowFlagsConstruct = source.rendererShowFlagsConstruct;
+        destination.rendererWideNameConstruct = source.rendererWideNameConstruct;
+        destination.rendererAbi = source.rendererAbi;
+    }
+
+    /** Resolves all normal-renderer bindings only when the capture feature is admitted. */
+    bool Fingerprints::ResolveRendererBindings(MiniMap::Services::IRequiredScanner& scanner,
+        ResolvedAddresses& addresses)
+    {
+        return ResolveRendererFunctionBindings(scanner, addresses) &&
+            ResolveRendererAbiLayout(scanner, addresses, addresses.rendererAbi);
+    }
+
+    /** Resolves every normal-renderer function through the existing capture admission scanner. */
+    bool Fingerprints::ResolveRendererFunctionBindings(MiniMap::Services::IRequiredScanner& scanner,
+        ResolvedAddresses& addresses)
+    {
+        return ResolveRendererBindingGroup(scanner, addresses, RendererBindings());
+    }
+
+    /** Borrows all native renderer function fingerprints used at capture admission. */
+    std::span<const Fingerprints::RendererBinding> Fingerprints::RendererBindings() noexcept
+    {
+        using MiniMap::Services::AddressKind;
+        static constexpr RendererBinding bindings[] = {
+            {"MiniMap::Renderer::GetRendererModule", "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 75 ?? 44 8D 40 ?? 48 89 5C 24 ?? 48 8D 15 ?? ?? ?? ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererGetRendererModule},
+            {"MiniMap::Renderer::FamilyValuesConstruct", "48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC 20 48 89 11 48 8B D9 4C 89 41 ?? 33 F6 48 89 71 ?? 49", AddressKind::FunctionEntry, &ResolvedAddresses::rendererFamilyValuesConstruct},
+            {"MiniMap::Renderer::FamilyConstruct", "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 03 48 8B C3 48 83 C4 20 5B C3 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC 48 85 D2 74 ?? 8B 42 ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererFamilyConstruct},
+            {"MiniMap::Renderer::FamilyDestroy", "48 89 5C 24 ?? 57 48 83 EC 30 33 DB 48 8D 05 ?? ?? ?? ?? 48 8B F9 48 89 01 39 59 ?? 0F 8E ?? ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererFamilyDestroy},
+            {"MiniMap::Renderer::ViewConstruct", "4C 8B DC 53 48 81 EC 40 04 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 ?? ?? ?? ?? 49 89 6B", AddressKind::FunctionEntry, &ResolvedAddresses::rendererViewConstruct},
+            {"MiniMap::Renderer::CanvasConstruct", "40 53 48 83 EC 20 48 8B D9 8B 44 24 ?? 33 C9 48 89 4B ?? 48 89 4B ?? 48 89 4B ?? 48 89 4B ?? 48", AddressKind::FunctionEntry, &ResolvedAddresses::rendererCanvasConstruct},
+            {"MiniMap::Renderer::CanvasDestroy", "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 57 41 56 41 57 48 83 EC 30 4C 8D B1 ?? ?? ?? ?? 48", AddressKind::FunctionEntry, &ResolvedAddresses::rendererCanvasDestroy},
+            {"MiniMap::Renderer::FixedScreenPercentageConstruct", "40 53 48 83 EC 20 0F 2E 15 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 8B D9 48 89 01 48 89 51 ?? F3 0F", AddressKind::FunctionEntry, &ResolvedAddresses::rendererFixedScreenPercentageConstruct},
+            {"MiniMap::Renderer::EngineShowFlagOverride", "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 48 89 7C 24 ?? 41 56 48 83 EC 20 33 F6 48 63 FA 40", AddressKind::FunctionEntry, &ResolvedAddresses::rendererShowFlagOverride},
+            {"MiniMap::Renderer::GatherActiveExtensions", "48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC 40 48 8B F9 48 8D 42 ?? 33 C9 49 8B F0 48 89 0A 48 8B DA 89 4A ?? 89 08 44 8B 47 ?? 45 85 C0 78 ?? 7E ?? 4C 8B CA 48 89 44 24 ?? 8D 51 ?? 89 4C 24 ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererGatherExtensions},
+            {"MiniMap::Renderer::EngineViewExtensionsAccess", "48 8B 8B ?? ?? ?? ?? 4C 8D 85 ?? ?? ?? ?? 48 8D 95 ?? ?? ?? ?? E8 ?? ?? ?? ??", AddressKind::Code, &ResolvedAddresses::rendererEngineExtensionsAccess},
+            {"MiniMap::Renderer::GetViewState", "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 48 89 7C 24 ?? 41 54 41 56 41 57 48 83 EC 60 4C 63", AddressKind::FunctionEntry, &ResolvedAddresses::rendererGetViewState},
+            {"MiniMap::Renderer::GetWorldSettings", "48 89 5C 24 ?? 48 89 6C 24 ?? 56 48 83 EC 30 48 8B D9 41 0F B6 E8 48 8B 49 30 0F B6 F2 48 85 C9 0F 84 ?? ?? ?? ?? 41 0F B6 D0 48 89 7C 24 ?? E8 ?? ?? ?? ?? 48 8B F8", AddressKind::FunctionEntry, &ResolvedAddresses::rendererGetWorldSettings},
+            {"MiniMap::Renderer::StartPostProcess", "48 89 5C 24 ?? 55 56 57 41 56 41 57 48 81 EC B0 07 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84", AddressKind::FunctionEntry, &ResolvedAddresses::rendererStartPostProcess},
+            {"MiniMap::Renderer::OverridePostProcess", "48 8B C4 57 41 55 48 81 EC C8 00 00 00 44 0F 29 48 ?? 48 8B FA 44 0F 29 50 ?? 44 0F 28 CA 45 0F", AddressKind::FunctionEntry, &ResolvedAddresses::rendererOverridePostProcess},
+            {"MiniMap::Renderer::EndPostProcess", "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 48 89 7C 24 ?? 41 56 48 83 EC 40 8B 15 ?? ?? ?? ?? 33 ED 65 48 8B 04 25 ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererEndPostProcess},
+            {"MiniMap::Renderer::EngineGlobalAnchor", "4C 39 3D ?? ?? ?? ?? 75 26 4C 8D 0D ?? ?? ?? ?? 41 B8 87 05 00 00 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 74 02 90 CC", AddressKind::Code, &ResolvedAddresses::rendererEngineGlobal},
+            {"MiniMap::Renderer::ViewInitOptionsConstruct", "48 89 5C 24 08 57 48 83 EC 20 0F 10 05 ?? ?? ?? ?? 33 FF 48 8B D9 33 D2 0F 11 01 F2 0F 10 05 ?? ?? ?? ?? F2 0F 11 41 10", AddressKind::FunctionEntry, &ResolvedAddresses::rendererViewInitOptionsConstruct},
+            {"MiniMap::Renderer::ViewInitOptionsDestroy", "40 53 48 83 EC 20 48 8B D9 48 81 C1 50 02 00 00 E8 ?? ?? ?? ?? C7 83 48 02 00 00 00 00 00 00", AddressKind::FunctionEntry, &ResolvedAddresses::rendererViewInitOptionsDestroy},
+            {"MiniMap::Renderer::ShowFlagsConstruct", "48 89 5C 24 10 48 89 74 24 18 48 89 4C 24 08 57 48 83 EC 20 8B F2 48 8B D9 33 FF 48 89 79 30 89 79 38", AddressKind::FunctionEntry, &ResolvedAddresses::rendererShowFlagsConstruct},
+            {"MiniMap::Renderer::WideNameConstruct", "40 53 48 83 EC 30 80 3A 00 4C 8D 42 02 4C 89 44 24", AddressKind::FunctionEntry, &ResolvedAddresses::rendererWideNameConstruct},
+            {"MiniMap::Renderer::GetComponentScene", "48 8B 81 A8 00 00 00 48 85 C0 74 08 48 8B 80 58 02 00 00 C3 C3", AddressKind::Code, &ResolvedAddresses::rendererGetComponentScene}
+        };
+        return bindings;
+    }
+
+    /** Resolves each function fingerprint and stores its address in the temporary renderer group. */
+    bool Fingerprints::ResolveRendererBindingGroup(MiniMap::Services::IRequiredScanner& scanner,
+        ResolvedAddresses& addresses, std::span<const RendererBinding> bindings)
+    {
+        using MiniMap::Services::RequiredScan;
+        for (const RendererBinding& binding : bindings)
+        {
+            RequiredScan request{};
+            request.name = binding.Name;
+            request.idaPattern = binding.Pattern;
+            request.kind = binding.Kind;
+            const auto result = scanner.Resolve(request);
+            if (result.status.error != MiniMap::Services::Error::None ||
+                !result.value || !*result.value)
+                return false;
+            const uintptr_t value = binding.Field == &ResolvedAddresses::rendererEngineGlobal
+                ? DecodeRendererEngineGlobal(*result.value) : *result.value;
+            if (!value)
+            {
+                scanner.Fail(binding.Name, "renderer binding failed executable or ABI storage validation");
+                return false;
+            }
+            addresses.*binding.Field = value;
+        }
+        return true;
+    }
+
+    /** Resolves capture ABI facts from matched native instructions. */
+    bool Fingerprints::ResolveRendererAbiLayout(MiniMap::Services::IRequiredScanner& scanner,
+        const ResolvedAddresses& addresses, RendererAbiLayout& layout)
+    {
+        layout = CreateRendererAbiLayout();
+        if (!DecodeViewOptionsMembers(addresses.rendererViewConstruct, layout))
+        {
+            scanner.Fail("MiniMap::Renderer::ViewConstruct",
+                "native FSceneView constructor option member displacements were not verified");
+            return false;
+        }
+        if (!DecodeEngineExtensionsMember(addresses.rendererEngineExtensionsAccess,
+            layout.EngineViewExtensions))
+        {
+            scanner.Fail("MiniMap::Renderer::EngineViewExtensionsAccess",
+                "native extension manager member displacement was not verified");
+            return false;
+        }
+        return true;
+    }
+
+    /** Extracts the option offsets read by FSceneView's native constructor prologue. */
+    bool Fingerprints::DecodeViewOptionsMembers(uintptr_t constructor,
+        RendererAbiLayout& layout) noexcept
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        constexpr std::size_t scanSize = 0x60;
+        std::array<uint8_t, scanSize> code{};
+        if (!constructor || !MiniMapNative::ReadMemory(constructor, code.data(), code.size()))
+            return false;
+        bool found = false;
+        for (std::size_t offset = 0; offset + 25 <= code.size(); ++offset)
+        {
+            if (code[offset] != 0x48 || code[offset + 1] != 0x8B || code[offset + 2] != 0x82 ||
+                code[offset + 7] != 0x48 || code[offset + 8] != 0x8B ||
+                code[offset + 9] != 0xD9 || code[offset + 10] != 0x48 ||
+                code[offset + 11] != 0x89 || code[offset + 12] != 0x41 ||
+                code[offset + 13] != 0x08 || code[offset + 14] != 0x48 ||
+                code[offset + 15] != 0x8B || code[offset + 16] != 0x82 ||
+                code[offset + 21] != 0x48 || code[offset + 22] != 0x89 ||
+                code[offset + 23] != 0x41 || code[offset + 24] != 0x10)
+                continue;
+            if (found)
+                return false;
+            uint32_t familyOffset = 0;
+            uint32_t stateOffset = 0;
+            std::memcpy(&familyOffset, code.data() + offset + 3, sizeof(familyOffset));
+            std::memcpy(&stateOffset, code.data() + offset + 17, sizeof(stateOffset));
+            if (familyOffset > UINT16_MAX || stateOffset > UINT16_MAX ||
+                familyOffset % alignof(void*) || stateOffset % alignof(void*))
+                return false;
+            layout.OptionsViewFamily.Offset = static_cast<uint16_t>(familyOffset);
+            layout.OptionsSceneViewState.Offset = static_cast<uint16_t>(stateOffset);
+            found = true;
+        }
+        return found;
+#else
+        (void)constructor;
+        (void)layout;
+        return false;
+#endif
+    }
+
+    /** Decodes the manager load embedded in a uniquely matched native gather call site. */
+    bool Fingerprints::DecodeEngineExtensionsMember(uintptr_t instruction,
+        RendererMemberLayout& member) noexcept
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        std::array<uint8_t, 7> bytes{};
+        if (!instruction || !MiniMapNative::ReadMemory(instruction, bytes.data(), bytes.size()) ||
+            bytes[0] != 0x48 || bytes[1] != 0x8B || bytes[2] != 0x8B)
+            return false;
+        uint32_t offset = 0;
+        std::memcpy(&offset, bytes.data() + 3, sizeof(offset));
+        if (offset > UINT16_MAX || offset % alignof(void*))
+            return false;
+        member = {static_cast<uint16_t>(offset), 0x10, 8};
+        return true;
+#else
+        (void)instruction;
+        (void)member;
+        return false;
+#endif
+    }
+
+    /** Validates the exact main-executable data target read by the matched GEngine anchor. */
+    uintptr_t Fingerprints::DecodeRendererEngineGlobal(uintptr_t anchor)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        const uintptr_t image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        IMAGE_DOS_HEADER dos{};
+        if (!image || !MiniMapNative::ReadMemory(image, &dos, sizeof(dos)) ||
+            dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0)
+            return 0;
+        IMAGE_NT_HEADERS64 nt{};
+        const uintptr_t ntAddress = image + static_cast<uintptr_t>(dos.e_lfanew);
+        if (!MiniMapNative::ReadMemory(ntAddress, &nt, sizeof(nt)) ||
+            nt.Signature != IMAGE_NT_SIGNATURE || nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+            !nt.OptionalHeader.SizeOfImage || nt.OptionalHeader.SizeOfImage > UINTPTR_MAX - image)
+            return 0;
+        const uintptr_t imageEnd = image + nt.OptionalHeader.SizeOfImage;
+        if (anchor < image || anchor > imageEnd || 7 > imageEnd - anchor)
+            return 0;
+        std::array<uint8_t, 7> instruction{};
+        if (!MiniMapNative::ReadMemory(anchor, instruction.data(), instruction.size()) ||
+            instruction[0] != 0x4c || instruction[1] != 0x39 || instruction[2] != 0x3d)
+            return 0;
+        int32_t displacement{};
+        std::memcpy(&displacement, instruction.data() + 3, sizeof(displacement));
+        const uintptr_t next = anchor + instruction.size();
+        const uint64_t magnitude = displacement < 0
+            ? static_cast<uint64_t>(-static_cast<int64_t>(displacement))
+            : static_cast<uint64_t>(displacement);
+        if ((displacement < 0 && next < magnitude) ||
+            (displacement >= 0 && magnitude > UINTPTR_MAX - next))
+            return 0;
+        const uintptr_t target = displacement < 0
+            ? next - static_cast<uintptr_t>(magnitude)
+            : next + static_cast<uintptr_t>(magnitude);
+        if (target < image || target > imageEnd || sizeof(void*) > imageEnd - target ||
+            !MiniMapNative::IsMemoryRangeReadable(target, sizeof(void*), alignof(void*)))
+            return 0;
+        const size_t sectionOffset = static_cast<size_t>(dos.e_lfanew) +
+            offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
+        if (sectionOffset > nt.OptionalHeader.SizeOfImage ||
+            sectionOffset > UINTPTR_MAX - image)
+            return 0;
+        const uintptr_t sectionTable = image + sectionOffset;
+        return IsReadableImageDataRange(image, nt.OptionalHeader.SizeOfImage, sectionTable,
+            nt.FileHeader.NumberOfSections, target, sizeof(void*)) ? target : 0;
+#else
+        (void)anchor;
+        return 0;
+#endif
+    }
+
+    /** Builds the layout contract corroborated by the resolved renderer function fingerprints. */
+    RendererAbiLayout Fingerprints::CreateRendererAbiLayout() noexcept
+    {
+        RendererAbiLayout layout{};
+        layout.SceneViewInitOptionsSize = 0x310;
+        layout.SceneViewInitOptionsAlignment = 16;
+        layout.SceneViewSize = 0x1C00;
+        layout.SceneViewAlignment = 16;
+        layout.SceneViewFamilySize = 0x198;
+        layout.SceneViewFamilyAlignment = 8;
+        layout.SceneViewFamilyContextSize = 0x198;
+        layout.SceneViewFamilyContextAlignment = 8;
+        layout.ConstructionValuesSize = 0x88;
+        layout.ConstructionValuesAlignment = 8;
+        layout.EngineShowFlagsSize = 0x40;
+        // Shipping embeds CustomShowFlags as a TBitArray at +0x20; its allocator contains a pointer on Win64.
+        layout.EngineShowFlagsAlignment = 8;
+        layout.CanvasSize = 0x120;
+        layout.CanvasAlignment = 8;
+        layout.ScreenPercentageDriverSize = 0x18;
+        layout.ScreenPercentageDriverAlignment = 8;
+        layout.ViewExtensionContextSize = 0x20;
+        layout.ViewExtensionContextAlignment = 8;
+        layout.EngineSize = 0x12C0;
+        layout.EngineAlignment = 8;
+        layout.OptionsViewFamily = {0, 8, 8};
+        layout.OptionsSceneViewState = {0, 8, 8};
+        layout.OptionsExposureSceneViewState = {0x168, 8, 8};
+        layout.OptionsBackgroundColor = {0x190, 16, 4};
+        layout.OptionsWorldToMetersScale = {0x1C8, 4, 4};
+        layout.OptionsViewLocation = {0x1D0, 24, 8};
+        layout.OptionsViewRotation = {0x1E8, 24, 8};
+        layout.OptionsLodDistanceFactor = {0x2A8, 4, 4};
+        layout.OptionsFarClippingDistance = {0x2AC, 4, 4};
+        layout.OptionsIsSceneCapture = {0x2E0, 1, 1};
+        layout.OptionsPrimaryResolutionFraction = {0x2E8, 4, 4};
+        layout.OptionsOverscanResolutionFraction = {0x2EC, 4, 4};
+        layout.SceneViewOptions = {0x50, 0x310, 16};
+        layout.MainViewFamilyFlag = {0xBA, 1, 1};
+        layout.EngineViewExtensions = {};
+        layout.SharedPointerObject = {0, 8, 8};
+        layout.SharedPointerReferenceCount = {8, 8, 8};
+        layout.SharedPointerSize = 0x10;
+        layout.SharedPointerAlignment = 8;
+        return layout;
+    }
+
+    /** Validates each bounded PE section before accepting a global storage address. */
+    bool Fingerprints::IsReadableImageDataRange(uintptr_t image, uint32_t imageSize,
+        uintptr_t sectionTable, uint16_t sectionCount, uintptr_t target, std::size_t byteCount)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        if (!imageSize || imageSize > UINTPTR_MAX - image || target < image ||
+            target > image + imageSize || byteCount > image + imageSize - target)
+            return false;
+        const size_t sectionBytes = static_cast<size_t>(sectionCount) * sizeof(IMAGE_SECTION_HEADER);
+        if (sectionTable < image || sectionTable > image + imageSize ||
+            sectionBytes > image + imageSize - sectionTable ||
+            !MiniMapNative::IsMemoryRangeReadable(sectionTable, sectionBytes))
+            return false;
+        for (unsigned index = 0; index < sectionCount; ++index)
+        {
+            IMAGE_SECTION_HEADER section{};
+            const uintptr_t sectionAddress = sectionTable + index * sizeof(section);
+            if (!MiniMapNative::ReadMemory(sectionAddress, &section, sizeof(section)))
+                return false;
+            if (section.VirtualAddress > imageSize ||
+                section.Misc.VirtualSize > imageSize - section.VirtualAddress)
+                continue;
+            const uintptr_t sectionBegin = image + section.VirtualAddress;
+            const uintptr_t sectionEnd = sectionBegin + section.Misc.VirtualSize;
+            if (target >= sectionBegin && target <= sectionEnd && byteCount <= sectionEnd - target &&
+                (section.Characteristics & IMAGE_SCN_MEM_READ) &&
+                !(section.Characteristics & IMAGE_SCN_MEM_EXECUTE))
+                return true;
+        }
+        return false;
+#else
+        (void)image;
+        (void)imageSize;
+        (void)sectionTable;
+        (void)sectionCount;
+        (void)target;
+        (void)byteCount;
+        return false;
+#endif
     }
 
     /** Resolves the PostLoad RIP-relative map reference once during feature admission, never in ticks. */

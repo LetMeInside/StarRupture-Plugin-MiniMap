@@ -52,13 +52,33 @@ namespace MiniMapNative
         FlushRequest* flushRequest = nullptr;
         LoadingSuspended* const* loadingSuspended = nullptr;
 
+        /** Returns the first unresolved checked-delegate dependency, or null when complete. */
+        const char* FirstMissingBindingName() const noexcept
+        {
+            if (!allocate) return "allocate";
+            if (!generateHandle) return "generateHandle";
+            if (!readersTls) return "readersTls";
+            if (!destructionTls) return "destructionTls";
+            if (!reallocate) return "reallocate";
+            if (!quantizeSize) return "quantizeSize";
+            if (!resizeHeapAllocation) return "resizeHeapAllocation";
+            if (!resizeAlignedHeapAllocation) return "resizeAlignedHeapAllocation";
+            if (!checkFailure) return "checkFailure";
+            if (!invalidArrayCount) return "invalidArrayCount";
+            if (!invalidSetCount) return "invalidSetCount";
+            if (!hashNameEntry) return "hashNameEntry";
+            if (!worldTypePreloadMap) return "worldTypePreloadMap";
+            if (!makePath) return "makePath";
+            if (!load) return "load";
+            if (!flushRequest) return "flushRequest";
+            if (!loadingSuspended) return "loadingSuspended";
+            return nullptr;
+        }
+
         /** Requires the whole dependency set, including error/destruction paths. */
         bool IsComplete() const noexcept
         {
-            return allocate && generateHandle && readersTls && destructionTls && reallocate &&
-                quantizeSize && resizeHeapAllocation && resizeAlignedHeapAllocation &&
-                checkFailure && invalidArrayCount && invalidSetCount && hashNameEntry && worldTypePreloadMap &&
-                makePath && load && flushRequest && loadingSuspended;
+            return FirstMissingBindingName() == nullptr;
         }
     };
 }

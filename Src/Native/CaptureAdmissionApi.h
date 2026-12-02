@@ -60,14 +60,35 @@ namespace MiniMapNative
         PartitionPredicate* serverStreamingEnabled = nullptr;
         PartitionPredicate* serverStreamingOutEnabled = nullptr;
 
+        /** Returns the first missing published admission function, or null when complete. */
+        const char* FirstMissingBindingName() const noexcept
+        {
+            if (!shouldCreateSubsystem) return "shouldCreateSubsystem";
+            if (!isGameWorld) return "isGameWorld";
+            if (!isPreviewWorld) return "isPreviewWorld";
+            if (!findWorldInPackage) return "findWorldInPackage";
+            if (!isPartitionInitialized) return "isPartitionInitialized";
+            if (!uninitializePartition) return "uninitializePartition";
+            if (!enumeratePartitions) return "enumeratePartitions";
+            if (!forceUnload) return "forceUnload";
+            if (!updatePartition) return "updatePartition";
+            if (!updateLevels) return "updateLevels";
+            if (!sendEndOfFrame) return "sendEndOfFrame";
+            if (!routeActorInitialize) return "routeActorInitialize";
+            if (!visibilityPending) return "visibilityPending";
+            if (!canStream) return "canStream";
+            if (!serverStreamingEnabled) return "serverStreamingEnabled";
+            if (!serverStreamingOutEnabled) return "serverStreamingOutEnabled";
+            if (!flushVisibility) return "flushVisibility";
+            if (!waitRenderFence) return "waitRenderFence";
+            if (!hasEndOfFrameUpdates) return "hasEndOfFrameUpdates";
+            return nullptr;
+        }
+
         /** Reports whether every admission prerequisite was published together. */
         bool IsComplete() const noexcept
         {
-            return shouldCreateSubsystem && isGameWorld && isPreviewWorld && findWorldInPackage &&
-                isPartitionInitialized && uninitializePartition && enumeratePartitions && forceUnload &&
-                updatePartition && updateLevels && sendEndOfFrame && routeActorInitialize && visibilityPending &&
-                canStream && serverStreamingEnabled && serverStreamingOutEnabled && flushVisibility && waitRenderFence &&
-                hasEndOfFrameUpdates;
+            return FirstMissingBindingName() == nullptr;
         }
     };
 }

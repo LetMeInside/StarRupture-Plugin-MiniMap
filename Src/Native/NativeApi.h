@@ -2,6 +2,7 @@
 #pragma once
 
 #include "CaptureAdmissionApi.h"
+#include "NativeOrthographicRenderer.h"
 #include "PackageLoadApi.h"
 
 #if defined(MODLOADER_CLIENT_BUILD)
@@ -503,6 +504,14 @@ namespace MiniMapNative
             memoryFree = nullptr;
     };
 
+    /** Exposes only the opaque normal-view submission to generic service consumers. */
+    struct RendererApi
+    {
+        using SubmitOrthographicFn = bool (*)(void*, void*, void*,
+            const NativeOrthographicRenderRequest&);
+        SubmitOrthographicFn submitOrthographic = nullptr;
+    };
+
 
     // Existing private-world native argument layout, moved here solely to type its binding.
     // Win64 passes the 16-byte InitWorld value indirectly; CreateWorld takes a pointer.
@@ -562,11 +571,13 @@ namespace MiniMapNative
          * Called only during the borrowed load-scanner callback, before any private operation.
          */
         static bool PublishCaptureAdmission(
-            const MiniMapFingerprints::ResolvedAddresses& addresses) noexcept;
+            const MiniMapFingerprints::ResolvedAddresses& addresses,
+            const char** failureReason = nullptr) noexcept;
 
         /** Publishes checked-delegate dependencies as part of the same declared feature verdict. */
         static bool PublishPackageLoad(
-            const MiniMapFingerprints::ResolvedAddresses& addresses) noexcept;
+            const MiniMapFingerprints::ResolvedAddresses& addresses,
+            const char** failureReason = nullptr) noexcept;
 
         CaptureAdmissionApi captureAdmission;
         PackageLoadApi packageLoad;
@@ -579,6 +590,7 @@ namespace MiniMapNative
         MassApi mass;
         SplinePayloadApi splinePayload;
         TextureApi texture;
+        RendererApi renderer;
     };
 
 

@@ -95,8 +95,10 @@ namespace Services::Map::Terrain::Capture
         if (!api || !api->asset.spawnObject || !api->asset.setObjectFlags || !api->asset.retainObject ||
             !api->asset.releaseObject || !api->player.registerComponent || !api->player.unregisterComponent ||
             !api->player.destroyComponent || !api->world.destroyActor || !api->texture.initRenderTarget ||
+            !api->texture.getRenderTargetResource || !api->asset.memoryMalloc ||
             !api->texture.renderFenceConstruct || !api->texture.renderFenceBegin ||
-            !api->texture.renderFencePoll || !api->texture.renderFenceDestroy)
+            !api->texture.renderFencePoll || !api->texture.renderFenceDestroy ||
+            !api->renderer.submitOrthographic)
             return "capture-native-bindings-incomplete";
         return nullptr;
     }
@@ -581,7 +583,7 @@ namespace Services::Map::Terrain::Capture
         status_ = Status::ReadingBackDepth;
     }
 
-    /** Marks GPU retirement debt before either explicit submission can enqueue native work. */
+    /** Submits normal color through the renderer and depth through the retained SceneCapture component. */
     void TerrainImageCapture::SubmitSceneCapture()
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -589,17 +591,70 @@ namespace Services::Map::Terrain::Capture
             MiniMapTerrainProfile::CaptureAdvancement,
             MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::SceneSubmit);
 #endif
-        sceneCaptureAttempted_ = true;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto submitStart = std::chrono::steady_clock::now();
 #endif
-        component_->CaptureScene();
+        bool submitted = false;
+        if (component_->CaptureSource == SDK::ESceneCaptureSource::SCS_SceneDepth)
+        {
+            component_->CaptureScene();
+            submitted = true;
+        }
+        else
+        {
+            submitted = SubmitNormalColorView();
+        }
+        if (!submitted)
+        {
+            reason_ = "Native terrain orthographic renderer submission failed.";
+            RequestRetirement();
+            return;
+        }
+        sceneRenderAttempted_ = true;
         native_.BeginFence();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         if (status_ == Status::Submitted)
             finalSceneCaptureCallMs_ = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - submitStart).count();
 #endif
+    }
+
+    /** Submits normal final-tone-curve color with the component's existing private-scene inputs. */
+    bool TerrainImageCapture::SubmitNormalColorView()
+    {
+        const auto* api = MiniMapNative::Get();
+        if (!api || !api->renderer.submitOrthographic || !api->texture.getRenderTargetResource)
+            return false;
+        void* renderTargetResource = api->texture.getRenderTargetResource(target_);
+        if (!renderTargetResource)
+            return false;
+        MiniMapNative::NativeOrthographicRenderRequest request{};
+        request.Width = definition_.CaptureWidthPixels;
+        request.Height = definition_.CaptureHeightPixels;
+        request.ViewOrigin[0] = definition_.CaptureBounds.Minimum.X +
+            definition_.ImageRegistration.U.X * 0.5;
+        request.ViewOrigin[1] = definition_.CaptureBounds.Minimum.Y +
+            definition_.ImageRegistration.V.Y * 0.5;
+        request.ViewOrigin[2] = definition_.CaptureBounds.Maximum.Z;
+        request.ViewRotationDegrees[0] = -90.0;
+        request.ViewRotationDegrees[1] = -90.0;
+        request.ViewRotationDegrees[2] = 0.0;
+        request.OrthoProjection[0] = 2.0 / definition_.ImageRegistration.U.X;
+        request.OrthoProjection[1] = 2.0 / definition_.ImageRegistration.V.Y;
+        const double renderDepth = definition_.IsolateFloorBySceneDepth
+            ? kDepthIsolationRenderingRangeCm
+            : definition_.CaptureBounds.Maximum.Z - definition_.CaptureBounds.Minimum.Z;
+        request.OrthoProjection[2] = -1.0 / renderDepth;
+        request.BackgroundColor[0] = target_->ClearColor.R;
+        request.BackgroundColor[1] = target_->ClearColor.G;
+        request.BackgroundColor[2] = target_->ClearColor.B;
+        request.BackgroundColor[3] = target_->ClearColor.A;
+        request.LodDistanceFactor = component_->LODDistanceFactor;
+        request.FarViewDistance = component_->MaxViewDistanceOverride;
+        request.EnableEyeAdaptation = definition_.Exposure.ExposureMode ==
+            ITerrainDataProvider::CaptureDefinition::ExposureConfiguration::Mode::Manual &&
+            definition_.Exposure.EnableEyeAdaptation;
+        return api->renderer.submitOrthographic(world_, component_, renderTargetResource, request);
     }
 
     /** Transfers owned pixels only after GPU completion and native readback retirement. */
@@ -808,7 +863,7 @@ namespace Services::Map::Terrain::Capture
     {
         if (!native_.WaitFence())
             return false;
-        if (sceneCaptureAttempted_ && !readback_.HasGpuCompletionAcknowledgement() && readback_.IsRetired())
+        if (sceneRenderAttempted_ && !readback_.HasGpuCompletionAcknowledgement() && readback_.IsRetired())
         {
             if (!readback_.Reset() || !readback_.Start(target_,
             definition_.CaptureWidthPixels, definition_.CaptureHeightPixels, true))
@@ -816,7 +871,7 @@ namespace Services::Map::Terrain::Capture
         }
         readback_.RequestSynchronousRetirement();
         // Each pass submits or joins a callback and blocks on its ordered RHI fence; it never spins on readiness.
-        while ((sceneCaptureAttempted_ && !readback_.HasGpuCompletionAcknowledgement()) ||
+        while ((sceneRenderAttempted_ && !readback_.HasGpuCompletionAcknowledgement()) ||
             !readback_.IsRetired())
         {
             const auto status = readback_.Advance();
@@ -849,7 +904,7 @@ namespace Services::Map::Terrain::Capture
     /** Destroys capture-owned scene state once and retains its objects behind a second cleanup fence. */
     void TerrainImageCapture::AdvanceRetirement()
     {
-        if (sceneCaptureAttempted_ && !readback_.HasGpuCompletionAcknowledgement())
+        if (sceneRenderAttempted_ && !readback_.HasGpuCompletionAcknowledgement())
         {
             if (readback_.IsRetired())
             {

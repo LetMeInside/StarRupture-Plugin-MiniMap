@@ -538,10 +538,21 @@ namespace MiniMapNative
 
     /** Publishes a complete capture-admission prerequisite set only after common initialization. */
     bool NativeApi::PublishCaptureAdmission(
-        const MiniMapFingerprints::ResolvedAddresses& addresses) noexcept
+        const MiniMapFingerprints::ResolvedAddresses& addresses,
+        const char** failureReason) noexcept
     {
-        if (!g_bindingsInitialized || g_nativeApi.captureAdmission.IsComplete())
+        if (failureReason)
+            *failureReason = nullptr;
+        if (!g_bindingsInitialized)
+        {
+            if (failureReason) *failureReason = "native-api-common-bindings-not-initialized";
             return false;
+        }
+        if (g_nativeApi.captureAdmission.IsComplete())
+        {
+            if (failureReason) *failureReason = "capture-admission-already-published";
+            return false;
+        }
         CaptureAdmissionApi candidate;
         candidate.shouldCreateSubsystem = reinterpret_cast<CaptureAdmissionApi::ShouldCreateSubsystem*>(
             addresses.captureShouldCreateSubsystem);
@@ -572,19 +583,47 @@ namespace MiniMapNative
         candidate.serverStreamingEnabled = reinterpret_cast<CaptureAdmissionApi::PartitionPredicate*>(addresses.captureServerStreamingEnabled);
         candidate.serverStreamingOutEnabled = reinterpret_cast<CaptureAdmissionApi::PartitionPredicate*>(addresses.captureServerStreamingOutEnabled);
         if (!candidate.IsComplete())
+        {
+            if (failureReason) *failureReason = candidate.FirstMissingBindingName();
             return false;
-        if (!PublishPackageLoad(addresses))
+        }
+        const char* rendererFailureReason = nullptr;
+        if (!NativeOrthographicRenderer::Initialize(addresses, &rendererFailureReason))
+        {
+            if (failureReason) *failureReason = rendererFailureReason
+                ? rendererFailureReason : "renderer-initialization-rejected";
             return false;
+        }
+        const char* packageLoadFailureReason = nullptr;
+        if (!PublishPackageLoad(addresses, &packageLoadFailureReason))
+        {
+            NativeOrthographicRenderer::Shutdown();
+            if (failureReason) *failureReason = packageLoadFailureReason
+                ? packageLoadFailureReason : "package-load-publication-rejected";
+            return false;
+        }
+        g_nativeApi.renderer.submitOrthographic = &NativeOrthographicRenderer::Submit;
         g_nativeApi.captureAdmission = candidate;
         return true;
     }
 
     /** Publishes genuine checked-delegate dependencies without altering common failure semantics. */
     bool NativeApi::PublishPackageLoad(
-        const MiniMapFingerprints::ResolvedAddresses& addresses) noexcept
+        const MiniMapFingerprints::ResolvedAddresses& addresses,
+        const char** failureReason) noexcept
     {
-        if (!g_bindingsInitialized || g_nativeApi.packageLoad.IsComplete())
+        if (failureReason)
+            *failureReason = nullptr;
+        if (!g_bindingsInitialized)
+        {
+            if (failureReason) *failureReason = "native-api-common-bindings-not-initialized";
             return false;
+        }
+        if (g_nativeApi.packageLoad.IsComplete())
+        {
+            if (failureReason) *failureReason = "package-load-already-published";
+            return false;
+        }
         PackageLoadApi candidate;
         candidate.allocate = reinterpret_cast<PackageLoadApi::Allocate*>(addresses.captureDelegateAllocate);
         candidate.generateHandle = reinterpret_cast<PackageLoadApi::GenerateHandle*>(addresses.captureGenerateHandle);
@@ -607,13 +646,17 @@ namespace MiniMapNative
         candidate.loadingSuspended = reinterpret_cast<PackageLoadApi::LoadingSuspended* const*>(
             addresses.captureLoadingSuspended);
         if (!candidate.IsComplete())
+        {
+            if (failureReason) *failureReason = candidate.FirstMissingBindingName();
             return false;
+        }
         g_nativeApi.packageLoad = candidate;
         return true;
     }
 
     void Shutdown()
     {
+        NativeOrthographicRenderer::Shutdown();
         g_nativeApi = {};
         g_bindingsInitialized = false;
         g_initialized = false;

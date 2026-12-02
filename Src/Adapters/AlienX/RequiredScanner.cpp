@@ -57,9 +57,18 @@ namespace MiniMap::Adapters::AlienX
         {
             RequiredScanner featureScanner(self, scanner);
             MiniMapFingerprints::ResolvedAddresses addresses;
-            if (!MiniMapFingerprints::Fingerprints::ResolveCaptureAdmission(featureScanner, addresses) ||
-                !MiniMapNative::NativeApi::PublishCaptureAdmission(addresses))
+            if (!MiniMapFingerprints::Fingerprints::ResolveCaptureAdmission(featureScanner, addresses))
+            {
                 CaptureAdmissionFeatureEnabled = false;
+                return;
+            }
+            const char* failureReason = nullptr;
+            if (!MiniMapNative::NativeApi::PublishCaptureAdmission(addresses, &failureReason))
+            {
+                featureScanner.Fail("MiniMap::NativeApi::PublishCaptureAdmission",
+                    failureReason ? failureReason : "native capture prerequisite publication failed");
+                CaptureAdmissionFeatureEnabled = false;
+            }
         }
         catch (...)
         {

@@ -101,6 +101,8 @@ namespace Services::Map::Terrain::Capture
         void AdvanceDepthSubmission();
         /** Records outstanding scene work and orders the submitted capture behind the native fence. */
         void SubmitSceneCapture();
+        /** Submits the normal off-screen orthographic color view with the retained capture inputs. */
+        bool SubmitNormalColorView();
         /** Polls the native fence and accumulates only the synchronous call duration. */
         bool PollFenceWithTiming();
         /** Advances native retirement and records its synchronous game-thread duration. */
@@ -150,7 +152,7 @@ namespace Services::Map::Terrain::Capture
         bool actorDestroyAttempted_ = false;
         bool actorDestroyed_ = false;
         bool cleanupSubmitted_ = false;
-        bool sceneCaptureAttempted_ = false;
+        bool sceneRenderAttempted_ = false;
         bool advancing_ = false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         std::chrono::steady_clock::time_point preparationStart_;
