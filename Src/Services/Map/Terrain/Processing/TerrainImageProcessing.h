@@ -39,7 +39,7 @@ namespace Services::Map::Terrain::Processing
             bool DiagnosticPathUnavailable = false;
             std::unique_ptr<std::uint16_t[]> CapturePixels;
             std::size_t CapturePixelCount = 0;
-            std::unique_ptr<std::uint16_t[]> SceneDepthPixels;
+            std::unique_ptr<float[]> SceneDepthPixels;
             std::size_t SceneDepthPixelCount = 0;
             Cache::TerrainFileCache* FileCache = nullptr;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -122,6 +122,7 @@ namespace Services::Map::Terrain::Processing
         void Stop();
 
     private:
+        static constexpr double kDepthIsolationRenderingRangeCm = 2097152.0;
         /** Identifies one half-open included pixel run on a single image row. */
         struct InclusionSpan final
         {

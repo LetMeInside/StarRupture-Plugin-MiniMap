@@ -347,13 +347,13 @@ namespace Services::Map::Terrain::Capture
     }
 
     /** Moves paired scene-depth samples only after the capture owner transferred its complete result. */
-    std::unique_ptr<std::uint16_t[]> PrivateStreamingSession::TakeProcessingDepthPixels(
-        std::size_t& elementCount) noexcept
+    std::unique_ptr<float[]> PrivateStreamingSession::TakeProcessingDepthPixels(
+        std::size_t& pixelCount) noexcept
     {
-        elementCount = 0;
+        pixelCount = 0;
         if (captureResultStatus_ != CaptureResultStatus::Processing)
             return nullptr;
-        elementCount = std::exchange(processingDepthPixelCount_, 0);
+        pixelCount = std::exchange(processingDepthPixelCount_, 0);
         return std::exchange(processingDepthPixels_, nullptr);
     }
 

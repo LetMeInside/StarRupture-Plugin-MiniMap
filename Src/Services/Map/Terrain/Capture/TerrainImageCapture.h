@@ -9,10 +9,11 @@
 #include "Native/PixTerrainCapture.h"
 #endif
 #include <chrono>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
-namespace SDK { class UWorld; class AActor; class USceneCaptureComponent2D; class UTextureRenderTarget2D; }
+namespace SDK { class UWorld; class AActor; class USceneComponent; class UTextureRenderTarget2D; }
 namespace Services::Map::Terrain { class TerrainService; }
 
 namespace Services::Map::Terrain::Capture
@@ -26,7 +27,7 @@ namespace Services::Map::Terrain::Capture
     {
     public:
         /** Separates ordered submission completion from resource cleanup and logical cancellation. */
-        enum class Status { Inactive, Preparing, WarmingUp, Submitted, ReadingBack, DepthSubmitted,
+        enum class Status { Inactive, Preparing, WarmingUp, Submitted, ReadingBack,
             ReadingBackDepth, Processing, Ready, Retiring, Retired };
         /** Creates inert ownership without native operations. */
         TerrainImageCapture();
@@ -56,8 +57,8 @@ namespace Services::Map::Terrain::Capture
         const std::string& GetReason() const noexcept { return reason_; }
         /** Moves pixels only after successful readback completion and native readback retirement. */
         std::unique_ptr<std::uint16_t[]> TakeProcessingPixels(std::size_t& elementCount) noexcept;
-        /** Moves the paired scene-depth buffer after both readbacks retire and returns its RGBA16F element count. */
-        std::unique_ptr<std::uint16_t[]> TakeProcessingDepthPixels(std::size_t& elementCount) noexcept;
+        /** Moves paired float device-depth values after both readbacks retire and returns their pixel count. */
+        std::unique_ptr<float[]> TakeProcessingDepthPixels(std::size_t& pixelCount) noexcept;
         /** Reports whether this operation requires its paired scene-depth result. */
         bool RequiresDepthIsolation() const noexcept { return definition_.IsolateFloorBySceneDepth; }
 
@@ -81,7 +82,7 @@ namespace Services::Map::Terrain::Capture
 #endif
         /** Rejects geometry unsupported by this fixed downward view and unrepresentable projection values. */
         static bool IsGeometrySupported(const ITerrainDataProvider::CaptureDefinition& definition);
-        /** Creates and retains an actor, capture component and native render target. */
+        /** Creates and retains a scene component, renderer view state and native render targets. */
         bool CreateResources();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Applies the development-only perspective reference pose to the retained capture component. */
@@ -89,20 +90,14 @@ namespace Services::Map::Terrain::Capture
 #endif
         /** Creates native capture objects and records the existing resource-creation duration. */
         bool PrepareCaptureResources();
-        /** Configures independent rendering, opaque target clear and manual final-color output. */
+        /** Configures color and optional float-depth targets without changing global rendering state. */
         void ConfigureResources();
-        /** Applies only the capture exposure inputs supplied by game integration. */
-        void ConfigurePostProcessing();
-        /** Writes the explicit reversed-Z slab matrix and disables automatic plane/view adjustments. */
-        void ConfigureProjection();
-        /** Submits warm-up/final color, then advances the optional serial depth submission. */
+        /** Submits normal warm-up/final views; final views also copy required depth in the same graph. */
         void AdvanceSubmission();
-        /** Begins depth readback after its serial scene-capture fence completes. */
-        void AdvanceDepthSubmission();
-        /** Records outstanding scene work and orders the submitted capture behind the native fence. */
-        void SubmitSceneCapture();
-        /** Submits the normal off-screen orthographic color view with the retained capture inputs. */
-        bool SubmitNormalColorView();
+        /** Records outstanding renderer work and orders it behind the native fence. */
+        void SubmitRendererView();
+        /** Submits an off-screen orthographic view with optional same-submission depth output. */
+        bool SubmitNormalView(bool includeDepth);
         /** Polls the native fence and accumulates only the synchronous call duration. */
         bool PollFenceWithTiming();
         /** Advances native retirement and records its synchronous game-thread duration. */
@@ -111,10 +106,10 @@ namespace Services::Map::Terrain::Capture
         void AdvanceReadback();
         /** Moves the completed color or depth buffer according to readingDepth, then starts the next phase. */
         void CompleteReadback(bool readingDepth);
-        /** Restores the color capture source and marks the paired CPU data ready. */
+        /** Marks paired CPU data ready after both readbacks retire. */
         void CompleteDepthReadback();
-        /** Submits one matching depth view after the color target and readback are fully retired. */
-        void SubmitDepthCapture();
+        /** Starts optional float-depth readback after the same-view conversion pass is scheduled. */
+        void StartDepthReadback();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Logs native capture/readback phases without treating worker time as game-thread blocking. */
         void LogReadbackTiming() const;
@@ -138,12 +133,15 @@ namespace Services::Map::Terrain::Capture
 #endif
         std::unique_ptr<std::uint16_t[]> processingPixels_;
         std::size_t processingPixelCount_ = 0;
-        std::unique_ptr<std::uint16_t[]> processingDepthPixels_;
+        std::unique_ptr<float[]> processingDepthPixels_;
         std::size_t processingDepthPixelCount_ = 0;
         SDK::UWorld* world_ = nullptr;
         SDK::AActor* actor_ = nullptr;
-        SDK::USceneCaptureComponent2D* component_ = nullptr;
+        SDK::USceneComponent* component_ = nullptr;
         SDK::UTextureRenderTarget2D* target_ = nullptr;
+        SDK::UTextureRenderTarget2D* depthTarget_ = nullptr;
+        void* viewState_ = nullptr;
+        std::atomic<std::uint8_t> depthConversionReceipt_{0};
         Status status_ = Status::Inactive;
         std::string reason_;
         std::uint32_t warmupSubmissions_ = 0;
@@ -160,7 +158,7 @@ namespace Services::Map::Terrain::Capture
         std::chrono::steady_clock::time_point initialSubmissionStart_;
         std::chrono::steady_clock::time_point initialSubmissionEnd_;
         std::chrono::steady_clock::time_point finalSubmissionStart_;
-        double finalSceneCaptureCallMs_ = 0.0;
+        double finalRendererSubmissionMs_ = 0.0;
         double resourceCreationMs_ = 0.0;
         double gameThreadFencePollTotalMs_ = 0.0;
         double gameThreadFencePollMaxMs_ = 0.0;

@@ -1189,7 +1189,7 @@ namespace Services::Map::Terrain
             return;
         }
         std::size_t sceneDepthPixelCount = 0;
-        std::unique_ptr<std::uint16_t[]> sceneDepthPixels;
+        std::unique_ptr<float[]> sceneDepthPixels;
         if (privateCaptureDefinition_->IsolateFloorBySceneDepth)
         {
             sceneDepthPixels = privateStreaming_->TakeProcessingDepthPixels(sceneDepthPixelCount);
@@ -1209,7 +1209,7 @@ namespace Services::Map::Terrain
     /** Copies stable request/cache/export values and admits one moved-pixel worker job. */
     bool TerrainService::TrySubmitImageProcessing(
         std::unique_ptr<std::uint16_t[]>&& pixels, std::size_t pixelCount,
-        std::unique_ptr<std::uint16_t[]>&& sceneDepthPixels, std::size_t sceneDepthPixelCount)
+        std::unique_ptr<float[]>&& sceneDepthPixels, std::size_t sceneDepthPixelCount)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto dispatchStart = std::chrono::steady_clock::now();

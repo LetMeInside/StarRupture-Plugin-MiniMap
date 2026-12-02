@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <exception>
+#include <atomic>
 #include <limits>
 #include <memory>
 #include <utility>
@@ -37,7 +38,6 @@ namespace Services::Map::Terrain::Capture
         case Status::WarmingUp: return "warming_up";
         case Status::Submitted: return "submitted";
         case Status::ReadingBack: return "reading_back";
-        case Status::DepthSubmitted: return "depth_submitted";
         case Status::ReadingBackDepth: return "reading_back_depth";
         case Status::Processing: return "processing";
         case Status::Ready: return "ready";
@@ -98,7 +98,8 @@ namespace Services::Map::Terrain::Capture
             !api->texture.getRenderTargetResource || !api->asset.memoryMalloc ||
             !api->texture.renderFenceConstruct || !api->texture.renderFenceBegin ||
             !api->texture.renderFencePoll || !api->texture.renderFenceDestroy ||
-            !api->renderer.submitOrthographic)
+            !api->renderer.submitOrthographic || !api->renderer.allocateViewState ||
+            !api->renderer.destroyViewState)
             return "capture-native-bindings-incomplete";
         return nullptr;
     }
@@ -116,6 +117,13 @@ namespace Services::Map::Terrain::Capture
             !TerrainImage::IsValidSourceDimensions(definition.WidthPixels, definition.HeightPixels) ||
             !GetCaptureDimensions(definition, captureWidth, captureHeight))
             return false;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (definition.IsPerspectiveReference &&
+            (!std::isfinite(definition.PerspectiveReference.FieldOfViewDegrees) ||
+                definition.PerspectiveReference.FieldOfViewDegrees <= 0.0 ||
+                definition.PerspectiveReference.FieldOfViewDegrees >= 180.0))
+            return false;
+#endif
         for (const auto& inclusionBox : definition.InclusionBoxes)
         {
             if (!inclusionBox.IsValid())
@@ -260,11 +268,11 @@ namespace Services::Map::Terrain::Capture
         if (actor_->RootComponent || !world_->PersistentLevel || actor_->Outer != world_->PersistentLevel ||
             world_->PersistentLevel->OwningWorld != world_ || !PrivateWorldNative::CanCreateComponentInWorld(world_))
             return false;
-        auto* captureClass = SDK::USceneCaptureComponent2D::StaticClass();
-        if (!captureClass || captureClass->GetFullName() != "Class Engine.SceneCaptureComponent2D")
+        auto* sceneComponentClass = SDK::USceneComponent::StaticClass();
+        if (!sceneComponentClass || sceneComponentClass->GetFullName() != "Class Engine.SceneComponent")
             return false;
-        SDK::TSubclassOf<SDK::UObject> componentClass(captureClass);
-        component_ = static_cast<SDK::USceneCaptureComponent2D*>(api->asset.spawnObject(&componentClass, actor_));
+        SDK::TSubclassOf<SDK::UObject> componentClass(sceneComponentClass);
+        component_ = static_cast<SDK::USceneComponent*>(api->asset.spawnObject(&componentClass, actor_));
         if (!component_)
             return false;
         api->asset.retainObject(component_);
@@ -277,12 +285,26 @@ namespace Services::Map::Terrain::Capture
         api->asset.retainObject(target_);
         api->asset.setObjectFlags(target_, 0x40);
         ConfigureResources();
-        ConfigureProjection();
         api->texture.initRenderTarget(target_,
             definition_.CaptureWidthPixels,
             definition_.CaptureHeightPixels,
             static_cast<std::uint8_t>(SDK::EPixelFormat::PF_FloatRGBA), true);
-        component_->TextureTarget = target_;
+        if (definition_.IsolateFloorBySceneDepth)
+        {
+            depthTarget_ = static_cast<SDK::UTextureRenderTarget2D*>(
+                api->asset.spawnObject(&targetClass, world_));
+            if (!depthTarget_)
+                return false;
+            api->asset.retainObject(depthTarget_);
+            api->asset.setObjectFlags(depthTarget_, 0x40);
+            depthTarget_->bAutoGenerateMips = false;
+            depthTarget_->bSupportsUAV = false;
+            depthTarget_->TargetGamma = 1.0f;
+            depthTarget_->ClearColor = SDK::FLinearColor(0, 0, 0, 0);
+            api->texture.initRenderTarget(depthTarget_, definition_.CaptureWidthPixels,
+                definition_.CaptureHeightPixels,
+                static_cast<std::uint8_t>(SDK::EPixelFormat::PF_R32_FLOAT), true);
+        }
         actor_->RootComponent = component_;
         api->player.registerComponent(component_, world_, nullptr);
         registered_ = PrivateWorldNative::IsComponentRegistered(component_);
@@ -290,15 +312,24 @@ namespace Services::Map::Terrain::Capture
             return false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         if (definition_.IsPerspectiveReference)
-            return ConfigurePerspectiveReferenceTransform();
+        {
+            if (!ConfigurePerspectiveReferenceTransform())
+                return false;
+        }
+        else
 #endif
+        {
         const auto& bounds = definition_.CaptureBounds;
         component_->K2_SetWorldLocationAndRotation(
             SDK::FVector(bounds.Minimum.X + definition_.ImageRegistration.U.X * 0.5,
                 bounds.Minimum.Y + definition_.ImageRegistration.V.Y * 0.5, bounds.Maximum.Z),
             SDK::FRotator(-90, -90, 0), false, nullptr, true);
-        return actor_->RootComponent == component_ && component_->GetOwner() == actor_ &&
-            actor_->Outer == world_->PersistentLevel;
+        }
+        if (actor_->RootComponent != component_ || component_->GetOwner() != actor_ ||
+            actor_->Outer != world_->PersistentLevel)
+            return false;
+        viewState_ = api->renderer.allocateViewState(component_);
+        return viewState_ != nullptr;
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -335,27 +366,9 @@ namespace Services::Map::Terrain::Capture
         return true;
     }
 
-    /** Disables continuous/main-view capture and initializes an opaque non-mipped linear HDR target. */
+    /** Initializes an opaque non-mipped linear HDR target and optional depth readback target. */
     void TerrainImageCapture::ConfigureResources()
     {
-        component_->PrimaryComponentTick.bCanEverTick = false;
-        component_->bAutoActivate = false;
-        component_->SetVisibility(true, false);
-        component_->SetHiddenInGame(false, false);
-        component_->bCaptureEveryFrame = false;
-        component_->bCaptureOnMovement = false;
-        component_->bMainViewFamily = false;
-        component_->bMainViewResolution = false;
-        component_->bMainViewCamera = false;
-        component_->bInheritMainViewCameraPostProcessSettings = false;
-        component_->bRenderInMainRenderer = false;
-        component_->bEnableOrthographicTiling = false;
-        component_->bEnableClipPlane = false;
-        component_->PrimitiveRenderMode = SDK::ESceneCapturePrimitiveRenderMode::PRM_RenderScenePrimitives;
-        component_->CaptureSource = SDK::ESceneCaptureSource::SCS_FinalToneCurveHDR;
-        component_->CompositeMode = SDK::ESceneCaptureCompositeMode::SCCM_Overwrite;
-        component_->bAlwaysPersistRenderingState = true;
-        ConfigurePostProcessing();
         target_->bAutoGenerateMips = false;
         target_->bSupportsUAV = false;
         target_->TargetGamma = 1.0f;
@@ -368,69 +381,6 @@ namespace Services::Map::Terrain::Capture
                 : channel;
         }
         target_->ClearColor = SDK::FLinearColor(channels[0], channels[1], channels[2], 1);
-    }
-
-    /** Applies a game-supplied manual exposure profile while leaving unrelated post-process inputs native. */
-    void TerrainImageCapture::ConfigurePostProcessing()
-    {
-        const auto& exposure = definition_.Exposure;
-        if (exposure.ExposureMode != ITerrainDataProvider::CaptureDefinition::ExposureConfiguration::Mode::Manual)
-            return;
-        auto& settings = component_->PostProcessSettings;
-        settings.bOverride_AutoExposureMethod = true;
-        settings.AutoExposureMethod = SDK::EAutoExposureMethod::AEM_Manual;
-        settings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
-        settings.AutoExposureApplyPhysicalCameraExposure = exposure.ApplyPhysicalCameraExposure;
-        settings.bOverride_AutoExposureBiasCurve = true;
-        settings.AutoExposureBiasCurve = nullptr;
-        settings.bOverride_AutoExposureBias = true;
-        settings.AutoExposureBias = static_cast<float>(exposure.AutoExposureBias);
-        if (!exposure.EnableEyeAdaptation)
-            return;
-        SDK::FEngineShowFlagsSetting flag{};
-        flag.ShowFlagName = SDK::FString(L"EyeAdaptation");
-        flag.Enabled = true;
-        SDK::TArray<SDK::FEngineShowFlagsSetting> settingsArray(&flag, 1, 1);
-        component_->SetShowFlagSettings(settingsArray);
-    }
-
-    /** Places the camera at maximum Z: depth d=maxZ-worldZ maps to 1-d/renderDepth.
-     * Depth-isolated captures extend renderDepth while retaining CaptureBounds for floor selection.
-     * This is projection clipping, not an assertion about renderer culling or Nanite isolation.
-     * At yaw -90/pitch -90, screen right is +X and screen down is +Y.
-     */
-    void TerrainImageCapture::ConfigureProjection()
-    {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (definition_.IsPerspectiveReference)
-        {
-            component_->ProjectionType = SDK::ECameraProjectionMode::Perspective;
-            component_->FOVAngle = static_cast<float>(definition_.PerspectiveReference.FieldOfViewDegrees);
-            component_->bOverride_CustomNearClippingPlane = false;
-            component_->bUseCustomProjectionMatrix = false;
-            return;
-        }
-#endif
-        component_->ProjectionType = SDK::ECameraProjectionMode::Orthographic;
-        component_->OrthoWidth = static_cast<float>(definition_.ImageRegistration.U.X);
-        component_->Overscan = 0;
-        component_->bAutoCalculateOrthoPlanes = false;
-        component_->AutoPlaneShift = 0;
-        component_->bUpdateOrthoPlanes = false;
-        component_->bUseCameraHeightAsViewTarget = false;
-        component_->bUseFauxOrthoViewPos = false;
-        component_->bOverride_CustomNearClippingPlane = false;
-        SDK::FMatrix projection{};
-        projection.XPlane.X = 2.0 / definition_.ImageRegistration.U.X;
-        projection.YPlane.Y = 2.0 / definition_.ImageRegistration.V.Y;
-        const double renderDepth = definition_.IsolateFloorBySceneDepth
-            ? kDepthIsolationRenderingRangeCm
-            : definition_.CaptureBounds.Maximum.Z - definition_.CaptureBounds.Minimum.Z;
-        projection.ZPlane.Z = -1.0 / renderDepth;
-        projection.WPlane.Z = 1;
-        projection.WPlane.W = 1;
-        component_->CustomProjectionMatrix = projection;
-        component_->bUseCustomProjectionMatrix = true;
     }
 
     /** Keeps native retirement separate from logical eligibility and from genuine GPU readback completion. */
@@ -461,8 +411,6 @@ namespace Services::Map::Terrain::Capture
             }
             if (status_ == Status::Preparing || status_ == Status::WarmingUp || status_ == Status::Submitted)
                 AdvanceSubmission();
-            else if (status_ == Status::DepthSubmitted)
-                AdvanceDepthSubmission();
             else if (status_ == Status::ReadingBack || status_ == Status::ReadingBackDepth)
                 AdvanceReadback();
         }
@@ -533,7 +481,7 @@ namespace Services::Map::Terrain::Capture
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             initialSubmissionStart_ = std::chrono::steady_clock::now();
 #endif
-            SubmitSceneCapture();
+            SubmitRendererView();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             initialSubmissionEnd_ = std::chrono::steady_clock::now();
 #endif
@@ -544,7 +492,7 @@ namespace Services::Map::Terrain::Capture
             if (warmupSubmissions_ < kCaptureWarmupSubmissionCount)
             {
                 ++warmupSubmissions_;
-                SubmitSceneCapture();
+                SubmitRendererView();
                 return;
             }
             status_ = Status::Submitted;
@@ -553,7 +501,7 @@ namespace Services::Map::Terrain::Capture
             if (definition_.IsPerspectiveReference)
                 pixCapture_.Begin(definition_.Source.SourceId);
 #endif
-            SubmitSceneCapture();
+            SubmitRendererView();
             return;
         }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -568,23 +516,8 @@ namespace Services::Map::Terrain::Capture
         status_ = Status::ReadingBack;
     }
 
-    /** Starts the depth readback only after the serial depth render has passed its RHI fence. */
-    void TerrainImageCapture::AdvanceDepthSubmission()
-    {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        readbackStart_ = std::chrono::steady_clock::now();
-#endif
-        if (!readback_.Start(target_, definition_.CaptureWidthPixels, definition_.CaptureHeightPixels))
-        {
-            reason_ = "Native terrain scene-depth readback could not start.";
-            RequestRetirement();
-            return;
-        }
-        status_ = Status::ReadingBackDepth;
-    }
-
-    /** Submits normal color through the renderer and depth through the retained SceneCapture component. */
-    void TerrainImageCapture::SubmitSceneCapture()
+    /** Submits one native orthographic view; required depth is converted by its in-graph extension. */
+    void TerrainImageCapture::SubmitRendererView()
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope submissionTiming(
@@ -595,15 +528,8 @@ namespace Services::Map::Terrain::Capture
         const auto submitStart = std::chrono::steady_clock::now();
 #endif
         bool submitted = false;
-        if (component_->CaptureSource == SDK::ESceneCaptureSource::SCS_SceneDepth)
-        {
-            component_->CaptureScene();
-            submitted = true;
-        }
-        else
-        {
-            submitted = SubmitNormalColorView();
-        }
+        const bool includeDepth = status_ == Status::Submitted && definition_.IsolateFloorBySceneDepth;
+        submitted = SubmitNormalView(includeDepth);
         if (!submitted)
         {
             reason_ = "Native terrain orthographic renderer submission failed.";
@@ -614,13 +540,13 @@ namespace Services::Map::Terrain::Capture
         native_.BeginFence();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         if (status_ == Status::Submitted)
-            finalSceneCaptureCallMs_ = std::chrono::duration<double, std::milli>(
+            finalRendererSubmissionMs_ = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - submitStart).count();
 #endif
     }
 
-    /** Submits normal final-tone-curve color with the component's existing private-scene inputs. */
-    bool TerrainImageCapture::SubmitNormalColorView()
+    /** Submits normal HDR color and, on the final view, optional same-submission depth. */
+    bool TerrainImageCapture::SubmitNormalView(bool includeDepth)
     {
         const auto* api = MiniMapNative::Get();
         if (!api || !api->renderer.submitOrthographic || !api->texture.getRenderTargetResource)
@@ -631,6 +557,22 @@ namespace Services::Map::Terrain::Capture
         MiniMapNative::NativeOrthographicRenderRequest request{};
         request.Width = definition_.CaptureWidthPixels;
         request.Height = definition_.CaptureHeightPixels;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (definition_.IsPerspectiveReference)
+        {
+            const auto& perspective = definition_.PerspectiveReference;
+            request.ViewOrigin[0] = perspective.CameraPosition.X;
+            request.ViewOrigin[1] = perspective.CameraPosition.Y;
+            request.ViewOrigin[2] = perspective.CameraPosition.Z;
+            request.ViewRotationDegrees[0] = perspective.PitchDegrees;
+            request.ViewRotationDegrees[1] = perspective.YawDegrees;
+            request.ViewRotationDegrees[2] = perspective.RollDegrees;
+            request.UsePerspectiveProjection = true;
+            request.FieldOfViewDegrees = static_cast<float>(perspective.FieldOfViewDegrees);
+        }
+        else
+#endif
+        {
         request.ViewOrigin[0] = definition_.CaptureBounds.Minimum.X +
             definition_.ImageRegistration.U.X * 0.5;
         request.ViewOrigin[1] = definition_.CaptureBounds.Minimum.Y +
@@ -645,15 +587,29 @@ namespace Services::Map::Terrain::Capture
             ? kDepthIsolationRenderingRangeCm
             : definition_.CaptureBounds.Maximum.Z - definition_.CaptureBounds.Minimum.Z;
         request.OrthoProjection[2] = -1.0 / renderDepth;
+        }
         request.BackgroundColor[0] = target_->ClearColor.R;
         request.BackgroundColor[1] = target_->ClearColor.G;
         request.BackgroundColor[2] = target_->ClearColor.B;
         request.BackgroundColor[3] = target_->ClearColor.A;
-        request.LodDistanceFactor = component_->LODDistanceFactor;
-        request.FarViewDistance = component_->MaxViewDistanceOverride;
+        request.LodDistanceFactor = 1.0f;
+        request.FarViewDistance = 0.0f;
         request.EnableEyeAdaptation = definition_.Exposure.ExposureMode ==
             ITerrainDataProvider::CaptureDefinition::ExposureConfiguration::Mode::Manual &&
             definition_.Exposure.EnableEyeAdaptation;
+        request.OverrideManualExposure = definition_.Exposure.ExposureMode ==
+            ITerrainDataProvider::CaptureDefinition::ExposureConfiguration::Mode::Manual;
+        request.ApplyPhysicalCameraExposure = definition_.Exposure.ApplyPhysicalCameraExposure;
+        request.AutoExposureBias = static_cast<float>(definition_.Exposure.AutoExposureBias);
+        request.ViewState = viewState_;
+        request.DepthConversionReceipt = includeDepth ? &depthConversionReceipt_ : nullptr;
+        if (includeDepth)
+        {
+            request.DepthTargetResource = api->texture.getRenderTargetResource(depthTarget_);
+            if (!request.DepthTargetResource)
+                return false;
+            depthConversionReceipt_.store(0, std::memory_order_release);
+        }
         return api->renderer.submitOrthographic(world_, component_, renderTargetResource, request);
     }
 
@@ -685,21 +641,28 @@ namespace Services::Map::Terrain::Capture
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         readbackEnd_ = std::chrono::steady_clock::now();
 #endif
-        auto pixels = readback_.TakePixels(readingDepth
-            ? processingDepthPixelCount_ : processingPixelCount_);
-        if (!pixels || (readingDepth
-            ? processingDepthPixelCount_ == 0 : processingPixelCount_ == 0))
-        {
-            reason_ = readingDepth
-                ? "Terrain scene-depth readback completed without owned CPU pixels."
-                : "Terrain HDR readback completed without owned CPU pixels.";
-            RequestRetirement();
-            return;
-        }
         if (readingDepth)
-            processingDepthPixels_ = std::move(pixels);
+        {
+            auto depthPixels = readback_.TakeDepthPixels(processingDepthPixelCount_);
+            if (!depthPixels || processingDepthPixelCount_ == 0)
+            {
+                reason_ = "Terrain float-depth readback completed without owned CPU pixels.";
+                RequestRetirement();
+                return;
+            }
+            processingDepthPixels_ = std::move(depthPixels);
+        }
         else
-            processingPixels_ = std::move(pixels);
+        {
+            auto colorPixels = readback_.TakePixels(processingPixelCount_);
+            if (!colorPixels || processingPixelCount_ == 0)
+            {
+                reason_ = "Terrain HDR readback completed without owned CPU pixels.";
+                RequestRetirement();
+                return;
+            }
+            processingPixels_ = std::move(colorPixels);
+        }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         if (!readingDepth)
         {
@@ -718,18 +681,17 @@ namespace Services::Map::Terrain::Capture
         if (readingDepth)
             CompleteDepthReadback();
         else if (definition_.IsolateFloorBySceneDepth)
-            SubmitDepthCapture();
+            StartDepthReadback();
         else
             status_ = Status::Processing;
     }
 
-    /** Restores the color source after the raw depth result has safely reached owned CPU memory. */
+    /** Logs successful same-view depth acquisition and marks both worker buffers ready. */
     void TerrainImageCapture::CompleteDepthReadback()
     {
-        component_->CaptureSource = SDK::ESceneCaptureSource::SCS_FinalToneCurveHDR;
         if (auto* log = MiniMap::Services::TryLog())
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                "MiniMap: terrain scene-depth readback completed source=%s width=%u height=%u "
+                "MiniMap: terrain same-view depth readback completed source=%s width=%u height=%u "
                 "renderDepthRangeCm=%.0f floorMinimumZ=%.2f floorMaximumZ=%.2f",
                 definition_.Source.SourceId.c_str(), definition_.CaptureWidthPixels,
                 definition_.CaptureHeightPixels,
@@ -738,12 +700,26 @@ namespace Services::Map::Terrain::Capture
         status_ = Status::Processing;
     }
 
-    /** Reuses the retained component, target, transform, projection and persistent view for scene depth. */
-    void TerrainImageCapture::SubmitDepthCapture()
+    /** Reads float device depth after the final color submission's renderer fence completed. */
+    void TerrainImageCapture::StartDepthReadback()
     {
-        component_->CaptureSource = SDK::ESceneCaptureSource::SCS_SceneDepth;
-        status_ = Status::DepthSubmitted;
-        SubmitSceneCapture();
+        if (depthConversionReceipt_.load(std::memory_order_acquire) != 1)
+        {
+            reason_ = "Required same-submission terrain depth conversion is unavailable.";
+            RequestRetirement();
+            return;
+        }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        readbackStart_ = std::chrono::steady_clock::now();
+#endif
+        if (!readback_.Start(depthTarget_, definition_.CaptureWidthPixels,
+            definition_.CaptureHeightPixels, true, false))
+        {
+            reason_ = "Native same-submission terrain depth readback could not start.";
+            RequestRetirement();
+            return;
+        }
+        status_ = Status::ReadingBackDepth;
     }
 
     /** Moves only fully retired CPU pixels to the TerrainService-owned worker handoff. */
@@ -757,13 +733,13 @@ namespace Services::Map::Terrain::Capture
     }
 
     /** Moves paired scene-depth samples only after both readbacks have completed and retired. */
-    std::unique_ptr<std::uint16_t[]> TerrainImageCapture::TakeProcessingDepthPixels(
-        std::size_t& elementCount) noexcept
+    std::unique_ptr<float[]> TerrainImageCapture::TakeProcessingDepthPixels(
+        std::size_t& pixelCount) noexcept
     {
-        elementCount = 0;
+        pixelCount = 0;
         if (status_ != Status::Processing || !definition_.IsolateFloorBySceneDepth)
             return nullptr;
-        elementCount = std::exchange(processingDepthPixelCount_, 0);
+        pixelCount = std::exchange(processingDepthPixelCount_, 0);
         return std::move(processingDepthPixels_);
     }
 
@@ -785,7 +761,7 @@ namespace Services::Map::Terrain::Capture
                 Milliseconds(preparationEnd_ - preparationStart_).count(),
                 Milliseconds(initialSubmissionEnd_ - initialSubmissionStart_).count(),
                 Milliseconds(finalSubmissionStart_ - initialSubmissionEnd_).count(),
-                finalSceneCaptureCallMs_,
+                finalRendererSubmissionMs_,
                 Milliseconds(readbackStart_ - finalSubmissionStart_).count(),
                 resourceCreationMs_,
                 readback_.GetTargetAcquireMs(),
@@ -866,7 +842,7 @@ namespace Services::Map::Terrain::Capture
         if (sceneRenderAttempted_ && !readback_.HasGpuCompletionAcknowledgement() && readback_.IsRetired())
         {
             if (!readback_.Reset() || !readback_.Start(target_,
-            definition_.CaptureWidthPixels, definition_.CaptureHeightPixels, true))
+            definition_.CaptureWidthPixels, definition_.CaptureHeightPixels, false, true))
                 return false;
         }
         readback_.RequestSynchronousRetirement();
@@ -909,7 +885,7 @@ namespace Services::Map::Terrain::Capture
             if (readback_.IsRetired())
             {
                 if (!readback_.Reset() || !readback_.Start(target_,
-                    definition_.CaptureWidthPixels, definition_.CaptureHeightPixels, true))
+                    definition_.CaptureWidthPixels, definition_.CaptureHeightPixels, false, true))
                     return;
             }
             readback_.RequestGpuCompletionRetirement();
@@ -933,7 +909,6 @@ namespace Services::Map::Terrain::Capture
         }
         if (component_ && !componentDestroyed_)
         {
-            component_->TextureTarget = nullptr;
             api->player.destroyComponent(component_, false);
             componentDestroyed_ = true;
         }
@@ -958,8 +933,11 @@ namespace Services::Map::Terrain::Capture
     void TerrainImageCapture::ReleaseResources()
     {
         const auto* api = MiniMapNative::Get();
-        if (component_)
-            component_->CaptureSource = SDK::ESceneCaptureSource::SCS_FinalToneCurveHDR;
+        if (viewState_)
+            api->renderer.destroyViewState(std::exchange(viewState_, nullptr));
+        if (depthTarget_)
+            api->asset.releaseObject(depthTarget_);
+        depthTarget_ = nullptr;
         if (target_)
             api->asset.releaseObject(target_);
         target_ = nullptr;

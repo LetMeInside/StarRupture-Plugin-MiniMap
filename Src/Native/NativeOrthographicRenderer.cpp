@@ -1,9 +1,9 @@
 // Builds a game-quality normal UE view for the private Terrain Service scene and submits it off-screen.
 #if defined(MODLOADER_CLIENT_BUILD)
+#include "ReadbackUEConfiguration.h"
 #include "NativeOrthographicRenderer.h"
 #include "Fingerprints.h"
 #include "NativeApi.h"
-#include "ReadbackUEConfiguration.h"
 #if defined(WITH_MGPU) && WITH_MGPU != 1
 #error The Win64 desktop renderer requires WITH_MGPU=1.
 #endif
@@ -14,19 +14,24 @@
 #undef ENGINE_API
 #define ENGINE_API __declspec(dllimport)
 #include <Components/ActorComponent.h>
+#include <Components/SceneComponent.h>
 #include <CanvasTypes.h>
-#include <Components/SceneCaptureComponent2D.h>
 #include <Engine/Engine.h>
 #include <Engine/World.h>
 #include <EngineModule.h>
 #include <LegacyScreenPercentageDriver.h>
 #include <GameFramework/WorldSettings.h>
 #include <RendererInterface.h>
+#include <ScreenPass.h>
+#include <SceneManagement.h>
 #include <ShowFlags.h>
 #include <SceneView.h>
 #include <SceneViewExtension.h>
 #include <TextureResource.h>
+#include <RenderGraphBuilder.h>
+#include <RenderTargetPool.h>
 #include <Math/RotationMatrix.h>
+#include <Math/PerspectiveMatrix.h>
 #undef ENGINE_API
 #define ENGINE_API
 #include <cstddef>
@@ -34,9 +39,17 @@
 #include <cstdlib>
 #include <cstring>
 #include <new>
+#include <atomic>
+#include <utility>
 
 namespace MiniMapNative
 {
+    static_assert(sizeof(FScreenPassViewInfo) == 0x10);
+    static_assert(sizeof(FIntPoint) == 0x8);
+    static_assert(sizeof(TRefCountPtr<IPooledRenderTarget>) == 0x8);
+    static_assert(alignof(TRefCountPtr<IPooledRenderTarget>) == alignof(void*));
+    static_assert(sizeof(ERDGTextureFlags) == 1);
+
     class NativeCaptureResolutionGuard;
 
     /** Stores only verified Shipping entry points; all native UE types remain inside this translation unit. */
@@ -59,16 +72,19 @@ namespace MiniMapNative
         using ShowFlagOverrideFn = void (*)(EShowFlagInitMode, EViewModeIndex, FEngineShowFlags&, bool);
         using GatherExtensionsFn = void (*)(const FSceneViewExtensions*,
             TArray<FSceneViewExtensionRef>*, const FSceneViewExtensionContext&);
-        using GetViewStateFn = FSceneViewStateInterface* (*)(USceneCaptureComponent2D*, int32);
         using GetComponentSceneFn = FSceneInterface* (*)(const UActorComponent*);
         using GetWorldSettingsFn = AWorldSettings* (*)(const UWorld*, bool, bool);
         using StartPostProcessFn = void (*)(FSceneView*, FVector);
-        using OverridePostProcessFn = void (*)(FSceneView*, const FPostProcessSettings&, float);
         using EndPostProcessFn = void (*)(FSceneView*, const FSceneViewInitOptions&);
         using ViewInitOptionsConstructFn = void (*)(FSceneViewInitOptions*);
         using ViewInitOptionsDestroyFn = void (*)(FSceneViewInitOptions*);
         using ShowFlagsConstructFn = void (*)(FEngineShowFlags*, EShowFlagInitMode);
         using WideNameConstructFn = void (*)(FName*, const WIDECHAR*, EFindName);
+        using AddDrawTexturePassFn = void (*)(FRDGBuilder&, FScreenPassViewInfo,
+            FRDGTextureRef, FRDGTextureRef, FIntPoint, FIntPoint, FIntPoint);
+        using CreateRenderTargetFn = TRefCountPtr<IPooledRenderTarget> (*)(FRHITexture*, const TCHAR*);
+        using RegisterExternalTextureFn = FRDGTextureRef (*)(FRDGBuilder*,
+            const TRefCountPtr<IPooledRenderTarget>&, const TCHAR*, ERDGTextureFlags);
 
         struct Functions
         {
@@ -83,25 +99,31 @@ namespace MiniMapNative
             FixedScreenPercentageConstructFn ConstructFixedScreenPercentage = nullptr;
             ShowFlagOverrideFn OverrideShowFlags = nullptr;
             GatherExtensionsFn GatherExtensions = nullptr;
-            GetViewStateFn GetViewState = nullptr;
             GetComponentSceneFn GetComponentScene = nullptr;
             GetWorldSettingsFn GetWorldSettings = nullptr;
             StartPostProcessFn StartPostProcess = nullptr;
-            OverridePostProcessFn OverridePostProcess = nullptr;
             EndPostProcessFn EndPostProcess = nullptr;
             ViewInitOptionsConstructFn ConstructViewInitOptions = nullptr;
             ViewInitOptionsDestroyFn DestroyViewInitOptions = nullptr;
             ShowFlagsConstructFn ConstructShowFlags = nullptr;
             WideNameConstructFn ConstructWideName = nullptr;
+            AddDrawTexturePassFn AddDepthDrawPass = nullptr;
+            CreateRenderTargetFn CreatePooledRenderTarget = nullptr;
+            RegisterExternalTextureFn RegisterExternalTexture = nullptr;
             UEngine** EngineGlobal = nullptr;
+            const float* NearClippingPlane = nullptr;
         };
 
         /** Publishes the complete function set atomically so no partial renderer call is possible. */
         static bool Initialize(const MiniMapFingerprints::ResolvedAddresses& addresses,
             const char** failureReason) noexcept;
         /** Validates borrowed objects and submits one ordinary non-capture view to the resident scene. */
-        static bool Submit(void* worldAddress, void* captureAddress, void* targetAddress,
+        static bool Submit(void* worldAddress, void* sceneComponentAddress, void* targetAddress,
             const NativeOrthographicRenderRequest& request) noexcept;
+        /** Allocates a complete renderer view state from a registered scene component's feature level. */
+        static void* AllocateViewState(void* sceneComponentAddress) noexcept;
+        /** Invokes the native view state's deferred destruction operation after capture retirement. */
+        static void DestroyViewState(void* viewStateAddress) noexcept;
         /** Clears function pointers only after the native API shutdown lifecycle begins. */
         static void Shutdown() noexcept;
         /** Constructs storage with UE semantics using the validated wide name and find policy. */
@@ -109,16 +131,16 @@ namespace MiniMapNative
 
     private:
         /** Constructs and submits the native view after all input and scene prerequisites pass. */
-        static bool SubmitView(UWorld* world, USceneCaptureComponent2D* capture,
+        static bool SubmitView(UWorld* world, USceneComponent* sceneComponent,
             FRenderTarget* renderTarget, const NativeOrthographicRenderRequest& request);
         /** Constructs the normal family and submits its single private orthographic view. */
-        static bool ConstructAndSubmitView(UWorld* world, USceneCaptureComponent2D* capture,
+        static bool ConstructAndSubmitView(UWorld* world, USceneComponent* sceneComponent,
             FSceneInterface* scene, FRenderTarget* renderTarget,
             const NativeOrthographicRenderRequest& request,
             FSceneViewFamily::ConstructionValues* familyValues, FSceneViewFamilyContext* family,
             FCanvas* canvas, UEngine* engine);
         /** Gathers extensions, creates the view, and submits the completed normal-renderer family. */
-        static bool BuildAndSubmitFamily(UWorld* world, USceneCaptureComponent2D* capture,
+        static bool BuildAndSubmitFamily(UWorld* world, USceneComponent* sceneComponent,
             FSceneInterface* scene, FRenderTarget* renderTarget,
             const NativeOrthographicRenderRequest& request,
             FSceneViewFamilyContext* family, FCanvas* canvas, UEngine* engine);
@@ -145,27 +167,28 @@ namespace MiniMapNative
         /** Borrows the Engine-owned view-extension manager from the target shared-pointer field. */
         static FSceneViewExtensions* GetViewExtensionManager(const UEngine* engine) noexcept;
         /** Builds a matching camera view and applies the active scene extensions. */
-        static FSceneView* CreateView(UWorld* world, USceneCaptureComponent2D* capture,
-            const NativeOrthographicRenderRequest& request, FSceneViewFamily& family,
+        static FSceneView* CreateView(UWorld* world, const NativeOrthographicRenderRequest& request,
+            FSceneViewStateInterface* viewState, FSceneViewFamily& family,
             const FIntRect& targetRect, FSceneViewInitOptions& options);
         /** Allocates the view through UE memory before its native family assumes delete ownership. */
         static FSceneView* AllocateAndConstructView(const FSceneViewInitOptions& options);
-        /** Builds the projection matrix from the capture's existing orthographic coefficients. */
+    /** Builds the requested projection from capture-local orthographic coefficients or FOV. */
         static FMatrix CreateProjectionMatrix(const NativeOrthographicRenderRequest& request);
         /** Invokes the matched ConstructionValues constructor and sets normal submission time flags. */
         static FSceneViewFamily::ConstructionValues* ConstructFamilyValues(
             FSceneViewFamily::ConstructionValues* storage, const FRenderTarget* renderTarget,
             FSceneInterface* scene, const FEngineShowFlags& showFlags);
         /** Adds the component-owned final post-process settings to the resolved scene-volume result. */
-        static void ResolvePostProcess(FSceneView* view, USceneCaptureComponent2D* capture,
+        static void ResolvePostProcess(FSceneView* view,
             const FSceneViewInitOptions& options, const NativeOrthographicRenderRequest& request);
         /** Applies capture resolution fractions after view setup extensions run. */
         static bool ApplyCaptureResolution(FSceneViewFamily& family, FSceneView& view);
         /** Replaces any extension-provided screen policy with the capture-owned fixed 100% driver. */
         static FLegacyScreenPercentageDriver* InstallFixedScreenPercentage(
             FSceneViewFamily& family);
-        /** Appends the final capture policy callback after all ordinary active extensions. */
-        static void AppendResolutionGuard(FSceneViewFamily& family);
+        /** Appends the capture policy and optional same-submission depth-copy callback. */
+        static void AppendResolutionGuard(FSceneViewFamily& family,
+            const NativeOrthographicRenderRequest& request);
         /** Multiplies UE row-major 4x4 matrices using the native scalar summation order. */
         static FMatrix MultiplyMatrices(const FMatrix& left, const FMatrix& right);
         /** Builds the matrix layout used by the game viewport for a normal UE view. */
@@ -176,10 +199,17 @@ namespace MiniMapNative
         static Functions& GetMutableFunctions() noexcept;
     };
 
-    /** Runs after game extensions to restore the private family's exact-resolution output policy. */
+    /** Restores capture resolution policy and converts current-view depth into optional float storage. */
     class NativeCaptureResolutionGuard final : public ISceneViewExtension
     {
     public:
+        /** Retains the optional depth destination and completion receipt through renderer retirement. */
+        NativeCaptureResolutionGuard(FTextureRHIRef depthTarget, std::atomic<std::uint8_t>* receipt,
+            std::uint32_t width, std::uint32_t height)
+            : depthTarget_(std::move(depthTarget)), receipt_(receipt), width_(width), height_(height)
+        {
+        }
+
         /** Reasserts capture-local family resolution fractions after ordinary extensions run. */
         void BeginRenderViewFamily(FSceneViewFamily& family) override
         {
@@ -187,6 +217,62 @@ namespace MiniMapNative
             family.SecondaryViewFraction = 1.0f;
             NativeOrthographicRendererState::InstallFixedScreenPercentage(family);
         }
+
+        /** Schedules the engine's depth-to-float draw pass inside the current view's render graph. */
+        void PostRenderBasePassDeferred_RenderThread(FRDGBuilder& graphBuilder, FSceneView& view,
+            const FRenderTargetBindingSlots& renderTargets,
+            TRDGUniformBufferRef<FSceneTextureUniformParameters>) override
+        {
+            if (!receipt_)
+                return;
+            FRDGTextureRef source = renderTargets.DepthStencil.GetResolveTexture();
+            if (!source || source->Desc.NumSamples != 1)
+                source = renderTargets.DepthStencil.GetTexture();
+            const FIntRect& sourceRect = view.UnscaledViewRect;
+            if (!depthTarget_.IsValid() || !source || source->Desc.Format != PF_DepthStencil ||
+                !(source->Desc.Flags & TexCreate_ShaderResource) ||
+                source->Desc.NumSamples != 1 || source->Desc.Extent.X != static_cast<int32>(width_) ||
+                source->Desc.Extent.Y != static_cast<int32>(height_) || sourceRect.Min.X != 0 ||
+                sourceRect.Min.Y != 0 || sourceRect.Width() != static_cast<int32>(width_) ||
+                sourceRect.Height() != static_cast<int32>(height_))
+            {
+                receipt_->store(2, std::memory_order_release);
+                return;
+            }
+            if (depthTarget_->GetDesc().Format != PF_R32_FLOAT ||
+                depthTarget_->GetDesc().NumSamples != 1 ||
+                depthTarget_->GetDesc().Extent.X != static_cast<int32>(width_) ||
+                depthTarget_->GetDesc().Extent.Y != static_cast<int32>(height_))
+            {
+                receipt_->store(2, std::memory_order_release);
+                return;
+            }
+            const auto& functions = NativeOrthographicRendererState::GetFunctions();
+            TRefCountPtr<IPooledRenderTarget> pooledTarget =
+                functions.CreatePooledRenderTarget(depthTarget_.GetReference(), TEXT("MiniMapTerrainDepth"));
+            if (!pooledTarget.IsValid() || pooledTarget->GetRHI() != depthTarget_.GetReference())
+            {
+                receipt_->store(2, std::memory_order_release);
+                return;
+            }
+            FRDGTextureRef destination = functions.RegisterExternalTexture(&graphBuilder, pooledTarget,
+                TEXT("MiniMapTerrainDepth"), ERDGTextureFlags::None);
+            if (!destination)
+            {
+                receipt_->store(2, std::memory_order_release);
+                return;
+            }
+            const FScreenPassViewInfo viewInfo(view);
+            functions.AddDepthDrawPass(graphBuilder, viewInfo, source, destination, sourceRect.Min,
+                FIntPoint::ZeroValue, FIntPoint(static_cast<int32>(width_), static_cast<int32>(height_)));
+            receipt_->store(1, std::memory_order_release);
+        }
+
+    private:
+        FTextureRHIRef depthTarget_;
+        std::atomic<std::uint8_t>* receipt_ = nullptr;
+        std::uint32_t width_ = 0;
+        std::uint32_t height_ = 0;
     };
 
     /** Returns the published engine-function table. */
@@ -230,13 +316,14 @@ namespace MiniMapNative
             !addresses.rendererViewConstruct || !addresses.rendererCanvasConstruct ||
             !addresses.rendererCanvasDestroy || !addresses.rendererFixedScreenPercentageConstruct ||
             !addresses.rendererShowFlagOverride || !addresses.rendererGatherExtensions ||
-            !addresses.rendererGetViewState || !addresses.rendererGetComponentScene ||
+            !addresses.rendererGetComponentScene ||
             !addresses.rendererGetWorldSettings ||
-            !addresses.rendererStartPostProcess ||
-            !addresses.rendererOverridePostProcess || !addresses.rendererEndPostProcess ||
+            !addresses.rendererStartPostProcess || !addresses.rendererEndPostProcess ||
             !addresses.rendererViewInitOptionsConstruct || !addresses.rendererViewInitOptionsDestroy ||
             !addresses.rendererShowFlagsConstruct || !addresses.rendererWideNameConstruct ||
-            !addresses.rendererEngineGlobal)
+            !addresses.rendererEngineGlobal || !addresses.rendererAddDrawTexturePass ||
+            !addresses.rendererCreateRenderTarget || !addresses.rendererRegisterExternalTexture ||
+            !addresses.rendererNearClippingGlobal)
         {
             if (failureReason) *failureReason = "renderer-native-function-binding-missing";
             return false;
@@ -254,12 +341,10 @@ namespace MiniMapNative
             addresses.rendererFixedScreenPercentageConstruct);
         functions.OverrideShowFlags = reinterpret_cast<ShowFlagOverrideFn>(addresses.rendererShowFlagOverride);
         functions.GatherExtensions = reinterpret_cast<GatherExtensionsFn>(addresses.rendererGatherExtensions);
-        functions.GetViewState = reinterpret_cast<GetViewStateFn>(addresses.rendererGetViewState);
         functions.GetComponentScene = reinterpret_cast<GetComponentSceneFn>(
             addresses.rendererGetComponentScene);
         functions.GetWorldSettings = reinterpret_cast<GetWorldSettingsFn>(addresses.rendererGetWorldSettings);
         functions.StartPostProcess = reinterpret_cast<StartPostProcessFn>(addresses.rendererStartPostProcess);
-        functions.OverridePostProcess = reinterpret_cast<OverridePostProcessFn>(addresses.rendererOverridePostProcess);
         functions.EndPostProcess = reinterpret_cast<EndPostProcessFn>(addresses.rendererEndPostProcess);
         functions.ConstructViewInitOptions = reinterpret_cast<ViewInitOptionsConstructFn>(
             addresses.rendererViewInitOptionsConstruct);
@@ -267,7 +352,13 @@ namespace MiniMapNative
             addresses.rendererViewInitOptionsDestroy);
         functions.ConstructShowFlags = reinterpret_cast<ShowFlagsConstructFn>(addresses.rendererShowFlagsConstruct);
         functions.ConstructWideName = reinterpret_cast<WideNameConstructFn>(addresses.rendererWideNameConstruct);
+        functions.AddDepthDrawPass = reinterpret_cast<AddDrawTexturePassFn>(addresses.rendererAddDrawTexturePass);
+        functions.CreatePooledRenderTarget = reinterpret_cast<CreateRenderTargetFn>(
+            addresses.rendererCreateRenderTarget);
+        functions.RegisterExternalTexture = reinterpret_cast<RegisterExternalTextureFn>(
+            addresses.rendererRegisterExternalTexture);
         functions.EngineGlobal = reinterpret_cast<UEngine**>(addresses.rendererEngineGlobal);
+        functions.NearClippingPlane = reinterpret_cast<const float*>(addresses.rendererNearClippingGlobal);
         GetMutableFunctions() = functions;
         return true;
     }
@@ -289,28 +380,50 @@ namespace MiniMapNative
     }
 
     /** Validates borrowed objects and submits one ordinary non-capture view to the resident scene. */
-    bool NativeOrthographicRendererState::Submit(void* worldAddress, void* captureAddress,
+    bool NativeOrthographicRendererState::Submit(void* worldAddress, void* sceneComponentAddress,
         void* targetAddress, const NativeOrthographicRenderRequest& request) noexcept
     {
-        if (!worldAddress || !captureAddress || !targetAddress || !request.Width || !request.Height)
+        if (!worldAddress || !sceneComponentAddress || !targetAddress || !request.ViewState ||
+            !request.Width || !request.Height)
             return false;
         auto* renderTargetResource = static_cast<FTextureRenderTargetResource*>(targetAddress);
         auto* renderTarget = static_cast<FRenderTarget*>(renderTargetResource);
         return SubmitView(static_cast<UWorld*>(worldAddress),
-            static_cast<USceneCaptureComponent2D*>(captureAddress),
+            static_cast<USceneComponent*>(sceneComponentAddress),
             renderTarget, request);
     }
 
+    /** Allocates a complete view state through the existing renderer module for the scene feature level. */
+    void* NativeOrthographicRendererState::AllocateViewState(void* sceneComponentAddress) noexcept
+    {
+        const auto& functions = GetFunctions();
+        auto* component = static_cast<USceneComponent*>(sceneComponentAddress);
+        if (!component || !component->IsRegistered() || !functions.GetComponentScene ||
+            !functions.GetRendererModule)
+            return nullptr;
+        FSceneInterface* scene = functions.GetComponentScene(component);
+        if (!scene)
+            return nullptr;
+        return functions.GetRendererModule().AllocateViewState(scene->GetFeatureLevel());
+    }
+
+    /** Requests UE's deferred renderer cleanup for a state after capture submission retirement. */
+    void NativeOrthographicRendererState::DestroyViewState(void* viewStateAddress) noexcept
+    {
+        if (viewStateAddress)
+            static_cast<FSceneViewStateInterface*>(viewStateAddress)->Destroy();
+    }
+
     /** Constructs and submits the native view after all input and scene prerequisites pass. */
-    bool NativeOrthographicRendererState::SubmitView(UWorld* world, USceneCaptureComponent2D* capture,
+    bool NativeOrthographicRendererState::SubmitView(UWorld* world, USceneComponent* sceneComponent,
         FRenderTarget* renderTarget, const NativeOrthographicRenderRequest& request)
     {
         const auto& functions = GetFunctions();
         if (!functions.GetRendererModule || !functions.GetWorldSettings ||
             !functions.GetComponentScene || !functions.EngineGlobal ||
-            !*functions.EngineGlobal || !capture->IsRegistered() || !renderTarget)
+            !*functions.EngineGlobal || !sceneComponent->IsRegistered() || !renderTarget)
             return false;
-        FSceneInterface* scene = functions.GetComponentScene(capture);
+        FSceneInterface* scene = functions.GetComponentScene(sceneComponent);
         if (!scene)
             return false;
         alignas(FSceneViewFamily::ConstructionValues)
@@ -320,13 +433,13 @@ namespace MiniMapNative
         auto* familyValues = reinterpret_cast<FSceneViewFamily::ConstructionValues*>(familyValuesStorage);
         auto* family = reinterpret_cast<FSceneViewFamilyContext*>(familyStorage);
         auto* canvas = reinterpret_cast<FCanvas*>(canvasStorage);
-        return ConstructAndSubmitView(world, capture, scene, renderTarget, request,
+        return ConstructAndSubmitView(world, sceneComponent, scene, renderTarget, request,
             familyValues, family, canvas, *functions.EngineGlobal);
     }
 
     /** Initializes view-family extensions and native owners, submits them, then retires stack state in order. */
     bool NativeOrthographicRendererState::ConstructAndSubmitView(UWorld* world,
-        USceneCaptureComponent2D* capture, FSceneInterface* scene,
+        USceneComponent* sceneComponent, FSceneInterface* scene,
         FRenderTarget* renderTarget,
         const NativeOrthographicRenderRequest& request,
         FSceneViewFamily::ConstructionValues* familyValues, FSceneViewFamilyContext* family,
@@ -343,7 +456,7 @@ namespace MiniMapNative
         if (!values)
             return false;
         functions.ConstructFamily(family, *values);
-        const bool submitted = BuildAndSubmitFamily(world, capture, scene, renderTarget, request,
+        const bool submitted = BuildAndSubmitFamily(world, sceneComponent, scene, renderTarget, request,
             family, canvas, engine);
         familyValues->~ConstructionValues();
         return submitted;
@@ -351,7 +464,7 @@ namespace MiniMapNative
 
     /** Constructs view extensions, camera inputs and post-processing before handing the family to UE. */
     bool NativeOrthographicRendererState::BuildAndSubmitFamily(UWorld* world,
-        USceneCaptureComponent2D* capture, FSceneInterface* scene,
+        USceneComponent*, FSceneInterface* scene,
         FRenderTarget* renderTarget,
         const NativeOrthographicRenderRequest& request,
         FSceneViewFamilyContext* family, FCanvas* canvas, UEngine* engine)
@@ -373,11 +486,12 @@ namespace MiniMapNative
             return false;
         }
         const FIntRect targetRect(0, 0, static_cast<int32>(request.Width), static_cast<int32>(request.Height));
-        AppendResolutionGuard(viewFamily);
+        AppendResolutionGuard(viewFamily, request);
         alignas(FSceneViewInitOptions) std::byte optionsStorage[sizeof(FSceneViewInitOptions)];
         auto* options = reinterpret_cast<FSceneViewInitOptions*>(optionsStorage);
         functions.ConstructViewInitOptions(options);
-        FSceneView* view = CreateView(world, capture, request, viewFamily, targetRect, *options);
+        FSceneView* view = CreateView(world, request,
+            static_cast<FSceneViewStateInterface*>(request.ViewState), viewFamily, targetRect, *options);
         if (!view)
         {
             functions.DestroyViewInitOptions(options);
@@ -396,7 +510,7 @@ namespace MiniMapNative
             functions.DestroyViewInitOptions(options);
             return false;
         }
-        ResolvePostProcess(view, capture, *options, request);
+        ResolvePostProcess(view, *options, request);
         functions.ConstructCanvas(canvas, renderTarget, nullptr, world, scene->GetFeatureLevel(),
             FCanvas::CDM_DeferDrawing, 1.0f);
         functions.GetRendererModule().BeginRenderingViewFamily(canvas, &viewFamily);
@@ -580,7 +694,7 @@ namespace MiniMapNative
 
     /** Creates the matching orthographic view and retains it under the native family destructor. */
     FSceneView* NativeOrthographicRendererState::CreateView(UWorld* world,
-        USceneCaptureComponent2D* capture, const NativeOrthographicRenderRequest& request,
+        const NativeOrthographicRenderRequest& request, FSceneViewStateInterface* viewState,
         FSceneViewFamily& family, const FIntRect& targetRect, FSceneViewInitOptions& options)
     {
         const auto& functions = GetFunctions();
@@ -594,7 +708,6 @@ namespace MiniMapNative
         const FLinearColor backgroundColor(request.BackgroundColor[0], request.BackgroundColor[1],
             request.BackgroundColor[2], request.BackgroundColor[3]);
         const FSceneViewFamily* familyPointer = &family;
-        FSceneViewStateInterface* viewState = functions.GetViewState(capture, 0);
         const float worldToMetersScale = worldSettings->WorldToMeters;
         const float lodDistanceFactor = request.LodDistanceFactor;
         const float farClippingDistance = request.FarViewDistance;
@@ -651,15 +764,26 @@ namespace MiniMapNative
         return view;
     }
 
-    /** Applies component capture post-process overrides after scene-volume blending, matching LocalPlayer order. */
+    /** Applies the provider's manual exposure profile after private-scene volume blending. */
     void NativeOrthographicRendererState::ResolvePostProcess(FSceneView* view,
-        USceneCaptureComponent2D* capture, const FSceneViewInitOptions& options,
+        const FSceneViewInitOptions& options,
         const NativeOrthographicRenderRequest& request)
     {
         const FVector viewLocation(request.ViewOrigin[0], request.ViewOrigin[1], request.ViewOrigin[2]);
         const auto& functions = GetFunctions();
         functions.StartPostProcess(view, viewLocation);
-        functions.OverridePostProcess(view, capture->PostProcessSettings, capture->PostProcessBlendWeight);
+        if (request.OverrideManualExposure)
+        {
+            auto& settings = view->FinalPostProcessSettings;
+            settings.bOverride_AutoExposureMethod = true;
+            settings.AutoExposureMethod = AEM_Manual;
+            settings.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+            settings.AutoExposureApplyPhysicalCameraExposure = request.ApplyPhysicalCameraExposure;
+            settings.bOverride_AutoExposureBiasCurve = true;
+            settings.AutoExposureBiasCurve = nullptr;
+            settings.bOverride_AutoExposureBias = true;
+            settings.AutoExposureBias = request.AutoExposureBias;
+        }
         functions.EndPostProcess(view, options);
     }
 
@@ -706,11 +830,20 @@ namespace MiniMapNative
         return fixedDriver;
     }
 
-    /** Appends the final capture policy callback after all ordinary active extensions. */
-    void NativeOrthographicRendererState::AppendResolutionGuard(FSceneViewFamily& family)
+    /** Appends capture policy and optional depth output after ordinary active extensions. */
+    void NativeOrthographicRendererState::AppendResolutionGuard(FSceneViewFamily& family,
+        const NativeOrthographicRenderRequest& request)
     {
+        FTextureRHIRef depthTarget;
+        if (request.DepthTargetResource)
+        {
+            auto* targetResource = static_cast<FTextureRenderTargetResource*>(request.DepthTargetResource);
+            depthTarget = targetResource->GetRenderTargetTexture();
+        }
+        auto* receipt = static_cast<std::atomic<std::uint8_t>*>(request.DepthConversionReceipt);
         TSharedRef<NativeCaptureResolutionGuard, ESPMode::ThreadSafe> guard =
-            MakeShared<NativeCaptureResolutionGuard, ESPMode::ThreadSafe>();
+            MakeShared<NativeCaptureResolutionGuard, ESPMode::ThreadSafe>(
+                std::move(depthTarget), receipt, request.Width, request.Height);
         family.ViewExtensions.Add(guard);
     }
 
@@ -759,6 +892,13 @@ namespace MiniMapNative
     FMatrix NativeOrthographicRendererState::CreateProjectionMatrix(
         const NativeOrthographicRenderRequest& request)
     {
+        if (request.UsePerspectiveProjection)
+        {
+            const float halfFieldOfView = FMath::DegreesToRadians(request.FieldOfViewDegrees) * 0.5f;
+            return FReversedZPerspectiveMatrix(halfFieldOfView,
+                static_cast<float>(request.Width), static_cast<float>(request.Height),
+                *GetFunctions().NearClippingPlane);
+        }
         FMatrix projection(EForceInit::ForceInitToZero);
         projection.M[0][0] = request.OrthoProjection[0];
         projection.M[1][1] = request.OrthoProjection[1];
@@ -787,10 +927,21 @@ namespace MiniMapNative
     }
 
     /** Submits one finite normal orthographic view into the retained render target resource. */
-    bool NativeOrthographicRenderer::Submit(void* world, void* sceneCaptureComponent,
+    void* NativeOrthographicRenderer::AllocateViewState(void* sceneComponent) noexcept
+    {
+        return NativeOrthographicRendererState::AllocateViewState(sceneComponent);
+    }
+
+    /** Defers native renderer-state teardown until the capture owner releases its final render fence. */
+    void NativeOrthographicRenderer::DestroyViewState(void* viewState) noexcept
+    {
+        NativeOrthographicRendererState::DestroyViewState(viewState);
+    }
+
+    bool NativeOrthographicRenderer::Submit(void* world, void* sceneComponent,
         void* renderTargetResource, const NativeOrthographicRenderRequest& request) noexcept
     {
-        return NativeOrthographicRendererState::Submit(world, sceneCaptureComponent,
+        return NativeOrthographicRendererState::Submit(world, sceneComponent,
             renderTargetResource, request);
     }
 

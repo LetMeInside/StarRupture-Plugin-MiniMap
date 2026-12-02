@@ -45,6 +45,7 @@
 #include <exception>
 #include <limits>
 #include <utility>
+#include <Math/Float16.h>
 
 namespace Services::Map::Terrain::Capture
 {
@@ -71,8 +72,10 @@ namespace Services::Map::Terrain::Capture
         bool CopySubmitted = false; // Accessed only by serialized render callbacks.
         std::uint32_t Width = 0;
         std::uint32_t Height = 0;
+        bool FloatDepth = false;
         std::uint32_t CommandSpec = 0;
         std::unique_ptr<std::uint16_t[]> Rgba16f;
+        std::unique_ptr<float[]> DepthFloat;
         std::size_t ElementCount = 0;
     };
 
@@ -107,9 +110,9 @@ namespace Services::Map::Terrain::Capture
             api->texture.memoryFree;
     }
 
-    /** Allocates uninitialized RGBA16F CPU storage and borrows the unchanged target on the game thread. */
+    /** Allocates color or full-float depth storage and borrows the unchanged target on the game thread. */
     bool TerrainImageReadback::Start(SDK::UTextureRenderTarget2D* target,
-        std::uint32_t width, std::uint32_t height, bool drainOnly)
+        std::uint32_t width, std::uint32_t height, bool floatDepth, bool drainOnly)
     {
         if (state_ || !target || !TerrainImage::IsValidSourceDimensions(width, height) ||
             !HasNativeBindings() || !InitializeNativeCapture())
@@ -127,6 +130,7 @@ namespace Services::Map::Terrain::Capture
         auto state = std::make_shared<State>();
         state->Width = width;
         state->Height = height;
+        state->FloatDepth = floatDepth;
         state->Discard.store(drainOnly, std::memory_order_relaxed);
         state->RequireGpuCompletion.store(drainOnly, std::memory_order_relaxed);
         if (!drainOnly)
@@ -135,10 +139,18 @@ namespace Services::Map::Terrain::Capture
             const auto allocationStart = std::chrono::steady_clock::now();
 #endif
             const auto pixelCount = static_cast<std::size_t>(width) * height;
-            if (pixelCount > (std::numeric_limits<std::size_t>::max)() / 4u)
-                return false;
-            state->ElementCount = pixelCount * 4u;
-            state->Rgba16f = std::make_unique_for_overwrite<std::uint16_t[]>(state->ElementCount);
+            if (floatDepth)
+            {
+                state->ElementCount = pixelCount;
+                state->DepthFloat = std::make_unique_for_overwrite<float[]>(pixelCount);
+            }
+            else
+            {
+                if (pixelCount > (std::numeric_limits<std::size_t>::max)() / 4u)
+                    return false;
+                state->ElementCount = pixelCount * 4u;
+                state->Rgba16f = std::make_unique_for_overwrite<std::uint16_t[]>(state->ElementCount);
+            }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             cpuBufferAllocationMs_ = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - allocationStart).count();
@@ -264,7 +276,7 @@ namespace Services::Map::Terrain::Capture
         return true;
     }
 
-    /** Validates native RGBA16F geometry before allocating and submitting the GPU staging readback. */
+    /** Validates the requested native pixel format before allocating GPU staging storage. */
     void TerrainImageReadback::SubmitCopy(const std::shared_ptr<State>& state, FRHICommandListImmediate& commandList)
     {
         const auto* api = MiniMapNative::Get();
@@ -275,7 +287,8 @@ namespace Services::Map::Terrain::Capture
         }
         state->TargetResource = nullptr;
         const auto& description = state->Texture->GetDesc();
-        if (description.Format != PF_FloatRGBA || description.NumSamples != 1 ||
+        const EPixelFormat expectedFormat = state->FloatDepth ? PF_R32_FLOAT : PF_FloatRGBA;
+        if (description.Format != expectedFormat || description.NumSamples != 1 ||
             description.Extent.X != static_cast<int32>(state->Width) ||
             description.Extent.Y != static_cast<int32>(state->Height))
         {
@@ -351,22 +364,34 @@ namespace Services::Map::Terrain::Capture
         Finish(state, copied ? Status::Complete : Status::Failed);
     }
 
-    /** Keeps D3D native row zero as image top: +U is world +X, +V is world +Y, with no artwork-specific flip. */
+    /** Copies pitch-aware float depth or RGBA16F rows into tightly packed worker-owned storage. */
     bool TerrainImageReadback::CopyRows(const std::shared_ptr<State>& state, const std::uint8_t* mapped,
         std::int32_t pitchPixels, std::int32_t bufferHeight)
     {
         if (pitchPixels < static_cast<std::int32_t>(state->Width) ||
-            bufferHeight < static_cast<std::int32_t>(state->Height) || !state->Rgba16f ||
-            state->ElementCount != static_cast<std::size_t>(state->Width) * state->Height * 4u)
+            bufferHeight < static_cast<std::int32_t>(state->Height) ||
+            (state->FloatDepth ? !state->DepthFloat : !state->Rgba16f) ||
+            state->ElementCount != static_cast<std::size_t>(state->Width) * state->Height *
+                (state->FloatDepth ? 1u : 4u))
             return false;
-        const auto pitchBytes = static_cast<std::size_t>(pitchPixels) * 4u * sizeof(std::uint16_t);
+        const auto bytesPerPixel = state->FloatDepth ? sizeof(float) : 4u * sizeof(std::uint16_t);
+        const auto pitchBytes = static_cast<std::size_t>(pitchPixels) * bytesPerPixel;
         if (pitchBytes > (std::numeric_limits<std::size_t>::max)() / state->Height)
             return false;
         for (std::size_t row = 0; row < state->Height; ++row)
         {
             const auto* source = mapped + row * pitchBytes;
-            auto* destination = state->Rgba16f.get() + row * state->Width * 4u;
-            std::memcpy(destination, source, static_cast<std::size_t>(state->Width) * 4u * sizeof(std::uint16_t));
+            if (state->FloatDepth)
+            {
+                std::memcpy(state->DepthFloat.get() + row * state->Width, source,
+                    static_cast<std::size_t>(state->Width) * sizeof(float));
+            }
+            else
+            {
+                auto* destination = state->Rgba16f.get() + row * state->Width * 4u;
+                std::memcpy(destination, source,
+                    static_cast<std::size_t>(state->Width) * 4u * sizeof(std::uint16_t));
+            }
         }
         return true;
     }
@@ -452,6 +477,17 @@ namespace Services::Map::Terrain::Capture
             return nullptr;
         elementCount = std::exchange(state_->ElementCount, 0);
         return std::move(state_->Rgba16f);
+    }
+
+    /** Transfers native float device depth only after completion and retirement are acknowledged. */
+    std::unique_ptr<float[]> TerrainImageReadback::TakeDepthPixels(std::size_t& pixelCount) noexcept
+    {
+        pixelCount = 0;
+        if (!state_ || !IsRetired() || state_->Current.load(std::memory_order_acquire) != Status::Complete ||
+            !state_->FloatDepth)
+            return nullptr;
+        pixelCount = std::exchange(state_->ElementCount, 0);
+        return std::move(state_->DepthFloat);
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS

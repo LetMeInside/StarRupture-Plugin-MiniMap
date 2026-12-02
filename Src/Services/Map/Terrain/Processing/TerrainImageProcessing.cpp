@@ -302,21 +302,24 @@ namespace Services::Map::Terrain::Processing
     bool TerrainImageProcessing::ApplySceneDepthFloorIsolation(Job& job)
     {
         if (!job.Definition.IsolateFloorBySceneDepth || !job.CapturePixels || !job.SceneDepthPixels ||
-            job.CapturePixelCount == 0 || job.SceneDepthPixelCount != job.CapturePixelCount ||
+            job.CapturePixelCount == 0 ||
             job.Definition.CaptureWidthPixels == 0 || job.Definition.CaptureHeightPixels == 0 ||
             !job.Definition.CaptureBounds.IsValid())
             return false;
         const std::size_t pixelCount = static_cast<std::size_t>(job.Definition.CaptureWidthPixels) *
             job.Definition.CaptureHeightPixels;
         if (pixelCount > (std::numeric_limits<std::size_t>::max)() / 4u ||
-            job.CapturePixelCount != pixelCount * 4u)
+            job.CapturePixelCount != pixelCount * 4u || job.SceneDepthPixelCount != pixelCount)
             return false;
         const auto& bounds = job.Definition.CaptureBounds;
         for (std::size_t pixel = 0; pixel < pixelCount; ++pixel)
         {
-            const float sceneDepth = DecodeHalfFloatIncludingNonfinite(job.SceneDepthPixels[pixel * 4u]);
-            const double worldZ = bounds.Maximum.Z - static_cast<double>(sceneDepth);
-            if (std::isfinite(sceneDepth) && sceneDepth >= 0.0f && std::isfinite(worldZ) &&
+            const float deviceDepth = job.SceneDepthPixels[pixel];
+            const double sceneDistanceCm = (1.0 - static_cast<double>(deviceDepth)) *
+                kDepthIsolationRenderingRangeCm;
+            const double worldZ = bounds.Maximum.Z - sceneDistanceCm;
+            if (std::isfinite(deviceDepth) && deviceDepth > 0.0f && deviceDepth <= 1.0f &&
+                std::isfinite(worldZ) &&
                 worldZ >= bounds.Minimum.Z && worldZ <= bounds.Maximum.Z)
                 continue;
             const std::size_t colorSample = pixel * 4u;

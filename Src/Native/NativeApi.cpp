@@ -603,6 +603,8 @@ namespace MiniMapNative
             return false;
         }
         g_nativeApi.renderer.submitOrthographic = &NativeOrthographicRenderer::Submit;
+        g_nativeApi.renderer.allocateViewState = &NativeOrthographicRenderer::AllocateViewState;
+        g_nativeApi.renderer.destroyViewState = &NativeOrthographicRenderer::DestroyViewState;
         g_nativeApi.captureAdmission = candidate;
         return true;
     }

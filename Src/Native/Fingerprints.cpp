@@ -2552,13 +2552,15 @@ namespace MiniMapFingerprints
         destination.rendererFixedScreenPercentageConstruct = source.rendererFixedScreenPercentageConstruct;
         destination.rendererShowFlagOverride = source.rendererShowFlagOverride;
         destination.rendererGatherExtensions = source.rendererGatherExtensions;
-        destination.rendererGetViewState = source.rendererGetViewState;
         destination.rendererGetComponentScene = source.rendererGetComponentScene;
         destination.rendererGetWorldSettings = source.rendererGetWorldSettings;
         destination.rendererStartPostProcess = source.rendererStartPostProcess;
-        destination.rendererOverridePostProcess = source.rendererOverridePostProcess;
         destination.rendererEndPostProcess = source.rendererEndPostProcess;
         destination.rendererEngineGlobal = source.rendererEngineGlobal;
+        destination.rendererAddDrawTexturePass = source.rendererAddDrawTexturePass;
+        destination.rendererCreateRenderTarget = source.rendererCreateRenderTarget;
+        destination.rendererRegisterExternalTexture = source.rendererRegisterExternalTexture;
+        destination.rendererNearClippingGlobal = source.rendererNearClippingGlobal;
         destination.rendererEngineExtensionsAccess = source.rendererEngineExtensionsAccess;
         destination.rendererViewInitOptionsConstruct = source.rendererViewInitOptionsConstruct;
         destination.rendererViewInitOptionsDestroy = source.rendererViewInitOptionsDestroy;
@@ -2598,12 +2600,14 @@ namespace MiniMapFingerprints
             {"MiniMap::Renderer::EngineShowFlagOverride", "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 48 89 7C 24 ?? 41 56 48 83 EC 20 33 F6 48 63 FA 40", AddressKind::FunctionEntry, &ResolvedAddresses::rendererShowFlagOverride},
             {"MiniMap::Renderer::GatherActiveExtensions", "48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC 40 48 8B F9 48 8D 42 ?? 33 C9 49 8B F0 48 89 0A 48 8B DA 89 4A ?? 89 08 44 8B 47 ?? 45 85 C0 78 ?? 7E ?? 4C 8B CA 48 89 44 24 ?? 8D 51 ?? 89 4C 24 ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererGatherExtensions},
             {"MiniMap::Renderer::EngineViewExtensionsAccess", "48 8B 8B ?? ?? ?? ?? 4C 8D 85 ?? ?? ?? ?? 48 8D 95 ?? ?? ?? ?? E8 ?? ?? ?? ??", AddressKind::Code, &ResolvedAddresses::rendererEngineExtensionsAccess},
-            {"MiniMap::Renderer::GetViewState", "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 48 89 7C 24 ?? 41 54 41 56 41 57 48 83 EC 60 4C 63", AddressKind::FunctionEntry, &ResolvedAddresses::rendererGetViewState},
             {"MiniMap::Renderer::GetWorldSettings", "48 89 5C 24 ?? 48 89 6C 24 ?? 56 48 83 EC 30 48 8B D9 41 0F B6 E8 48 8B 49 30 0F B6 F2 48 85 C9 0F 84 ?? ?? ?? ?? 41 0F B6 D0 48 89 7C 24 ?? E8 ?? ?? ?? ?? 48 8B F8", AddressKind::FunctionEntry, &ResolvedAddresses::rendererGetWorldSettings},
             {"MiniMap::Renderer::StartPostProcess", "48 89 5C 24 ?? 55 56 57 41 56 41 57 48 81 EC B0 07 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84", AddressKind::FunctionEntry, &ResolvedAddresses::rendererStartPostProcess},
-            {"MiniMap::Renderer::OverridePostProcess", "48 8B C4 57 41 55 48 81 EC C8 00 00 00 44 0F 29 48 ?? 48 8B FA 44 0F 29 50 ?? 44 0F 28 CA 45 0F", AddressKind::FunctionEntry, &ResolvedAddresses::rendererOverridePostProcess},
             {"MiniMap::Renderer::EndPostProcess", "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 48 89 7C 24 ?? 41 56 48 83 EC 40 8B 15 ?? ?? ?? ?? 33 ED 65 48 8B 04 25 ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererEndPostProcess},
             {"MiniMap::Renderer::EngineGlobalAnchor", "4C 39 3D ?? ?? ?? ?? 75 26 4C 8D 0D ?? ?? ?? ?? 41 B8 87 05 00 00 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 74 02 90 CC", AddressKind::Code, &ResolvedAddresses::rendererEngineGlobal},
+            {"MiniMap::Renderer::AddDrawTexturePass", "48 83 EC 58 0F 10 02 48 8B 84 24 90 00 00 00", AddressKind::FunctionEntry, &ResolvedAddresses::rendererAddDrawTexturePass},
+            {"MiniMap::Renderer::CreateRenderTarget", "48 8B C4 4C 89 40 18 55 41 56 48 81 EC A8 00 00 00", AddressKind::FunctionEntry, &ResolvedAddresses::rendererCreateRenderTarget},
+            {"MiniMap::Renderer::RegisterExternalTexture", "40 55 56 41 54 41 56 41 57 48 8D 6C 24 C9 48 81 EC A0 00 00 00 48 8B 05 ?? ?? ?? ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererRegisterExternalTexture},
+            {"MiniMap::Renderer::NearClippingGlobalAnchor", "F3 0F 10 35 ?? ?? ?? ?? F3 0F 10 41 30 F3 0F 5F 05 ?? ?? ?? ?? F3 0F 59 05 ?? ?? ?? ??", AddressKind::Code, &ResolvedAddresses::rendererNearClippingGlobal},
             {"MiniMap::Renderer::ViewInitOptionsConstruct", "48 89 5C 24 08 57 48 83 EC 20 0F 10 05 ?? ?? ?? ?? 33 FF 48 8B D9 33 D2 0F 11 01 F2 0F 10 05 ?? ?? ?? ?? F2 0F 11 41 10", AddressKind::FunctionEntry, &ResolvedAddresses::rendererViewInitOptionsConstruct},
             {"MiniMap::Renderer::ViewInitOptionsDestroy", "40 53 48 83 EC 20 48 8B D9 48 81 C1 50 02 00 00 E8 ?? ?? ?? ?? C7 83 48 02 00 00 00 00 00 00", AddressKind::FunctionEntry, &ResolvedAddresses::rendererViewInitOptionsDestroy},
             {"MiniMap::Renderer::ShowFlagsConstruct", "48 89 5C 24 10 48 89 74 24 18 48 89 4C 24 08 57 48 83 EC 20 8B F2 48 8B D9 33 FF 48 89 79 30 89 79 38", AddressKind::FunctionEntry, &ResolvedAddresses::rendererShowFlagsConstruct},
@@ -2628,8 +2632,13 @@ namespace MiniMapFingerprints
             if (result.status.error != MiniMap::Services::Error::None ||
                 !result.value || !*result.value)
                 return false;
-            const uintptr_t value = binding.Field == &ResolvedAddresses::rendererEngineGlobal
-                ? DecodeRendererEngineGlobal(*result.value) : *result.value;
+            uintptr_t value = *result.value;
+            if (binding.Field == &ResolvedAddresses::rendererEngineGlobal)
+                value = DecodeRendererGlobal(*result.value, {0x4c, 0x39, 0x3d, 0x00}, 3, 3, 7,
+                    sizeof(void*), alignof(void*));
+            else if (binding.Field == &ResolvedAddresses::rendererNearClippingGlobal)
+                value = DecodeRendererGlobal(*result.value, {0xf3, 0x0f, 0x10, 0x35}, 4, 4, 8,
+                    sizeof(float), alignof(float));
             if (!value)
             {
                 scanner.Fail(binding.Name, "renderer binding failed executable or ABI storage validation");
@@ -2725,8 +2734,10 @@ namespace MiniMapFingerprints
 #endif
     }
 
-    /** Validates the exact main-executable data target read by the matched GEngine anchor. */
-    uintptr_t Fingerprints::DecodeRendererEngineGlobal(uintptr_t anchor)
+    /** Decodes a verified RIP-relative load and validates the target's image section and storage alignment. */
+    uintptr_t Fingerprints::DecodeRendererGlobal(uintptr_t anchor, std::array<uint8_t, 4> opcode,
+        uint8_t opcodeSize, uint8_t displacementOffset, uint8_t instructionSize,
+        std::size_t storageSize, std::size_t alignment)
     {
 #if defined(MODLOADER_CLIENT_BUILD)
         const uintptr_t image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
@@ -2741,26 +2752,9 @@ namespace MiniMapFingerprints
             !nt.OptionalHeader.SizeOfImage || nt.OptionalHeader.SizeOfImage > UINTPTR_MAX - image)
             return 0;
         const uintptr_t imageEnd = image + nt.OptionalHeader.SizeOfImage;
-        if (anchor < image || anchor > imageEnd || 7 > imageEnd - anchor)
-            return 0;
-        std::array<uint8_t, 7> instruction{};
-        if (!MiniMapNative::ReadMemory(anchor, instruction.data(), instruction.size()) ||
-            instruction[0] != 0x4c || instruction[1] != 0x39 || instruction[2] != 0x3d)
-            return 0;
-        int32_t displacement{};
-        std::memcpy(&displacement, instruction.data() + 3, sizeof(displacement));
-        const uintptr_t next = anchor + instruction.size();
-        const uint64_t magnitude = displacement < 0
-            ? static_cast<uint64_t>(-static_cast<int64_t>(displacement))
-            : static_cast<uint64_t>(displacement);
-        if ((displacement < 0 && next < magnitude) ||
-            (displacement >= 0 && magnitude > UINTPTR_MAX - next))
-            return 0;
-        const uintptr_t target = displacement < 0
-            ? next - static_cast<uintptr_t>(magnitude)
-            : next + static_cast<uintptr_t>(magnitude);
-        if (target < image || target > imageEnd || sizeof(void*) > imageEnd - target ||
-            !MiniMapNative::IsMemoryRangeReadable(target, sizeof(void*), alignof(void*)))
+        const uintptr_t target = DecodeRendererGlobalTarget(image, imageEnd, anchor,
+            opcode, opcodeSize, displacementOffset, instructionSize, storageSize, alignment);
+        if (!target)
             return 0;
         const size_t sectionOffset = static_cast<size_t>(dos.e_lfanew) +
             offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
@@ -2769,9 +2763,61 @@ namespace MiniMapFingerprints
             return 0;
         const uintptr_t sectionTable = image + sectionOffset;
         return IsReadableImageDataRange(image, nt.OptionalHeader.SizeOfImage, sectionTable,
-            nt.FileHeader.NumberOfSections, target, sizeof(void*)) ? target : 0;
+            nt.FileHeader.NumberOfSections, target, storageSize) ? target : 0;
 #else
         (void)anchor;
+        (void)opcode;
+        (void)opcodeSize;
+        (void)displacementOffset;
+        (void)instructionSize;
+        (void)storageSize;
+        (void)alignment;
+        return 0;
+#endif
+    }
+
+    /** Decodes a RIP displacement after checking the instruction bytes and storage bounds. */
+    uintptr_t Fingerprints::DecodeRendererGlobalTarget(uintptr_t image, uintptr_t imageEnd,
+        uintptr_t anchor, std::array<uint8_t, 4> opcode, uint8_t opcodeSize,
+        uint8_t displacementOffset, uint8_t instructionSize,
+        std::size_t storageSize, std::size_t alignment)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        if (instructionSize > 8 || anchor < image || anchor > imageEnd ||
+            instructionSize > imageEnd - anchor || opcodeSize > opcode.size() ||
+            displacementOffset != opcodeSize ||
+            displacementOffset + sizeof(int32_t) > instructionSize)
+            return 0;
+        std::array<uint8_t, 8> instruction{};
+        if (!MiniMapNative::ReadMemory(anchor, instruction.data(), instructionSize) ||
+            std::memcmp(instruction.data(), opcode.data(), opcodeSize) != 0)
+            return 0;
+        int32_t displacement{};
+        std::memcpy(&displacement, instruction.data() + displacementOffset, sizeof(displacement));
+        const uintptr_t next = anchor + instructionSize;
+        const uint64_t magnitude = displacement < 0
+            ? static_cast<uint64_t>(-int64_t(displacement))
+            : static_cast<uint64_t>(displacement);
+        if ((displacement < 0 && next < magnitude) ||
+            (displacement >= 0 && magnitude > UINTPTR_MAX - next))
+            return 0;
+        const uintptr_t target = displacement < 0
+            ? next - static_cast<uintptr_t>(magnitude)
+            : next + static_cast<uintptr_t>(magnitude);
+        if (target < image || target > imageEnd || storageSize > imageEnd - target ||
+            !MiniMapNative::IsMemoryRangeReadable(target, storageSize, alignment))
+            return 0;
+        return target;
+#else
+        (void)image;
+        (void)imageEnd;
+        (void)anchor;
+        (void)opcode;
+        (void)opcodeSize;
+        (void)displacementOffset;
+        (void)instructionSize;
+        (void)storageSize;
+        (void)alignment;
         return 0;
 #endif
     }

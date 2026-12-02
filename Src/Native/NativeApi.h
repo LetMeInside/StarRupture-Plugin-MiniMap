@@ -43,7 +43,6 @@ namespace SDK
     class UActorComponent;
     class UTextureRenderTarget2D;
     class UStaticMesh;
-    class USceneCaptureComponent2D;
     struct FTransform;
     enum class EMassFragmentAccess : uint8_t;
     enum class EMassFragmentPresence : uint8_t;
@@ -509,7 +508,11 @@ namespace MiniMapNative
     {
         using SubmitOrthographicFn = bool (*)(void*, void*, void*,
             const NativeOrthographicRenderRequest&);
+        using AllocateViewStateFn = void* (*)(void*) noexcept;
+        using DestroyViewStateFn = void (*)(void*) noexcept;
         SubmitOrthographicFn submitOrthographic = nullptr;
+        AllocateViewStateFn allocateViewState = nullptr;
+        DestroyViewStateFn destroyViewState = nullptr;
     };
 
 

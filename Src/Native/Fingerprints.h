@@ -3,6 +3,7 @@
 
 #include "../Services/RequiredScanner.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -80,13 +81,15 @@ namespace MiniMapFingerprints
         uintptr_t rendererFixedScreenPercentageConstruct = 0;
         uintptr_t rendererShowFlagOverride = 0;
         uintptr_t rendererGatherExtensions = 0;
-        uintptr_t rendererGetViewState = 0;
         uintptr_t rendererGetComponentScene = 0;
         uintptr_t rendererGetWorldSettings = 0;
         uintptr_t rendererStartPostProcess = 0;
-        uintptr_t rendererOverridePostProcess = 0;
         uintptr_t rendererEndPostProcess = 0;
         uintptr_t rendererEngineGlobal = 0;
+        uintptr_t rendererAddDrawTexturePass = 0;
+        uintptr_t rendererCreateRenderTarget = 0;
+        uintptr_t rendererRegisterExternalTexture = 0;
+        uintptr_t rendererNearClippingGlobal = 0;
         uintptr_t rendererEngineExtensionsAccess = 0;
         uintptr_t rendererViewInitOptionsConstruct = 0;
         uintptr_t rendererViewInitOptionsDestroy = 0;
@@ -287,8 +290,15 @@ namespace MiniMapFingerprints
         /** Copies the fully resolved renderer group into capture admission's temporary address set. */
         static void CopyRendererBindings(ResolvedAddresses& destination,
             const ResolvedAddresses& source);
-        /** Decodes and validates the renderer's RIP-relative GEngine storage in the main executable. */
-        static uintptr_t DecodeRendererEngineGlobal(uintptr_t anchor);
+        /** Decodes and validates a typed RIP-relative global reference in the main executable. */
+        static uintptr_t DecodeRendererGlobal(uintptr_t anchor, std::array<uint8_t, 4> opcode,
+            uint8_t opcodeSize, uint8_t displacementOffset, uint8_t instructionSize,
+            std::size_t storageSize, std::size_t alignment);
+        /** Resolves a validated RIP-relative instruction to its in-image storage target. */
+        static uintptr_t DecodeRendererGlobalTarget(uintptr_t image, uintptr_t imageEnd,
+            uintptr_t anchor, std::array<uint8_t, 4> opcode, uint8_t opcodeSize,
+            uint8_t displacementOffset, uint8_t instructionSize,
+            std::size_t storageSize, std::size_t alignment);
         /** Creates the supported layout contract after renderer function fingerprints resolve. */
         static RendererAbiLayout CreateRendererAbiLayout() noexcept;
         /** Reads the native view constructor's derived options-member displacements. */

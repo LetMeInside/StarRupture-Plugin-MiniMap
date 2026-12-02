@@ -534,7 +534,7 @@ namespace Services::Map::Terrain
         void SubmitPendingImageProcessing();
         /** Admits owned color and optional scene-depth buffers to the sole CPU worker. */
         bool TrySubmitImageProcessing(std::unique_ptr<std::uint16_t[]>&& pixels, std::size_t pixelCount,
-            std::unique_ptr<std::uint16_t[]>&& sceneDepthPixels, std::size_t sceneDepthPixelCount);
+            std::unique_ptr<float[]>&& sceneDepthPixels, std::size_t sceneDepthPixelCount);
         /** Accepts a worker result only when its request and gameplay generation are still current. */
         void AcceptCompletedImageProcessing();
         /** Confirms one pending service capture still belongs to the worker's returned session identity. */

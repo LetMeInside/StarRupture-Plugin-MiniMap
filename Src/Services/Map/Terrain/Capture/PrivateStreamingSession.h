@@ -63,7 +63,7 @@ namespace Services::Map::Terrain::Capture
         /** Moves completed retired RGBA16F pixels out of the capture owner once. */
         std::unique_ptr<std::uint16_t[]> TakeProcessingPixels(std::size_t& elementCount) noexcept;
         /** Moves matching depth samples out of the same retired capture operation. */
-        std::unique_ptr<std::uint16_t[]> TakeProcessingDepthPixels(std::size_t& elementCount) noexcept;
+        std::unique_ptr<float[]> TakeProcessingDepthPixels(std::size_t& pixelCount) noexcept;
         /** Publishes one worker result while this admitted capture remains eligible. */
         bool CompleteImageProcessing(std::shared_ptr<const TerrainImage> image, std::string failureReason);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -219,7 +219,7 @@ namespace Services::Map::Terrain::Capture
         std::shared_ptr<const TerrainImage> completedImage_;
         std::unique_ptr<std::uint16_t[]> processingPixels_;
         std::size_t processingPixelCount_ = 0;
-        std::unique_ptr<std::uint16_t[]> processingDepthPixels_;
+        std::unique_ptr<float[]> processingDepthPixels_;
         std::size_t processingDepthPixelCount_ = 0;
         CaptureResultStatus captureResultStatus_ = CaptureResultStatus::None;
         std::string captureResultReason_;
