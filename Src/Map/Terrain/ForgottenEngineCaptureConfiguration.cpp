@@ -122,6 +122,7 @@ namespace MiniMapTerrainSource
         definition.Exposure.AutoExposureBias = 2.5999973;
         definition.Exposure.ApplyPhysicalCameraExposure = false;
         definition.Exposure.EnableEyeAdaptation = true;
+        definition.AtmosphericSunlightIntensityMultiplier = 0.05f;
         definition.IsolateFloorBySceneDepth = true;
         return definition;
     }

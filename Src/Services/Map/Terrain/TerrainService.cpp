@@ -560,6 +560,9 @@ namespace Services::Map::Terrain
                 std::isfinite(definition.Exposure.AutoExposureBias));
         if (!validExposure)
             return false;
+        if (!std::isfinite(definition.AtmosphericSunlightIntensityMultiplier) ||
+            definition.AtmosphericSunlightIntensityMultiplier < 0.0f)
+            return false;
         for (std::size_t index = 0; index < definition.AdditionalPrivateWorldSubsystemClasses.size(); ++index)
         {
             const auto* subsystemClass = definition.AdditionalPrivateWorldSubsystemClasses[index];
@@ -1028,6 +1031,7 @@ namespace Services::Map::Terrain
             left.TargetGrids == right.TargetGrids &&
             left.ActivatedDataLayerAssets == right.ActivatedDataLayerAssets &&
             left.AdditionalPrivateWorldSubsystemClasses == right.AdditionalPrivateWorldSubsystemClasses &&
+            left.AtmosphericSunlightIntensityMultiplier == right.AtmosphericSunlightIntensityMultiplier &&
             leftBounds.Minimum.X == rightBounds.Minimum.X && leftBounds.Minimum.Y == rightBounds.Minimum.Y &&
             leftBounds.Minimum.Z == rightBounds.Minimum.Z && leftBounds.Maximum.X == rightBounds.Maximum.X &&
             leftBounds.Maximum.Y == rightBounds.Maximum.Y && leftBounds.Maximum.Z == rightBounds.Maximum.Z;

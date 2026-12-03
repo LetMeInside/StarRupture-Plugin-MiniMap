@@ -56,20 +56,21 @@ namespace Services::Map::Terrain::Capture
             std::size_t BoundsExcluded = 0;
             std::size_t HLODExcluded = 0;
         };
+        /** Carries a borrowed unique private atmospheric sun candidate from one synchronous native census. */
+        struct AtmosphericSunDiscovery final
+        {
+            bool DirectionalLightTypeResolved = false;
+            std::size_t EligibleCandidateCount = 0;
+            SDK::UDirectionalLightComponent* Candidate = nullptr;
+        };
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Summarizes native actor and component initialization for one level. */
         struct ActorInitializationDiagnostics final
         {
-            /** Owns formatted values; borrowed candidate pointers remain only through the synchronous census call. */
+            /** Owns formatted values and retains no actor, component, or world pointers. */
             struct DirectionalLightRecord final
             {
                 std::string Detail;
-                /** Borrowed candidate identity, populated only for one eligible light during the synchronous census. */
-                const SDK::UWorld* CandidateWorld = nullptr;
-                const SDK::ULevel* CandidateLevel = nullptr;
-                const SDK::AActor* CandidateActor = nullptr;
-                const SDK::UActorComponent* CandidateComponent = nullptr;
-                const SDK::UDirectionalLightComponent* SuppressionCandidate = nullptr;
             };
             std::uint32_t ActorCount = 0;
             std::uint32_t InitializedActorCount = 0;
@@ -99,13 +100,13 @@ namespace Services::Map::Terrain::Capture
         static bool RouteActorInitialization(SDK::ULevel* level);
         /** Returns this borrowed level's native routing completion state without changing initialization flags. */
         static bool IsActorInitializationComplete(const SDK::ULevel* level);
+        /** Finds uniquely eligible atmospheric suns in the caller's full borrowed private-world level snapshot. */
+        static AtmosphericSunDiscovery DiscoverAtmosphericSun(SDK::UWorld* privateWorld,
+            const std::vector<SDK::ULevel*>& residentLevels, bool requireRenderState);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Returns initialization counts and copied directional-light details for one private resident level. */
         static ActorInitializationDiagnostics GetActorInitializationDiagnostics(const SDK::ULevel* level,
             const SDK::UWorld* privateWorld);
-        /** Revalidates native ownership, registration and render state immediately before diagnostic suppression. */
-        static bool IsDirectionalLightCandidateReadyInPrivateWorld(const SDK::UWorld* retainedWorld,
-            const ActorInitializationDiagnostics::DirectionalLightRecord& candidate);
 #endif
         /** Preserves the native component creation guard for a missing or tearing-down world. */
         static bool CanCreateComponentInWorld(const SDK::UWorld* world);
@@ -151,12 +152,22 @@ namespace Services::Map::Terrain::Capture
             const SDK::UClass* niagaraClass,
             std::vector<SDK::UActorComponent*>& ownedComponents,
             std::vector<NiagaraComponentCandidate>& candidates);
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Resolves the typed SDK class once before the native component traversal. */
         static const SDK::UClass* ResolveDirectionalLightClass();
         /** Checks one borrowed SDK component against the pre-resolved directional class. */
         static bool IsDirectionalLightComponent(const SDK::UActorComponent* component,
             const SDK::UClass* directionalLightClass);
+        /** Checks generated SDK atmosphere-sun properties after native ownership and readiness validation. */
+        static bool IsAtmosphericSunComponent(const SDK::UDirectionalLightComponent* light);
+        /** Counts eligible suns on one directly owned actor using its native component inventory. */
+        static void CountAtmosphericSunComponents(const UWorld* privateWorld, const ULevel* level,
+            const AActor* actor, const SDK::UClass* directionalLightClass,
+            const std::vector<SDK::UActorComponent*>& components, bool requireRenderState,
+            AtmosphericSunDiscovery& discovery);
+        /** Checks the retained native ownership chain and excludes class defaults and archetypes. */
+        static bool HasExclusivePrivateWorldOwnership(const UWorld* privateWorld, const ULevel* level,
+            const AActor* actor, const UActorComponent* component);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Formats a matched light from borrowed SDK objects and copied native ownership observations. */
         static void AppendDirectionalLightDiagnostic(ActorInitializationDiagnostics::DirectionalLightRecord& record,
             const SDK::UWorld* privateWorld, const SDK::ULevel* level, const SDK::AActor* actor,
@@ -179,9 +190,6 @@ namespace Services::Map::Terrain::Capture
         static const char* GetDirectionalLightIntensityUnitName(const SDK::UDirectionalLightComponent* light);
         /** Returns the diagnostic label for one SDK component mobility. */
         static const char* GetDirectionalLightMobilityName(const SDK::UDirectionalLightComponent* light);
-        /** Checks the retained native ownership chain and excludes class defaults and archetypes. */
-        static bool HasExclusivePrivateWorldOwnership(const UWorld* privateWorld, const ULevel* level,
-            const AActor* actor, const UActorComponent* component);
 #endif
         /** Builds the native source query using provider grids, the conservative sphere and copied layer names. */
         static void ConfigureCellQuery(void* querySource, const PrivateStreamingDefinition& definition,

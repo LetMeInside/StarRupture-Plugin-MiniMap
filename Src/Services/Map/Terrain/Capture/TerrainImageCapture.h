@@ -61,6 +61,11 @@ namespace Services::Map::Terrain::Capture
         std::unique_ptr<float[]> TakeProcessingDepthPixels(std::size_t& pixelCount) noexcept;
         /** Reports whether this operation requires its paired scene-depth result. */
         bool RequiresDepthIsolation() const noexcept { return definition_.IsolateFloorBySceneDepth; }
+        /** Identifies the next advance that would submit final color and depth after warm-up. */
+        bool IsFinalSubmissionPending() const noexcept
+        {
+            return status_ == Status::WarmingUp && warmupSubmissions_ >= kCaptureWarmupSubmissionCount;
+        }
 
     private:
         friend class ::Services::Map::Terrain::TerrainService;

@@ -217,6 +217,8 @@ namespace Services::Map::Terrain
             std::array<std::uint8_t, 3> OpaqueBackground{0, 0, 0};
             /** Capture-local exposure inputs supplied by the owning game's integration. */
             ExposureConfiguration Exposure;
+            /** Scales private-world atmospheric sun intensity; one preserves native lighting without mutation. */
+            float AtmosphericSunlightIntensityMultiplier = 1.0f;
             /** Keeps the original Z slab as the floor selector while extending native orthographic rendering depth. */
             bool IsolateFloorBySceneDepth = false;
             // Empty preserves the current unmasked capture; otherwise pixels use the boxes' world-space union.

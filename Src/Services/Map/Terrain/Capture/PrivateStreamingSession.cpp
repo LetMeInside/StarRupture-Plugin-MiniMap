@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstring>
 #include <exception>
+#include <limits>
 #include <string_view>
 #include <utility>
 
@@ -163,6 +164,10 @@ namespace Services::Map::Terrain::Capture
             return RejectAdmission(rejectionReason, "gameplay-world-unavailable");
         if (!generation)
             return RejectAdmission(rejectionReason, "gameplay-generation-invalid");
+        const float atmosphericSunlightIntensityMultiplier =
+            residencyDefinition.AtmosphericSunlightIntensityMultiplier;
+        if (!std::isfinite(atmosphericSunlightIntensityMultiplier) || atmosphericSunlightIntensityMultiplier < 0.0f)
+            return RejectAdmission(rejectionReason, "private-atmospheric-sunlight-multiplier-invalid");
         if (!IsDefinitionValid(definition))
             return RejectAdmission(rejectionReason, "converted-streaming-definition-invalid");
         auto originalWorldPackage = residencyDefinition.OriginalWorldPackage;
@@ -194,6 +199,8 @@ namespace Services::Map::Terrain::Capture
         activatedDataLayerAssets_ = std::move(activatedDataLayerAssets);
         additionalPrivateWorldSubsystemClasses_ = std::move(additionalPrivateWorldSubsystemClasses);
         streamingBounds_ = streamingBounds;
+        _atmosphericSunlightIntensityMultiplier = atmosphericSunlightIntensityMultiplier;
+        _atmosphericSunlightConfigured = _atmosphericSunlightIntensityMultiplier == 1.0f;
         gameplayWorld_ = gameplayWorld;
         generation_ = generation;
         status_ = Status::LoadingRoot;
@@ -226,6 +233,7 @@ namespace Services::Map::Terrain::Capture
         return originalWorldPackage_ == definition.OriginalWorldPackage &&
             targetGridNames_ == definition.TargetGrids &&
             activatedDataLayerAssets_ == definition.ActivatedDataLayerAssets &&
+            _atmosphericSunlightIntensityMultiplier == definition.AtmosphericSunlightIntensityMultiplier &&
             left.Minimum.X == right.Minimum.X && left.Minimum.Y == right.Minimum.Y &&
             left.Minimum.Z == right.Minimum.Z && left.Maximum.X == right.Maximum.X &&
             left.Maximum.Y == right.Maximum.Y && left.Maximum.Z == right.Maximum.Z;
@@ -274,6 +282,11 @@ namespace Services::Map::Terrain::Capture
             return RejectAdmission(rejectionReason, "capture-residency-definition-mismatch");
         if (!HasRequiredCells())
             return RejectAdmission(rejectionReason, "required-private-cells-no-longer-ready");
+        if (!IsAtmosphericSunlightCurrent())
+        {
+            Fail("Configured private atmospheric sunlight changed before capture submission.");
+            return RejectAdmission(rejectionReason, "private-atmospheric-sunlight-changed");
+        }
         return true;
     }
 
@@ -397,6 +410,8 @@ namespace Services::Map::Terrain::Capture
     {
         if (!capture_)
             return;
+        if (!retirementRequested_ && capture_->IsFinalSubmissionPending() && !IsAtmosphericSunlightCurrent())
+            Fail("Configured private atmospheric sunlight changed before final renderer submission.");
         if (retirementRequested_)
             capture_->RequestRetirement();
         capture_->Advance();
@@ -1257,6 +1272,20 @@ namespace Services::Map::Terrain::Capture
         return true;
     }
 
+    /** Copies every current private-world level pointer without retaining the borrowed inventory. */
+    std::vector<SDK::ULevel*> PrivateStreamingSession::GetResidentLevels() const
+    {
+        std::vector<SDK::ULevel*> residentLevels;
+        if (!world_)
+            return residentLevels;
+        for (auto* level : world_->Levels)
+        {
+            if (level)
+                residentLevels.push_back(level);
+        }
+        return residentLevels;
+    }
+
     /** Skips native-complete levels and times actual calls for the activated level. */
     bool PrivateStreamingSession::AdvanceLevelActorInitialization(SDK::ULevel* level)
     {
@@ -1283,6 +1312,88 @@ namespace Services::Map::Terrain::Capture
         return complete && status_ != Status::Retiring;
     }
 
+    /** Applies the configured multiplier once to the uniquely validated private-world atmospheric sun. */
+    bool PrivateStreamingSession::ConfigureAtmosphericSunlight()
+    {
+        const float notAvailable = (std::numeric_limits<float>::quiet_NaN)();
+        const auto residentLevels = GetResidentLevels();
+        const auto discovery = PrivateWorldNative::DiscoverAtmosphericSun(world_, residentLevels, true);
+        float originalIntensity = notAvailable;
+        float requestedIntensity = notAvailable;
+        float observedIntensity = notAvailable;
+        SDK::UDirectionalLightComponent* light = discovery.Candidate;
+        bool visible = light && light->bVisible;
+        const char* result = "candidate_missing_or_ambiguous";
+        if (discovery.DirectionalLightTypeResolved && discovery.EligibleCandidateCount == 1 && light)
+        {
+            originalIntensity = light->Intensity;
+            const double requested = static_cast<double>(originalIntensity) *
+                static_cast<double>(_atmosphericSunlightIntensityMultiplier);
+            if (!std::isfinite(originalIntensity) || originalIntensity < 0.0f || !std::isfinite(requested) ||
+                requested < 0.0 || requested > static_cast<double>((std::numeric_limits<float>::max)()))
+                result = "intensity_out_of_range";
+            else
+            {
+                requestedIntensity = static_cast<float>(requested);
+                if (_atmosphericSunlightIntensityMultiplier > 0.0f && !light->bVisible)
+                    light->SetVisibility(true, false);
+                light->SetIntensity(requestedIntensity);
+                observedIntensity = light->Intensity;
+                visible = light->bVisible;
+                const bool visibilityAccepted = _atmosphericSunlightIntensityMultiplier == 0.0f || visible;
+                if (observedIntensity == requestedIntensity && visibilityAccepted)
+                {
+                    _originalAtmosphericSunlightIntensity = originalIntensity;
+                    _configuredAtmosphericSunlightIntensity = requestedIntensity;
+                    _atmosphericSunlightConfigured = true;
+                    result = "configured";
+                }
+                else
+                    result = "setter_result_not_accepted";
+            }
+        }
+        LogAtmosphericSunlightConfiguration(discovery.EligibleCandidateCount, originalIntensity,
+            requestedIntensity, observedIntensity, visible, result);
+        return _atmosphericSunlightConfigured;
+    }
+
+    /** Rechecks candidate uniqueness, private ownership, intensity and positive-multiplier visibility. */
+    bool PrivateStreamingSession::IsAtmosphericSunlightCurrent()
+    {
+        if (_atmosphericSunlightIntensityMultiplier == 1.0f)
+            return true;
+        const float notAvailable = (std::numeric_limits<float>::quiet_NaN)();
+        const auto residentLevels = GetResidentLevels();
+        const auto discovery = PrivateWorldNative::DiscoverAtmosphericSun(world_, residentLevels,
+            _configuredAtmosphericSunlightIntensity != 0.0f);
+        auto* light = discovery.Candidate;
+        const float observedIntensity = light ? light->Intensity : notAvailable;
+        const bool visible = light && light->bVisible;
+        const bool current = _atmosphericSunlightConfigured && discovery.DirectionalLightTypeResolved &&
+            discovery.EligibleCandidateCount == 1 && light &&
+            observedIntensity == _configuredAtmosphericSunlightIntensity &&
+            (_atmosphericSunlightIntensityMultiplier == 0.0f || visible);
+        if (!current)
+            LogAtmosphericSunlightConfiguration(discovery.EligibleCandidateCount,
+                _originalAtmosphericSunlightIntensity, _configuredAtmosphericSunlightIntensity,
+                observedIntensity, visible, "configured_intensity_changed");
+        return current;
+    }
+
+    /** Reports one compact initial result or the first unexpected pre-render change. */
+    void PrivateStreamingSession::LogAtmosphericSunlightConfiguration(std::size_t candidateCount,
+        float originalIntensity, float requestedIntensity, float observedIntensity, bool visible,
+        const char* result) const
+    {
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                "MiniMap: private atmospheric sunlight candidates=%llu originalLux=%.6g multiplier=%.6g "
+                "requestedLux=%.6g observedLux=%.6g visible=%u result=%s",
+                static_cast<unsigned long long>(candidateCount), originalIntensity,
+                _atmosphericSunlightIntensityMultiplier, requestedIntensity, observedIntensity,
+                visible ? 1u : 0u, result);
+    }
+
     /** Resolves the generated SDK class for native resident-level Niagara traversal. */
     const SDK::UClass* PrivateWorldNative::ResolveNiagaraComponentClass()
     {
@@ -1290,21 +1401,27 @@ namespace Services::Map::Terrain::Capture
         return niagaraComponentClass;
     }
 
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    /** Resolves the generated SDK class used by the one resident-level directional-light census. */
+    /** Resolves the generated directional-light class in the SDK-only session translation unit. */
     const SDK::UClass* PrivateWorldNative::ResolveDirectionalLightClass()
     {
         static const auto* directionalLightClass = SDK::UDirectionalLightComponent::StaticClass();
         return directionalLightClass;
     }
 
-    /** Checks one borrowed component against the class resolved before native component traversal. */
+    /** Checks a borrowed SDK component against the generated directional-light class. */
     bool PrivateWorldNative::IsDirectionalLightComponent(const SDK::UActorComponent* component,
         const SDK::UClass* directionalLightClass)
     {
         return component && directionalLightClass && component->IsA(directionalLightClass);
     }
 
+    /** Checks the generated SDK atmosphere-sun selection properties for a typed light component. */
+    bool PrivateWorldNative::IsAtmosphericSunComponent(const SDK::UDirectionalLightComponent* light)
+    {
+        return light && light->bAtmosphereSunLight && light->AtmosphereSunLightIndex == 0;
+    }
+
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
     /** Copies SDK identity and property values into the temporary diagnostic record. */
     void PrivateWorldNative::AppendDirectionalLightDiagnostic(
         ActorInitializationDiagnostics::DirectionalLightRecord& record, const SDK::UWorld* privateWorld,
@@ -1315,15 +1432,6 @@ namespace Services::Map::Terrain::Capture
         AppendDirectionalLightIdentity(record.Detail, privateWorld, level, actor, component, light,
             exclusivelyPrivate, registered, renderState);
         AppendDirectionalLightProperties(record.Detail, light);
-        if (exclusivelyPrivate && registered && renderState && light->bAtmosphereSunLight &&
-            light->AtmosphereSunLightIndex == 0)
-        {
-            record.CandidateWorld = privateWorld;
-            record.CandidateLevel = level;
-            record.CandidateActor = actor;
-            record.CandidateComponent = component;
-            record.SuppressionCandidate = light;
-        }
     }
 
     /** Formats object paths and copied native ownership, registration and render-state observations. */
@@ -1462,59 +1570,6 @@ namespace Services::Map::Terrain::Capture
             values.DirectionalLights.end());
     }
 
-    /** Requires one private registered atmospheric sun before applying its requested visibility. */
-    bool PrivateStreamingSession::SetUniqueAtmosphericDirectionalLightVisibility(
-        const std::vector<PrivateWorldNative::ActorInitializationDiagnostics::DirectionalLightRecord>& lights,
-        bool visible) const
-    {
-        const PrivateWorldNative::ActorInitializationDiagnostics::DirectionalLightRecord* selectedCandidate = nullptr;
-        std::uint32_t eligibleCandidateCount = 0;
-        for (const auto& directionalLight : lights)
-        {
-            if (!directionalLight.SuppressionCandidate)
-                continue;
-            selectedCandidate = &directionalLight;
-            ++eligibleCandidateCount;
-        }
-        const char* visibilityResult = "not_changed";
-        const char* visibilityReason = "no_eligible_candidate";
-        const char* visibilityAfter = "not_applicable";
-        bool visibilitySet = false;
-        if (eligibleCandidateCount == 1)
-        {
-            const auto* light = selectedCandidate->SuppressionCandidate;
-            if (!light->bAtmosphereSunLight || light->AtmosphereSunLightIndex != 0)
-                visibilityReason = "candidate_properties_changed";
-            else if (!PrivateWorldNative::IsDirectionalLightCandidateReadyInPrivateWorld(world_, *selectedCandidate))
-                visibilityReason = "private_world_ownership_or_readiness_revalidation_failed";
-            else
-            {
-                if (light->bVisible != visible)
-                {
-                    auto* mutableLight = const_cast<SDK::UDirectionalLightComponent*>(light);
-                    mutableLight->SetVisibility(visible, false);
-                }
-                visibilityAfter = light->bVisible ? "true" : "false";
-                visibilitySet = light->bVisible == visible;
-                visibilityResult = visibilitySet ? (visible ? "visibility_enabled" : "visibility_disabled")
-                    : "visibility_update_not_observed";
-                visibilityReason = visibilitySet ? "unique_valid_candidate" : "visibility_update_not_observed";
-            }
-        }
-        else if (eligibleCandidateCount > 1)
-            visibilityReason = "multiple_eligible_candidates";
-        if (auto* log = MiniMap::Services::TryLog())
-        {
-            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                "MiniMap: private atmospheric sun visibility candidates=%u requested=%u result=%s reason=%s "
-                "visibilityAfter=%s selected=%s",
-                static_cast<unsigned>(eligibleCandidateCount), visible ? 1u : 0u,
-                visibilityResult, visibilityReason, visibilityAfter,
-                eligibleCandidateCount == 1 ? selectedCandidate->Detail.c_str() : "<none-or-ambiguous>");
-        }
-        return visibilitySet;
-    }
-
     /** Emits one summary and all copied directional-light records after routing completes. */
     void PrivateStreamingSession::LogActorInitializationDiagnostics() const
     {
@@ -1524,7 +1579,6 @@ namespace Services::Map::Terrain::Capture
             if (level && level->OwningWorld == world_ && PrivateWorldNative::IsLevelReady(level))
                 AccumulateActorInitializationDiagnostics(level, world_, totals);
         }
-        SetUniqueAtmosphericDirectionalLightVisibility(totals.DirectionalLights, false);
         const auto elapsed = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - actorInitializationStarted_).count();
         if (auto* log = MiniMap::Services::TryLog())
@@ -1679,12 +1733,7 @@ namespace Services::Map::Terrain::Capture
             SubmitDeferredWorldWork();
             return;
         }
-        std::vector<SDK::ULevel*> residentLevels;
-        for (auto* level : world_->Levels)
-        {
-            if (level)
-                residentLevels.push_back(level);
-        }
+        auto residentLevels = GetResidentLevels();
         auto candidates = PrivateWorldNative::FindResidentNiagaraComponents(world_, residentLevels,
             source_ ? source_->GetOwner() : nullptr);
         niagara_.Begin(std::move(candidates));
@@ -1720,12 +1769,7 @@ namespace Services::Map::Terrain::Capture
         auto* component = niagara_.GetNextComponent();
         if (component)
         {
-            std::vector<SDK::ULevel*> residentLevels;
-            for (auto* level : world_->Levels)
-            {
-                if (level)
-                    residentLevels.push_back(level);
-            }
+            auto residentLevels = GetResidentLevels();
             if (!PrivateWorldNative::IsResidentNiagaraComponent(world_,
                 source_ ? source_->GetOwner() : nullptr, residentLevels,
                 reinterpret_cast<SDK::UActorComponent*>(component)))
@@ -1871,6 +1915,25 @@ namespace Services::Map::Terrain::Capture
 #endif
                 SubmitDeferredWorldWork();
             }
+            return;
+        }
+        if (_atmosphericSunlightIntensityMultiplier != 1.0f && !_atmosphericSunlightConfigured)
+        {
+            if (!ConfigureAtmosphericSunlight())
+            {
+                Fail("Private atmospheric sunlight configuration was not accepted.");
+                return;
+            }
+            MiniMapNative::Get()->captureAdmission.sendEndOfFrame(world_);
+            if (status_ == Status::Retiring)
+                return;
+            native_.BeginFence();
+            status_ = Status::SubmittingDeferredWork;
+            return;
+        }
+        if (!IsAtmosphericSunlightCurrent())
+        {
+            Fail("Private atmospheric sunlight changed before capture readiness.");
             return;
         }
         status_ = Status::Ready;

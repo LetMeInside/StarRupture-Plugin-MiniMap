@@ -191,6 +191,15 @@ namespace Services::Map::Terrain::Capture
         void AdvanceResidencyReadiness();
         /** Routes visible, registered private levels and reports native completion or interruption. */
         bool AdvanceResidentLevelActorInitialization();
+        /** Copies the current full SDK-side private-world level inventory for one synchronous native operation. */
+        std::vector<SDK::ULevel*> GetResidentLevels() const;
+        /** Applies configured sun intensity after deferred residency work and before capture warm-up. */
+        bool ConfigureAtmosphericSunlight();
+        /** Revalidates the unique private sun and its configured value before final rendering. */
+        bool IsAtmosphericSunlightCurrent();
+        /** Emits one concise configuration or unexpected-change record. */
+        void LogAtmosphericSunlightConfiguration(std::size_t candidateCount, float originalIntensity,
+            float requestedIntensity, float observedIntensity, bool visible, const char* result) const;
         /** Advances eligible Niagara systems and submits render updates when complete. */
         void AdvanceNiagaraPreparation();
         /** Submits private-world end-of-frame work and begins the existing render fence. */
@@ -213,10 +222,6 @@ namespace Services::Map::Terrain::Capture
         void LogNiagaraPreparationStart() const;
         /** Logs why a Niagara/readiness phase returned to streaming. */
         void LogNiagaraPhaseFallback(const char* phase, const char* reason);
-        /** Changes one uniquely eligible atmospheric sun from a synchronous private-world census. */
-        bool SetUniqueAtmosphericDirectionalLightVisibility(
-            const std::vector<PrivateWorldNative::ActorInitializationDiagnostics::DirectionalLightRecord>& lights,
-            bool visible) const;
         /** Reports phase changes promptly and throttles repeated observations of the same phase. */
         void ReportProgress(std::string_view phase);
         /** Adds one private level's initialization and directional-light observations to the totals. */
@@ -280,6 +285,10 @@ namespace Services::Map::Terrain::Capture
         std::vector<std::string> activatedDataLayerAssets_;
         std::vector<SDK::UClass*> additionalPrivateWorldSubsystemClasses_;
         ITerrainDataProvider::Bounds streamingBounds_;
+        float _atmosphericSunlightIntensityMultiplier = 1.0f;
+        float _originalAtmosphericSunlightIntensity = 0.0f;
+        float _configuredAtmosphericSunlightIntensity = 0.0f;
+        bool _atmosphericSunlightConfigured = false;
         std::unique_ptr<PackageLoadOperation> rootLoad_;
         std::unique_ptr<TerrainImageCapture> capture_;
         std::shared_ptr<const TerrainImage> completedImage_;

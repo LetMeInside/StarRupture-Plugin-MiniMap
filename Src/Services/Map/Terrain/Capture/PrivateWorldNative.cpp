@@ -161,20 +161,7 @@ namespace Services::Map::Terrain::Capture
         }
         return diagnostics;
     }
-
-    /** Rechecks the native ownership chain, registration and render state before changing a candidate. */
-    bool PrivateWorldNative::IsDirectionalLightCandidateReadyInPrivateWorld(const SDK::UWorld* retainedWorld,
-        const ActorInitializationDiagnostics::DirectionalLightRecord& candidate)
-    {
-        const auto* nativeRetainedWorld = reinterpret_cast<const UWorld*>(retainedWorld);
-        const auto* nativeCandidateWorld = reinterpret_cast<const UWorld*>(candidate.CandidateWorld);
-        const auto* nativeLevel = reinterpret_cast<const ULevel*>(candidate.CandidateLevel);
-        const auto* nativeActor = reinterpret_cast<const AActor*>(candidate.CandidateActor);
-        const auto* nativeComponent = reinterpret_cast<const UActorComponent*>(candidate.CandidateComponent);
-        return nativeCandidateWorld == nativeRetainedWorld &&
-            HasExclusivePrivateWorldOwnership(nativeCandidateWorld, nativeLevel, nativeActor, nativeComponent) &&
-            nativeComponent->IsRegistered() && nativeComponent->IsRenderStateCreated();
-    }
+#endif
 
     /** Requires direct ownership by this private world's level and excludes templates and archetypes. */
     bool PrivateWorldNative::HasExclusivePrivateWorldOwnership(const UWorld* privateWorld, const ULevel* level,
@@ -185,7 +172,64 @@ namespace Services::Map::Terrain::Capture
             !actor->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject) &&
             !component->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject);
     }
-#endif
+
+    /** Searches ready levels and returns a borrowed candidate only after strict private ownership checks. */
+    PrivateWorldNative::AtmosphericSunDiscovery PrivateWorldNative::DiscoverAtmosphericSun(
+        SDK::UWorld* privateWorld, const std::vector<SDK::ULevel*>& residentLevels,
+        bool requireRenderState)
+    {
+        AtmosphericSunDiscovery discovery;
+        auto* nativeWorld = reinterpret_cast<UWorld*>(privateWorld);
+        if (!nativeWorld)
+            return discovery;
+        const auto* directionalLightClass = ResolveDirectionalLightClass();
+        discovery.DirectionalLightTypeResolved = directionalLightClass != nullptr;
+        if (!directionalLightClass)
+            return discovery;
+        std::vector<SDK::UActorComponent*> ownedComponents;
+        for (SDK::ULevel* sdkLevel : residentLevels)
+        {
+            auto* nativeLevel = reinterpret_cast<ULevel*>(sdkLevel);
+            if (!nativeLevel || nativeLevel->OwningWorld != nativeWorld ||
+                !IsLevelReady(reinterpret_cast<const SDK::ULevel*>(nativeLevel)))
+                continue;
+            for (const auto& actorReference : nativeLevel->Actors)
+            {
+                const AActor* nativeActor = actorReference.Get();
+                if (!nativeActor || nativeActor->GetOuter() != nativeLevel ||
+                    nativeActor->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject))
+                    continue;
+                ownedComponents.clear();
+                AppendOwnedComponents(nativeActor, ownedComponents);
+                CountAtmosphericSunComponents(nativeWorld, nativeLevel, nativeActor, directionalLightClass,
+                    ownedComponents, requireRenderState, discovery);
+            }
+        }
+        return discovery;
+    }
+
+    /** Counts only registered, render-ready index-zero atmospheric suns owned by this private world. */
+    void PrivateWorldNative::CountAtmosphericSunComponents(const UWorld* privateWorld, const ULevel* level,
+        const AActor* actor, const SDK::UClass* directionalLightClass,
+        const std::vector<SDK::UActorComponent*>& components, bool requireRenderState,
+        AtmosphericSunDiscovery& discovery)
+    {
+        for (auto* sdkComponent : components)
+        {
+            const auto* nativeComponent = reinterpret_cast<const UActorComponent*>(sdkComponent);
+            if (!IsDirectionalLightComponent(sdkComponent, directionalLightClass) || !nativeComponent ||
+                !HasExclusivePrivateWorldOwnership(privateWorld, level, actor, nativeComponent) ||
+                !nativeComponent->IsRegistered() ||
+                (requireRenderState && !nativeComponent->IsRenderStateCreated()))
+                continue;
+            auto* light = reinterpret_cast<SDK::UDirectionalLightComponent*>(sdkComponent);
+            if (!IsAtmosphericSunComponent(light))
+                continue;
+            ++discovery.EligibleCandidateCount;
+            if (discovery.EligibleCandidateCount == 1)
+                discovery.Candidate = light;
+        }
+    }
 
     /** Checks the native world state before direct component construction or registration. */
     bool PrivateWorldNative::CanCreateComponentInWorld(const SDK::UWorld* world)
