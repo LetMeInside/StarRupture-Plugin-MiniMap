@@ -83,8 +83,16 @@ def make_overlay(unreal_root: Path, output_path: Path) -> None:
         raise ValueError("The original non-abstract registration macro was unexpectedly changed")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(generated, encoding="utf-8", newline="\n")
-    print("Generated checked UE 5.6.1 UnifiedError declaration overlay (3 type IDs).")
+    generated_bytes = generated.encode("utf-8")
+    try:
+        existing_bytes = output_path.read_bytes()
+    except FileNotFoundError:
+        existing_bytes = None
+    changed = existing_bytes != generated_bytes
+    if changed:
+        output_path.write_bytes(generated_bytes)
+    action = "Generated" if changed else "Verified current"
+    print(f"{action} checked UE 5.6.1 UnifiedError declaration overlay (3 type IDs).")
 
 
 def main() -> int:

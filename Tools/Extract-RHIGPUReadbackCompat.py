@@ -149,8 +149,16 @@ def generate(unreal_root: Path, output_path: Path) -> None:
         )
     )
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(generated, encoding="utf-8", newline="\n")
-    print("Generated pinned UE 5.6.1 readback compatibility header (2 classes).")
+    generated_bytes = generated.encode("utf-8")
+    try:
+        existing_bytes = output_path.read_bytes()
+    except FileNotFoundError:
+        existing_bytes = None
+    changed = existing_bytes != generated_bytes
+    if changed:
+        output_path.write_bytes(generated_bytes)
+    action = "Generated" if changed else "Verified current"
+    print(f"{action} pinned UE 5.6.1 readback compatibility header (2 classes).")
 
 
 def main() -> int:
