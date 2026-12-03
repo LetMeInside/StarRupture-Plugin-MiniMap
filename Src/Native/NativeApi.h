@@ -570,14 +570,14 @@ namespace MiniMapNative
     /** Owns typed binding publication only; consumers independently own native resources and hooks. */
     struct NativeApi
     {
-        /** Publishes the entire admission-prerequisite group without resetting common bindings.
-         * Called only during the borrowed load-scanner callback, before any private operation.
+        /** Publishes capture, renderer, and package-load contracts as one required NativeApi transaction.
+         * Called only from Initialize before NativeApi becomes visible to consumers.
          */
         static bool PublishCaptureAdmission(
             const MiniMapFingerprints::ResolvedAddresses& addresses,
             const char** failureReason = nullptr) noexcept;
 
-        /** Publishes checked-delegate dependencies as part of the same declared feature verdict. */
+        /** Publishes checked-delegate dependencies inside the plugin-wide native binding transaction. */
         static bool PublishPackageLoad(
             const MiniMapFingerprints::ResolvedAddresses& addresses,
             const char** failureReason = nullptr) noexcept;

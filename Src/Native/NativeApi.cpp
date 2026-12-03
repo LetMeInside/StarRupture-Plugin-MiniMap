@@ -1,4 +1,4 @@
-// Implements native binding publication and preserves independent common binding failure semantics.
+// Publishes every required native binding contract before exposing NativeApi to plugin consumers.
 #if defined(MODLOADER_CLIENT_BUILD)
 
 #include "NativeApi.h"
@@ -525,18 +525,31 @@ namespace MiniMapNative
         // No script-struct discovery belongs in the gameplay numerical adapter.
         g_nativeApi.splinePayload.payloadType =
             reinterpret_cast<MassApi::StaticStructFn>(addresses.splineActorPayloadStaticStruct)();
-        if (!g_nativeApi.splinePayload.payloadType) return false;
+        if (!g_nativeApi.splinePayload.payloadType)
+        {
+            Shutdown();
+            return false;
+        }
 
         g_bindingsInitialized = true;
 
+        const char* failureReason = nullptr;
+        if (!NativeApi::PublishCaptureAdmission(addresses, &failureReason))
+        {
+            LOG_ERROR("MiniMap: required native binding publication failed: %s",
+                failureReason ? failureReason : "unspecified capture, renderer, or package-load contract failure");
+            Shutdown();
+            return false;
+        }
+
         LOG_INFO(
-            "MiniMap: native API initialized");
+            "MiniMap: all required native API bindings initialized");
 
         return true;
     }
 
 
-    /** Publishes a complete capture-admission prerequisite set only after common initialization. */
+    /** Publishes the complete required capture, renderer, and package-load binding contracts. */
     bool NativeApi::PublishCaptureAdmission(
         const MiniMapFingerprints::ResolvedAddresses& addresses,
         const char** failureReason) noexcept
@@ -579,6 +592,19 @@ namespace MiniMapNative
         candidate.visibilityPending = reinterpret_cast<CaptureAdmissionApi::WorldPredicate*>(addresses.captureVisibilityPending);
         candidate.hasEndOfFrameUpdates = reinterpret_cast<CaptureAdmissionApi::WorldPredicate*>(
             addresses.captureHasEndOfFrameUpdates);
+        candidate.worldPartitionQuery = addresses.captureWorldPartitionQuery;
+        candidate.querySourceConstructor = reinterpret_cast<CaptureAdmissionApi::QuerySourceConstructor*>(
+            addresses.captureQuerySourceConstructor);
+        candidate.querySourceDestructor = reinterpret_cast<CaptureAdmissionApi::QuerySourceDestructor*>(
+            addresses.captureQuerySourceDestructor);
+        candidate.streamingPolicyOffset = static_cast<std::uint32_t>(
+            addresses.captureStreamingPolicyOffset);
+        candidate.runtimeCellDataOffset = static_cast<std::uint32_t>(
+            addresses.captureRuntimeCellDataOffset);
+        candidate.isHLODEnabled = reinterpret_cast<CaptureAdmissionApi::HLODEnabled*>(
+            addresses.captureIsHLODEnabled);
+        candidate.createStreamingContext = addresses.captureCreateStreamingContext;
+        candidate.effectiveCellState = addresses.captureEffectiveCellState;
         candidate.canStream = reinterpret_cast<CaptureAdmissionApi::PartitionPredicate*>(addresses.captureCanStream);
         candidate.serverStreamingEnabled = reinterpret_cast<CaptureAdmissionApi::PartitionPredicate*>(addresses.captureServerStreamingEnabled);
         candidate.serverStreamingOutEnabled = reinterpret_cast<CaptureAdmissionApi::PartitionPredicate*>(addresses.captureServerStreamingOutEnabled);
@@ -609,7 +635,7 @@ namespace MiniMapNative
         return true;
     }
 
-    /** Publishes genuine checked-delegate dependencies without altering common failure semantics. */
+    /** Builds the complete package-load contract before plugin-wide NativeApi publication. */
     bool NativeApi::PublishPackageLoad(
         const MiniMapFingerprints::ResolvedAddresses& addresses,
         const char** failureReason) noexcept

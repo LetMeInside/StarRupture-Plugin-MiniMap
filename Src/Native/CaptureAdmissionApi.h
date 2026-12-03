@@ -1,5 +1,5 @@
-// Typed native prerequisites for selective admission, private streaming progression and early unregistration.
-// This non-owning binding group does not activate streaming or install a hook.
+// Typed native prerequisites for private streaming progression and early unregistration.
+// This non-owning binding group is mandatory before any MiniMap plugin consumer is initialized.
 #pragma once
 
 #if defined(MODLOADER_CLIENT_BUILD)
@@ -39,6 +39,9 @@ namespace MiniMapNative
         using RouteActorInitialize = void(SDK::ULevel*, std::int32_t);
         using FlushVisibility = void(); // Restored to the genuine enum signature in the UE-only bridge.
         using WaitRenderFence = void(const void*, bool);
+        using QuerySourceConstructor = void*(void*);
+        using QuerySourceDestructor = void(void*);
+        using HLODEnabled = bool();
 
         ShouldCreateSubsystem* shouldCreateSubsystem = nullptr;
         WorldPredicate* isGameWorld = nullptr;
@@ -54,6 +57,16 @@ namespace MiniMapNative
         RouteActorInitialize* routeActorInitialize = nullptr;
         FlushVisibility* flushVisibility = nullptr;
         WaitRenderFence* waitRenderFence = nullptr;
+        // These mandatory addresses are converted to UE-native signatures only in the UE-aware bridge.
+        std::uintptr_t worldPartitionQuery = 0;
+        QuerySourceConstructor* querySourceConstructor = nullptr;
+        QuerySourceDestructor* querySourceDestructor = nullptr;
+        std::uint32_t streamingPolicyOffset = 0;
+        std::uint32_t runtimeCellDataOffset = 0;
+        HLODEnabled* isHLODEnabled = nullptr;
+        // Keep the hidden-return and native enum signatures out of this transport header.
+        std::uintptr_t createStreamingContext = 0;
+        std::uintptr_t effectiveCellState = 0;
         WorldPredicate* visibilityPending = nullptr;
         WorldPredicate* hasEndOfFrameUpdates = nullptr;
         PartitionPredicate* canStream = nullptr;
@@ -82,6 +95,14 @@ namespace MiniMapNative
             if (!flushVisibility) return "flushVisibility";
             if (!waitRenderFence) return "waitRenderFence";
             if (!hasEndOfFrameUpdates) return "hasEndOfFrameUpdates";
+            if (!worldPartitionQuery) return "worldPartitionQuery";
+            if (!querySourceConstructor) return "querySourceConstructor";
+            if (!querySourceDestructor) return "querySourceDestructor";
+            if (!streamingPolicyOffset) return "streamingPolicyOffset";
+            if (!runtimeCellDataOffset) return "runtimeCellDataOffset";
+            if (!isHLODEnabled) return "isHLODEnabled";
+            if (!createStreamingContext) return "createStreamingContext";
+            if (!effectiveCellState) return "effectiveCellState";
             return nullptr;
         }
 

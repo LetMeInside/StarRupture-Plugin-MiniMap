@@ -46,10 +46,9 @@ namespace Services::Map::Terrain
             !IsValidText(definition.Source.ContentRevision) || !IsValidText(definition.Page.CollectionKey))
             throw std::invalid_argument("Cell image definition requires stable output, revision and page identities.");
         if (!AreValidNames({definition.OriginalWorldPackage}, true) ||
-            definition.CookedCellPackages.empty() || !AreValidNames(definition.CookedCellPackages, true) ||
             definition.TargetGrids.empty() || !AreValidNames(definition.TargetGrids, false) ||
             !AreValidNames(definition.ActivatedDataLayerAssets, true))
-            throw std::invalid_argument("Cell image definition requires original cooked packages and regional inputs.");
+            throw std::invalid_argument("Cell image definition requires an original world package and regional inputs.");
         if (!definition.StreamingBounds.IsValid() || !definition.CaptureBounds.IsValid() ||
             !definition.ImageRegistration.IsValid() ||
             !TerrainImage::IsValidSourceDimensions(definition.WidthPixels, definition.HeightPixels))

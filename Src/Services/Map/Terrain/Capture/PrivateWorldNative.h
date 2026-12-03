@@ -5,14 +5,28 @@
 #include <cstddef>
 #include <cstdint>
 #include <vector>
+#include "PrivateStreamingDefinition.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include <string>
 #endif
 class AActor;
+class FName;
 class UActorComponent;
 class ULevel;
+class ULevelStreaming;
 class UWorld;
-namespace SDK { class UWorld; class ULevel; class UActorComponent; class UWorldPartitionSubsystem; class UWorldPartitionStreamingSourceComponent; }
+class IWorldPartitionCell;
+class UWorldPartitionRuntimeCell;
+namespace SDK
+{
+    class UObject;
+    class UWorld;
+    class ULevel;
+    class UActorComponent;
+    class UWorldPartition;
+    class UWorldPartitionSubsystem;
+    class UWorldPartitionStreamingSourceComponent;
+}
 namespace SDK
 {
     class AActor;
@@ -22,7 +36,6 @@ namespace SDK
 
 namespace Services::Map::Terrain::Capture
 {
-    struct PrivateStreamingDefinition;
     /** Keeps ABI-sensitive engine work isolated from the SDK session. It never owns or ticks gameplay. */
     class PrivateWorldNative final
     {
@@ -33,6 +46,15 @@ namespace Services::Map::Terrain::Capture
             SDK::UActorComponent* Component = nullptr;
             bool Registered = false;
             bool RenderStateCreated = false;
+        };
+        /** Owns copied package-name identities and candidate counts from one synchronous runtime-hash query. */
+        struct CellDiscoveryResult final
+        {
+            std::vector<RequiredStreamingCell> RequiredCells;
+            std::size_t CandidateCount = 0;
+            std::size_t DataLayerExcluded = 0;
+            std::size_t BoundsExcluded = 0;
+            std::size_t HLODExcluded = 0;
         };
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Summarizes native actor and component initialization for one level. */
@@ -101,6 +123,13 @@ namespace Services::Map::Terrain::Capture
         /** Writes genuine source arrays before registration; failureReason receives static rejection text on false. */
         static bool ConfigureSource(SDK::UWorldPartitionStreamingSourceComponent* source,
             const PrivateStreamingDefinition& definition, const char** failureReason);
+        /** Copies exact-bound query results and retains no runtime cell UObject pointers. */
+        static bool DiscoverRequiredCells(SDK::UWorld* world, SDK::UWorldPartition* partition,
+            const ITerrainDataProvider::Bounds& bounds, const PrivateStreamingDefinition& definition,
+            const std::vector<StreamingName>& effectiveDataLayers, StreamingName levelStreamingPropertyName,
+            StreamingName levelStreamingClassName, CellDiscoveryResult& result);
+        /** Returns the partition-owned streaming policy using the instruction-decoded member displacement. */
+        static SDK::UObject* ResolveStreamingPolicy(SDK::UWorldPartition* partition, std::uint32_t offset);
         /** Starts an RHI-thread fence covering preceding native cleanup submissions. */
         void BeginFence();
         /** Returns true only after native fence completion and destruction; inactive is already complete. */
@@ -154,6 +183,29 @@ namespace Services::Map::Terrain::Capture
         static bool HasExclusivePrivateWorldOwnership(const UWorld* privateWorld, const ULevel* level,
             const AActor* actor, const UActorComponent* component);
 #endif
+        /** Builds the native source query using provider grids, the conservative sphere and copied layer names. */
+        static void ConfigureCellQuery(void* querySource, const PrivateStreamingDefinition& definition,
+            const std::vector<StreamingName>& effectiveDataLayers);
+        /** Runs the required policy query into a caller-owned native output array. */
+        static bool QueryRuntimeHash(const void* policy, const void* querySources, void* candidates);
+        /** Applies effective Data Layer, HLOD and exact 3D bounds filters before copying package FNames. */
+        static bool CopyRequiredCells(const void* context, const void* candidates,
+            const ITerrainDataProvider::Bounds& bounds, const FName& levelStreamingPropertyName,
+            const FName& levelStreamingClassName, CellDiscoveryResult& result);
+        /** Filters one borrowed native query candidate and copies its exact streaming identity pair. */
+        static bool CopyRequiredCell(const void* context, const IWorldPartitionCell* candidate,
+            const ITerrainDataProvider::Bounds& bounds, const FName& levelStreamingPropertyName,
+            const FName& levelStreamingClassName, CellDiscoveryResult& result);
+        /** Validates runtime data bounds and copies the native source/destination pair for an intersecting cell. */
+        static bool CopyIntersectingCellIdentity(const IWorldPartitionCell* candidate,
+            const UWorldPartitionRuntimeCell* cell, const ITerrainDataProvider::Bounds& bounds,
+            const FName& levelStreamingPropertyName, const FName& levelStreamingClassName,
+            CellDiscoveryResult& result);
+        /** Reads a runtime cell's reflected streaming object without retaining the UObject pointer. */
+        static ULevelStreaming* ResolveCellLevelStreaming(const UWorldPartitionRuntimeCell* cell,
+            const FName& propertyName, const FName& className);
+        /** Copies a native FName after validating the positive signed comparison-index contract. */
+        static bool CopyPackageIdentity(const FName& nativeName, StreamingName& identity);
         /** Contains genuine-sized native placement storage, never a substitute fence representation. */
         struct State;
         std::unique_ptr<State> state_;

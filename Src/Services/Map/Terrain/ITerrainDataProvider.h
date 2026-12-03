@@ -193,9 +193,8 @@ namespace Services::Map::Terrain
             // Revision must change with cooked content or any capture/output configuration affecting pixels.
             TerrainImage::Identity Source;
             TerrainPageIdentity Page;
-            // Original cooked package paths and stable grid/layer names only; never FName indices.
+            // Original world package path and stable grid/layer names only; never FName indices.
             std::string OriginalWorldPackage;
-            std::vector<std::string> CookedCellPackages;
             std::vector<std::string> TargetGrids;
             // Original cooked object paths (package.asset), resolved in the private world's own layer manager.
             std::vector<std::string> ActivatedDataLayerAssets;

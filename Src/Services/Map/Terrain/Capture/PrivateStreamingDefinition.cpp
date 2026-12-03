@@ -78,10 +78,10 @@ namespace Services::Map::Terrain::Capture
     }
 
     /** Uses the engine's root/cell original-path-plus-same-suffix mapping, not the root's suffixed folder. */
-    bool PrivateStreamingDefinition::SetPackages(const ITerrainDataProvider::CaptureDefinition& definition,
-        const std::string& suffix)
+    bool PrivateStreamingDefinition::SetWorldPackage(const ITerrainDataProvider::CaptureDefinition& definition,
+        std::string suffix)
     {
-        if (!IsPackagePath(definition.OriginalWorldPackage) || definition.CookedCellPackages.empty())
+        if (!IsPackagePath(definition.OriginalWorldPackage) || suffix.empty())
             return false;
         const auto source = ResolveName(definition.OriginalWorldPackage);
         const auto destination = ResolveName(definition.OriginalWorldPackage + suffix);
@@ -89,19 +89,44 @@ namespace Services::Map::Terrain::Capture
             return false;
         SourcePackage = *source;
         DestinationPackage = *destination;
-        const auto generatedFolder = definition.OriginalWorldPackage + "/_Generated_/";
-        for (const auto& package : definition.CookedCellPackages)
-        {
-            if (!IsPackagePath(package) || !package.starts_with(generatedFolder) ||
-                package.find('/', generatedFolder.size()) != std::string::npos)
-                return false;
-            const auto original = ResolveName(package);
-            const auto instance = ResolveName(package + suffix);
-            if (!original || !instance)
-                return false;
-            RequiredCells.push_back({*original, *instance});
-        }
+        InstanceSuffix = std::move(suffix);
         return true;
+    }
+
+    /** Stores a native cell's source/destination pair without deriving either package name. */
+    bool PrivateStreamingDefinition::AddRequiredCellIdentity(StreamingName sourcePackage,
+        StreamingName privatePackage)
+    {
+        if (!sourcePackage.IsValid() || !privatePackage.IsValid() || sourcePackage == privatePackage)
+            return false;
+        for (const auto& existing : RequiredCells)
+        {
+            if (existing.SourcePackage == sourcePackage && existing.PrivatePackage == privatePackage)
+                return true;
+            if (existing.PrivatePackage == privatePackage && existing.SourcePackage != sourcePackage)
+                return false;
+        }
+        RequiredCells.push_back({sourcePackage, privatePackage});
+        return true;
+    }
+
+    /** Converts a native FName identity using the existing SDK name conversion without loading its package. */
+    std::optional<std::string> PrivateStreamingDefinition::ResolvePackagePath(StreamingName packageName)
+    {
+        const SDK::FName name(packageName.ComparisonIndex, packageName.Number);
+        const auto text = SDK::UKismetStringLibrary::Conv_NameToString(name);
+        const auto count = text.Num();
+        if (count < 2 || text.Max() < count || !text.CStr() || text.CStr()[count - 1] != 0)
+            return std::nullopt;
+        const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
+            text.CStr(), count - 1, nullptr, 0, nullptr, nullptr);
+        if (size <= 0)
+            return std::nullopt;
+        std::string package(static_cast<std::size_t>(size), '\0');
+        if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
+            text.CStr(), count - 1, package.data(), size, nullptr, nullptr) != size)
+            return std::nullopt;
+        return package;
     }
 
     /** Resolves an explicit asset object identity, leaving instance lookup to the loaded private manager. */
@@ -191,9 +216,9 @@ namespace Services::Map::Terrain::Capture
             if (rejectionReason) *rejectionReason = "invalid-streaming-bounds";
             return false;
         }
-        if (!converted.SetPackages(definition, CreateInstanceSuffix()))
+        if (!converted.SetWorldPackage(definition, CreateInstanceSuffix()))
         {
-            if (rejectionReason) *rejectionReason = "invalid-world-or-cooked-cell-package-identity";
+            if (rejectionReason) *rejectionReason = "invalid-world-package-identity";
             return false;
         }
         for (const auto& grid : definition.TargetGrids)

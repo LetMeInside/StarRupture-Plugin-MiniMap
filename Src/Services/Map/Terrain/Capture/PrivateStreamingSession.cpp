@@ -93,7 +93,7 @@ namespace Services::Map::Terrain::Capture
     bool PrivateStreamingSession::IsDefinitionValid(const PrivateStreamingDefinition& definition)
     {
         if (!definition.SourcePackage.IsValid() || !definition.DestinationPackage.IsValid() ||
-            definition.SourcePackage == definition.DestinationPackage || definition.RequiredCells.empty() ||
+            definition.SourcePackage == definition.DestinationPackage ||
             definition.TargetGrids.empty() || !std::isfinite(definition.Radius) || definition.Radius <= 0)
             return false;
         for (double position : definition.SourcePosition)
@@ -126,8 +126,12 @@ namespace Services::Map::Terrain::Capture
                 return false;
             for (std::size_t previous = 0; previous < index; ++previous)
             {
-                if (definition.RequiredCells[previous].SourcePackage == cell.SourcePackage ||
-                    definition.RequiredCells[previous].PrivatePackage == cell.PrivatePackage)
+                const auto& existing = definition.RequiredCells[previous];
+                if (existing.SourcePackage == cell.SourcePackage &&
+                    existing.PrivatePackage == cell.PrivatePackage)
+                    return false;
+                if (existing.PrivatePackage == cell.PrivatePackage &&
+                    existing.SourcePackage != cell.SourcePackage)
                     return false;
             }
         }
@@ -162,7 +166,6 @@ namespace Services::Map::Terrain::Capture
         if (!IsDefinitionValid(definition))
             return RejectAdmission(rejectionReason, "converted-streaming-definition-invalid");
         auto originalWorldPackage = residencyDefinition.OriginalWorldPackage;
-        auto cookedCellPackages = residencyDefinition.CookedCellPackages;
         auto targetGridNames = residencyDefinition.TargetGrids;
         auto activatedDataLayerAssets = residencyDefinition.ActivatedDataLayerAssets;
         auto additionalPrivateWorldSubsystemClasses = residencyDefinition.AdditionalPrivateWorldSubsystemClasses;
@@ -187,7 +190,6 @@ namespace Services::Map::Terrain::Capture
         }
         definition_ = std::move(definition);
         originalWorldPackage_ = std::move(originalWorldPackage);
-        cookedCellPackages_ = std::move(cookedCellPackages);
         targetGridNames_ = std::move(targetGridNames);
         activatedDataLayerAssets_ = std::move(activatedDataLayerAssets);
         additionalPrivateWorldSubsystemClasses_ = std::move(additionalPrivateWorldSubsystemClasses);
@@ -222,7 +224,7 @@ namespace Services::Map::Terrain::Capture
         const auto& left = streamingBounds_;
         const auto& right = definition.StreamingBounds;
         return originalWorldPackage_ == definition.OriginalWorldPackage &&
-            cookedCellPackages_ == definition.CookedCellPackages && targetGridNames_ == definition.TargetGrids &&
+            targetGridNames_ == definition.TargetGrids &&
             activatedDataLayerAssets_ == definition.ActivatedDataLayerAssets &&
             left.Minimum.X == right.Minimum.X && left.Minimum.Y == right.Minimum.Y &&
             left.Minimum.Z == right.Minimum.Z && left.Maximum.X == right.Maximum.X &&
@@ -246,7 +248,7 @@ namespace Services::Map::Terrain::Capture
     /** Reports the first stable identity mismatch or temporary guard without creating native ownership. */
     bool PrivateStreamingSession::CheckCaptureRequest(
         const ITerrainDataProvider::CaptureDefinition& definition, std::uint64_t generation,
-        const char** rejectionReason, bool* deferred) const
+        const char** rejectionReason, bool* deferred)
     {
         if (advancing_)
             return RejectAdmission(rejectionReason, "capture-session-advancement-active");
@@ -591,10 +593,13 @@ namespace Services::Map::Terrain::Capture
         Retain(subsystem_);
         if (!subsystem_ || subsystem_->Class != SDK::UWorldPartitionSubsystem::StaticClass() ||
             subsystem_->Outer != world_ || !api->captureAdmission.isPartitionInitialized(partition_) ||
-            !partition_->StreamingPolicy || partition_->StreamingPolicy->Outer != partition_ ||
             !api->captureAdmission.canStream(partition_))
             return false;
-        Retain(partition_->StreamingPolicy);
+        auto* streamingPolicy = PrivateWorldNative::ResolveStreamingPolicy(partition_,
+            api->captureAdmission.streamingPolicyOffset);
+        if (!streamingPolicy || streamingPolicy->Outer != partition_)
+            return false;
+        Retain(streamingPolicy);
         const bool serverStreaming = api->captureAdmission.serverStreamingEnabled(partition_);
         const bool serverStreamingOut = api->captureAdmission.serverStreamingOutEnabled(partition_);
         // Require effective regional modes without relying on how a particular build classifies standalone.
@@ -610,6 +615,70 @@ namespace Services::Map::Terrain::Capture
         }
         return ConfigureDataLayers();
     }
+
+    /** Copies private runtime layer names, queries the initialized hash and owns eligible package identities. */
+    bool PrivateStreamingSession::DiscoverRequiredCells()
+    {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto discoveryStart = std::chrono::steady_clock::now();
+#endif
+        auto* manager = partition_ ? partition_->DataLayerManager : nullptr;
+        if (!manager || manager->Outer != partition_)
+            return false;
+        std::vector<StreamingName> effectiveDataLayers;
+        DataLayerList layers(manager);
+        for (const auto* layer : layers.Values)
+        {
+            if (!layer)
+                continue;
+            if (!layer->IsRuntime())
+                continue;
+            if (layer->Name.ComparisonIndex <= 0)
+                return false;
+            effectiveDataLayers.push_back({layer->Name.ComparisonIndex, layer->Name.Number});
+        }
+        const auto levelStreamingPropertyName = PrivateStreamingDefinition::ResolveName("LevelStreaming");
+        const auto levelStreamingClassName = PrivateStreamingDefinition::ResolveName(
+            "WorldPartitionLevelStreamingDynamic");
+        if (!levelStreamingPropertyName || !levelStreamingClassName)
+            return false;
+        PrivateWorldNative::CellDiscoveryResult result;
+        if (!PrivateWorldNative::DiscoverRequiredCells(world_, partition_, streamingBounds_, definition_,
+            effectiveDataLayers, *levelStreamingPropertyName, *levelStreamingClassName, result))
+            return false;
+        for (const auto& cell : result.RequiredCells)
+        {
+            if (!definition_.AddRequiredCellIdentity(cell.SourcePackage, cell.PrivatePackage))
+                return false;
+        }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        LogCellDiscovery(result, std::chrono::steady_clock::now() - discoveryStart);
+#endif
+        return !definition_.RequiredCells.empty();
+    }
+
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Emits one bounded summary of the successful, session-owned native discovery result. */
+    void PrivateStreamingSession::LogCellDiscovery(const PrivateWorldNative::CellDiscoveryResult& result,
+        std::chrono::steady_clock::duration duration) const
+    {
+        std::string grids;
+        for (const auto& grid : targetGridNames_)
+        {
+            if (!grids.empty())
+                grids += ",";
+            grids += grid;
+        }
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                "MiniMap: runtime cell discovery bounds=[%.0f,%.0f,%.0f]-[%.0f,%.0f,%.0f] grids=[%s] candidates=%zu required=%zu excluded_data_layer=%zu excluded_bounds=%zu excluded_hlod=%zu durationMs=%.2f",
+                streamingBounds_.Minimum.X, streamingBounds_.Minimum.Y, streamingBounds_.Minimum.Z,
+                streamingBounds_.Maximum.X, streamingBounds_.Maximum.Y, streamingBounds_.Maximum.Z,
+                grids.c_str(), result.CandidateCount, definition_.RequiredCells.size(),
+                result.DataLayerExcluded, result.BoundsExcluded, result.HLODExcluded,
+                std::chrono::duration<double, std::milli>(duration).count());
+    }
+#endif
 
     /** Keeps content-specific names external and observes the effective state after normal native state changes. */
     bool PrivateStreamingSession::ConfigureDataLayers()
@@ -824,6 +893,11 @@ namespace Services::Map::Terrain::Capture
             return;
         }
         Retain(hlodSubsystem);
+        if (!DiscoverRequiredCells())
+        {
+            Fail("Native runtime cell discovery produced no valid exact-bounds residency set.");
+            return;
+        }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto sourceSetupStart = std::chrono::steady_clock::now();
 #endif
@@ -875,18 +949,14 @@ namespace Services::Map::Terrain::Capture
         return true;
     }
 
-    /** Checks actual private cell residency without treating deferred render work as missing cells. */
-    bool PrivateStreamingSession::HasRequiredCellResidency() const
+    /** Checks every configured layer against its retained private-manager instance and effective state. */
+    bool PrivateStreamingSession::AreDataLayersReady() const
     {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope residencyTiming(
-            MiniMapTerrainProfile::CaptureAdvancement,
-            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::ResidencyCheck);
-#endif
-        if (definition_.RequiredCells.empty() || !source_ || !source_->IsStreamingCompleted() ||
-            !levels_.GetRequestIds().empty())
-            return false;
         if (dataLayers_.size() != definition_.DataLayers.size())
+            return false;
+        if (dataLayers_.empty())
+            return true;
+        if (!partition_ || !partition_->DataLayerManager)
             return false;
         for (std::size_t index = 0; index < dataLayers_.size(); ++index)
         {
@@ -897,34 +967,262 @@ namespace Services::Map::Terrain::Capture
                 static_cast<SDK::EDataLayerRuntimeState>(definition_.DataLayers[index].State))
                 return false;
         }
-        for (const auto& cell : definition_.RequiredCells)
-        {
-            bool found = false;
-            for (auto* stream : world_->StreamingLevels)
-            {
-                if (stream && stream->Outer == world_ && stream->PackageNameToLoad ==
-                    SDK::FName(cell.SourcePackage.ComparisonIndex, cell.SourcePackage.Number) &&
-                    stream->IsLevelLoaded() && stream->IsLevelVisible() &&
-                    !stream->IsStreamingStatePending() && HasCellEvidence(cell, stream))
-                    found = true;
-            }
-            if (!found)
-                return false;
-        }
         return true;
     }
 
+    /** Checks all streams sharing one source identity and requires the paired private destination to be ready. */
+    bool PrivateStreamingSession::ObserveRequiredCell(const RequiredStreamingCell& cell,
+        ResidencyDiagnostics& diagnostics) const
+    {
+        bool sourceMatched = false;
+        bool loaded = false;
+        bool visible = false;
+        bool pending = false;
+        bool privateMismatch = false;
+        bool ready = false;
+        const SDK::FName sourceName(cell.SourcePackage.ComparisonIndex, cell.SourcePackage.Number);
+        for (auto* stream : world_->StreamingLevels)
+        {
+            if (!stream || stream->Outer != world_ || stream->PackageNameToLoad != sourceName)
+                continue;
+            sourceMatched = true;
+            ready = ObserveRequiredStreamingObject(cell, stream, diagnostics, loaded, visible, pending,
+                privateMismatch);
+            if (ready)
+                break;
+        }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (!sourceMatched && diagnostics.IdentitySampleCount < diagnostics.IdentitySamples.size())
+            AddResidencyIdentitySample(cell, nullptr, nullptr, diagnostics);
+#endif
+        if (sourceMatched)
+            ++diagnostics.MatchedCells;
+        else
+            ++diagnostics.MissingSourceIdentities;
+        if (loaded)
+            ++diagnostics.LoadedCells;
+        if (visible)
+            ++diagnostics.VisibleCells;
+        if (pending)
+            ++diagnostics.PendingTransitions;
+        if (privateMismatch && !ready)
+            ++diagnostics.PrivateIdentityMismatches;
+        if (ready)
+            ++diagnostics.ReadyCells;
+        return ready;
+    }
+
+    /** Checks one source-matched stream and copies mismatched package evidence without retaining it. */
+    bool PrivateStreamingSession::ObserveRequiredStreamingObject(const RequiredStreamingCell& cell,
+        SDK::ULevelStreaming* stream, ResidencyDiagnostics& diagnostics, bool& loaded, bool& visible,
+        bool& pending, bool& privateMismatch) const
+    {
+        const bool streamLoaded = stream->IsLevelLoaded();
+        loaded = loaded || streamLoaded;
+        const bool streamVisible = streamLoaded && stream->IsLevelVisible();
+        visible = visible || streamVisible;
+        const bool transitionPending = stream->IsStreamingStatePending();
+        pending = pending || transitionPending;
+        auto* level = stream->LoadedLevel;
+        bool destinationMatches = false;
+        if (level && level->Outer && level->Outer->IsA(SDK::UWorld::StaticClass()))
+        {
+            auto* cellWorld = static_cast<SDK::UWorld*>(level->Outer);
+            destinationMatches = cellWorld != world_ && cellWorld->Outer &&
+                cellWorld->Outer->Name == SDK::FName(cell.PrivatePackage.ComparisonIndex,
+                    cell.PrivatePackage.Number);
+        }
+        const bool streamPrivateMismatch = streamLoaded && !destinationMatches;
+        privateMismatch = privateMismatch || streamPrivateMismatch;
+        if (streamLoaded && streamVisible && !transitionPending && HasCellEvidence(cell, stream))
+            return true;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (streamPrivateMismatch && diagnostics.IdentitySampleCount < diagnostics.IdentitySamples.size())
+            AddResidencyIdentitySample(cell, stream, level, diagnostics);
+#endif
+        return false;
+    }
+
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Chooses a stable reason for an incomplete required-cell observation. */
+    const char* PrivateStreamingSession::GetResidencyCellBlocker(
+        const ResidencyDiagnostics& diagnostics) noexcept
+    {
+        if (diagnostics.MissingSourceIdentities != 0)
+            return "source_package_identity_missing";
+        if (diagnostics.PrivateIdentityMismatches != 0)
+            return "private_destination_identity_mismatch";
+        if (diagnostics.ReadyCells != diagnostics.RequiredCells)
+        {
+            if (diagnostics.LoadedCells != diagnostics.RequiredCells)
+                return "required_level_not_loaded";
+            if (diagnostics.VisibleCells != diagnostics.RequiredCells)
+                return "required_level_not_visible";
+            if (diagnostics.PendingTransitions != 0)
+                return "level_visibility_transition_pending";
+            return "required_cell_registration_or_ownership_incomplete";
+        }
+        return "none";
+    }
+#endif
+
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Copies a small expected/observed FName pair without retaining either native UObject. */
+    void PrivateStreamingSession::AddResidencyIdentitySample(const RequiredStreamingCell& expected,
+        const SDK::ULevelStreaming* stream, const SDK::ULevel* level,
+        ResidencyDiagnostics& diagnostics) const
+    {
+        if (diagnostics.IdentitySampleCount >= diagnostics.IdentitySamples.size())
+            return;
+        ResidencyIdentitySample& sample = diagnostics.IdentitySamples[diagnostics.IdentitySampleCount++];
+        sample.Expected = expected;
+        if (stream && stream->PackageNameToLoad.ComparisonIndex > 0)
+            sample.ObservedSource = {stream->PackageNameToLoad.ComparisonIndex, stream->PackageNameToLoad.Number};
+        if (level && level->Outer && level->Outer->IsA(SDK::UWorld::StaticClass()))
+        {
+            const auto* cellWorld = static_cast<const SDK::UWorld*>(level->Outer);
+            if (cellWorld->Outer && cellWorld->Outer->Name.ComparisonIndex > 0)
+            {
+                sample.ObservedPrivate = {cellWorld->Outer->Name.ComparisonIndex, cellWorld->Outer->Name.Number};
+                sample.HasObservedPrivate = true;
+            }
+        }
+    }
+
+    /** Converts one identity only when a changed diagnostic is about to be written. */
+    std::string PrivateStreamingSession::FormatResidencyIdentity(StreamingName identity)
+    {
+        const auto path = PrivateStreamingDefinition::ResolvePackagePath(identity);
+        if (!path)
+            return "<unavailable>";
+        constexpr std::size_t maximumPathLength = 128;
+        if (path->size() <= maximumPathLength)
+            return *path;
+        return path->substr(0, maximumPathLength) + "...";
+    }
+
+    /** Emits one bounded identity sample so package paths cannot truncate the aggregate readiness line. */
+    void PrivateStreamingSession::LogResidencyIdentitySample(const ResidencyIdentitySample& sample,
+        std::size_t sampleIndex) const
+    {
+        const std::string expectedSource = FormatResidencyIdentity(sample.Expected.SourcePackage);
+        const std::string expectedPrivate = FormatResidencyIdentity(sample.Expected.PrivatePackage);
+        const std::string observedSource = sample.ObservedSource.IsValid()
+            ? FormatResidencyIdentity(sample.ObservedSource) : "<none>";
+        const std::string observedPrivate = sample.HasObservedPrivate && sample.ObservedPrivate.IsValid()
+            ? FormatResidencyIdentity(sample.ObservedPrivate) : "<unavailable>";
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                "MiniMap: private terrain residency identity sample=%zu expected_source=%s expected_private=%s observed_source=%s observed_private=%s",
+                sampleIndex + 1, expectedSource.c_str(), expectedPrivate.c_str(), observedSource.c_str(),
+                observedPrivate.c_str());
+    }
+
+    /** Logs readiness only when its gates, cell counts or bounded identity evidence change. */
+    void PrivateStreamingSession::ReportResidencyDiagnostics(const ResidencyDiagnostics& diagnostics)
+    {
+        if (hasResidencyDiagnostics_ && diagnostics == lastResidencyDiagnostics_)
+            return;
+        lastResidencyDiagnostics_ = diagnostics;
+        hasResidencyDiagnostics_ = true;
+        const char* deferredState = !diagnostics.DeferredWorkChecked ? "unchecked" :
+            diagnostics.DeferredWorkReady ? "ready" : "pending";
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                "MiniMap: private terrain residency source=%u source_complete=%u level_requests=%zu data_layers_checked=%u data_layers_ready=%u cells_evaluated=%u required=%zu matched=%zu loaded=%zu visible=%zu ready=%zu missing_source=%zu private_identity_mismatch=%zu pending_transitions=%zu deferred=%s blocker=%s",
+                diagnostics.SourceAvailable ? 1u : 0u, diagnostics.SourceComplete ? 1u : 0u,
+                diagnostics.OutstandingLevelRequests, diagnostics.DataLayersChecked ? 1u : 0u,
+                diagnostics.DataLayersReady ? 1u : 0u,
+                diagnostics.CellsEvaluated ? 1u : 0u, diagnostics.RequiredCells, diagnostics.MatchedCells,
+                diagnostics.LoadedCells, diagnostics.VisibleCells, diagnostics.ReadyCells,
+                diagnostics.MissingSourceIdentities, diagnostics.PrivateIdentityMismatches,
+                diagnostics.PendingTransitions, deferredState, diagnostics.BlockingPredicate);
+        for (std::size_t index = 0; index < diagnostics.IdentitySampleCount; ++index)
+            LogResidencyIdentitySample(diagnostics.IdentitySamples[index], index);
+    }
+#endif
+
+    /** Checks actual private cell residency without treating deferred render work as missing cells. */
+    bool PrivateStreamingSession::HasRequiredCellResidency()
+    {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope residencyTiming(
+            MiniMapTerrainProfile::CaptureAdvancement,
+            MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Node::ResidencyCheck);
+#endif
+        ResidencyDiagnostics diagnostics;
+        bool requiredCellResidencyReady = false;
+        diagnostics.RequiredCells = definition_.RequiredCells.size();
+        diagnostics.SourceAvailable = source_ != nullptr;
+        diagnostics.SourceComplete = diagnostics.SourceAvailable && source_->IsStreamingCompleted();
+        diagnostics.OutstandingLevelRequests = levels_.GetRequestIds().size();
+        diagnostics.DataLayersChecked = true;
+        diagnostics.DataLayersReady = AreDataLayersReady();
+        if (diagnostics.RequiredCells == 0)
+            diagnostics.BlockingPredicate = "empty_required_inventory";
+        else if (!diagnostics.SourceAvailable)
+            diagnostics.BlockingPredicate = "streaming_source_unavailable";
+        else if (!diagnostics.SourceComplete)
+            diagnostics.BlockingPredicate = "native_streaming_source_incomplete";
+        else if (diagnostics.OutstandingLevelRequests != 0)
+            diagnostics.BlockingPredicate = "level_requests_pending";
+        else if (!diagnostics.DataLayersReady)
+            diagnostics.BlockingPredicate = "data_layer_state_not_ready";
+        else
+        {
+            diagnostics.CellsEvaluated = true;
+            for (const auto& cell : definition_.RequiredCells)
+                ObserveRequiredCell(cell, diagnostics);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            diagnostics.BlockingPredicate = GetResidencyCellBlocker(diagnostics);
+#else
+            diagnostics.BlockingPredicate = diagnostics.ReadyCells == diagnostics.RequiredCells
+                ? "none" : "required_cell_residency_incomplete";
+#endif
+            requiredCellResidencyReady = std::string_view(diagnostics.BlockingPredicate) == "none";
+        }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto& admission = MiniMapNative::Get()->captureAdmission;
+        const bool visibilityPending = admission.visibilityPending(world_);
+        diagnostics.DeferredWorkChecked = true;
+        diagnostics.DeferredWorkReady = !visibilityPending && !admission.hasEndOfFrameUpdates(world_);
+        if (!diagnostics.DeferredWorkReady && std::string_view(diagnostics.BlockingPredicate) == "none")
+            diagnostics.BlockingPredicate = visibilityPending
+                ? "world_partition_visibility_pending" : "end_of_frame_render_work_pending";
+        ReportResidencyDiagnostics(diagnostics);
+#endif
+        return requiredCellResidencyReady;
+    }
+
     /** Requires actual residency and an empty native deferred-work state before capture. */
-    bool PrivateStreamingSession::HasRequiredCells() const
+    bool PrivateStreamingSession::HasRequiredCells()
     {
         return HasRequiredCellResidency() && !HasPendingDeferredWorldWork();
     }
 
     /** Observes the two native work queues serviced by the private-world end-of-frame boundary. */
-    bool PrivateStreamingSession::HasPendingDeferredWorldWork() const
+    bool PrivateStreamingSession::HasPendingDeferredWorldWork()
     {
         const auto& admission = MiniMapNative::Get()->captureAdmission;
-        return admission.visibilityPending(world_) || admission.hasEndOfFrameUpdates(world_);
+        const bool visibilityPending = admission.visibilityPending(world_);
+        const bool deferredReady = !visibilityPending && !admission.hasEndOfFrameUpdates(world_);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (hasResidencyDiagnostics_)
+        {
+            ResidencyDiagnostics diagnostics = lastResidencyDiagnostics_;
+            diagnostics.DeferredWorkChecked = true;
+            diagnostics.DeferredWorkReady = deferredReady;
+            if (!deferredReady && std::string_view(diagnostics.BlockingPredicate) == "none")
+                diagnostics.BlockingPredicate = visibilityPending
+                    ? "world_partition_visibility_pending" : "end_of_frame_render_work_pending";
+            else if (deferredReady && (std::string_view(diagnostics.BlockingPredicate) ==
+                "world_partition_visibility_pending" || std::string_view(diagnostics.BlockingPredicate) ==
+                "end_of_frame_render_work_pending"))
+                diagnostics.BlockingPredicate = "none";
+            ReportResidencyDiagnostics(diagnostics);
+        }
+#endif
+        return !deferredReady;
     }
 
     /** Separates world-partition visibility transitions from queued component render updates. */

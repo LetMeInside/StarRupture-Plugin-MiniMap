@@ -574,7 +574,7 @@ namespace Services::Map::Terrain
         std::vector<std::uint8_t> metadata;
         std::uint64_t fileBytes = 0;
         return definition.Source.IsValid() &&
-            !definition.OriginalWorldPackage.empty() && !definition.CookedCellPackages.empty() &&
+            !definition.OriginalWorldPackage.empty() &&
             !definition.TargetGrids.empty() && definition.StreamingBounds.IsValid() &&
             Capture::TerrainImageCapture::IsGeometrySupported(definition) &&
             CreateCaptureCacheIdentity(definition, identity) &&
@@ -1025,7 +1025,7 @@ namespace Services::Map::Terrain
         const auto& leftBounds = left.StreamingBounds;
         const auto& rightBounds = right.StreamingBounds;
         return left.OriginalWorldPackage == right.OriginalWorldPackage &&
-            left.CookedCellPackages == right.CookedCellPackages && left.TargetGrids == right.TargetGrids &&
+            left.TargetGrids == right.TargetGrids &&
             left.ActivatedDataLayerAssets == right.ActivatedDataLayerAssets &&
             left.AdditionalPrivateWorldSubsystemClasses == right.AdditionalPrivateWorldSubsystemClasses &&
             leftBounds.Minimum.X == rightBounds.Minimum.X && leftBounds.Minimum.Y == rightBounds.Minimum.Y &&

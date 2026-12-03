@@ -366,14 +366,14 @@ void MiniMap::Adapters::AlienX::ResolveNativeDependencies(
         return;
     }
 
-    if (!MiniMapNative::Initialize(
-        g_resolvedAddresses))
+    if (!MiniMapNative::Initialize(g_resolvedAddresses))
     {
         LOG_ERROR(
             "MiniMap: native API initialization failed");
 
         MiniMapNative::Shutdown();
-        scanner.Fail("MiniMap::NativeDependencies", "native API initialization failed");
+        scanner.Fail("MiniMap::NativeDependencies",
+            "required native dependency initialization or ABI publication failed");
         return;
     }
 

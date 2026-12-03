@@ -199,7 +199,7 @@ namespace MiniMapFingerprints
         uintptr_t renderFenceBegin = 0;
         uintptr_t renderFencePoll = 0;
 
-        // Published together by ResolveCaptureAdmission; excluded from common admission.
+        // Published together by NativeApi initialization with all required plugin bindings.
         uintptr_t captureShouldCreateSubsystem = 0;
         uintptr_t captureIsGameWorld = 0;
         uintptr_t captureIsPreviewWorld = 0;
@@ -224,6 +224,14 @@ namespace MiniMapFingerprints
         uintptr_t captureWaitRenderFence = 0;
         uintptr_t captureWorldTypePreloadMap = 0;
         uintptr_t captureHasEndOfFrameUpdates = 0;
+        uintptr_t captureWorldPartitionQuery = 0;
+        uintptr_t captureQuerySourceConstructor = 0;
+        uintptr_t captureQuerySourceDestructor = 0;
+        uintptr_t captureStreamingPolicyOffset = 0;
+        uintptr_t captureRuntimeCellDataOffset = 0;
+        uintptr_t captureIsHLODEnabled = 0;
+        uintptr_t captureCreateStreamingContext = 0;
+        uintptr_t captureEffectiveCellState = 0;
         uintptr_t captureHashNameEntry = 0;
         uintptr_t captureInvalidSetCount = 0;
         uintptr_t captureCheckFailure = 0;
@@ -242,17 +250,17 @@ namespace MiniMapFingerprints
         MiniMap::Services::IRequiredScanner& scanner,
         ResolvedAddresses& addresses);
 
-    /** Defines the independent mandatory admission-prerequisite group in the existing resolver.
+    /** Resolves capture, package-load and renderer bindings through the plugin-wide required scanner.
      * No scanner or executable-address ownership survives the borrowed load callback.
      */
     class Fingerprints final
     {
     public:
-        /** Borrows stable feature keys for every implemented admission prerequisite. */
-        static std::span<const char* const> CaptureAdmissionKeys();
+        /** Borrows the keys paired with the required capture and renderer binding inventories. */
+        static std::span<const char* const> CaptureBindingKeys();
 
-        /** Resolves every prerequisite; publishes no partial group on failure. */
-        static bool ResolveCaptureAdmission(MiniMap::Services::IRequiredScanner& scanner,
+        /** Resolves every required capture dependency; publishes no partial addresses on failure. */
+        static bool ResolveCaptureBindings(MiniMap::Services::IRequiredScanner& scanner,
             ResolvedAddresses& addresses);
 
     private:
@@ -265,12 +273,16 @@ namespace MiniMapFingerprints
             MiniMap::Services::AddressKind Kind;
             AddressField Field;
         };
-        /** Borrows patterns paired with the feature's keys; all are mandatory. */
-        static std::span<const char* const> CaptureAdmissionPatterns() noexcept;
-        /** Borrows destinations for atomic publication of the resolved feature. */
-        static std::span<const AddressField> CaptureAdmissionFields() noexcept;
+        /** Borrows patterns paired with the required binding keys. */
+        static std::span<const char* const> CaptureBindingPatterns() noexcept;
+        /** Borrows destinations for atomic address publication. */
+        static std::span<const AddressField> CaptureBindingFields() noexcept;
         /** Decodes the verified startup MOV's RIP-relative function-pointer destination. */
         static uintptr_t DecodeLoadingSuspendedGlobal(uintptr_t anchor);
+        /** Decodes the StreamingPolicy displacement from the resolved native completion function. */
+        static uintptr_t DecodeStreamingPolicyOffset(uintptr_t anchor);
+        /** Decodes the runtime-cell data displacement before native virtual bounds dispatch. */
+        static uintptr_t DecodeRuntimeCellDataOffset(uintptr_t anchor);
         /** Decodes the native PostLoad map-data load back to the genuine enclosing preload map. */
         static uintptr_t DecodeWorldTypePreloadMap(uintptr_t anchor);
         /** Resolves renderer-only entry points inside capture admission, including the validated GEngine storage. */

@@ -89,9 +89,6 @@ namespace MiniMapTerrainSource
             {-2124.5304861843215, 428405.29135455645},
             {25000.0, 0.0},
             {0.0, 25000.0}};
-        constexpr std::array<const char*, 2> kRequiredCookedCellPackages{
-            "/Game/Chimera/Maps/ChimeraMain/ChimeraMain/_Generated_/4I3NLW0EYZ0649KRQPZ6WYBST",
-            "/Game/Chimera/Maps/ChimeraMain/ChimeraMain/_Generated_/ETCYICFS8RXUANRCX9KW91CUK"};
     }
 
     /** Copies shared content and imaging values into one output with an independent Z slab and cache page. */
@@ -106,8 +103,6 @@ namespace MiniMapTerrainSource
         definition.Source.ContentRevision = kCaptureConfigurationRevision;
         definition.Page = {regionId, 0, 0, regionId};
         definition.OriginalWorldPackage = kOriginalWorldPackage;
-        definition.CookedCellPackages.assign(
-            kRequiredCookedCellPackages.begin(), kRequiredCookedCellPackages.end());
         definition.TargetGrids = {"MainGrid"};
         definition.ActivatedDataLayerAssets = {};
         definition.StreamingBounds = kStreamingBounds;

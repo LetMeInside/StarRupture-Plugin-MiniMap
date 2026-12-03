@@ -3,12 +3,22 @@
 #include "Native/PrivateStreamingUEConfiguration.h"
 #include "CoreMinimal.h"
 #include "Engine/Level.h"
+#include "Engine/LevelStreaming.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Components/ActorComponent.h"
 #include "Components/WorldPartitionStreamingSourceComponent.h"
 #include "WorldPartition/WorldPartitionSubsystem.h"
+#include "WorldPartition/WorldPartition.h"
+#include "WorldPartition/WorldPartitionStreamingSource.h"
+#include "WorldPartition/WorldPartitionRuntimeCell.h"
+#include "WorldPartition/WorldPartitionRuntimeCellInterface.h"
+#include "WorldPartition/WorldPartitionRuntimeHash.h"
+#include "WorldPartition/DataLayer/DataLayerInstance.h"
+#include "WorldPartition/HLOD/HLODRuntimeSubsystem.h"
+#include "UObject/UnrealType.h"
 #include "Misc/Timeout.h"
+#include "Misc/ScopeExit.h"
 #include "RenderCommandFence.h"
 #include "PrivateWorldNative.h"
 #include "PrivateStreamingDefinition.h"
@@ -17,13 +27,14 @@
 #include <utility>
 #endif
 #include <exception>
+#include <algorithm>
 #include <cstddef>
 #include <chrono>
 #include <cmath>
+#include <limits>
 
 namespace Services::Map::Terrain::Capture
 {
-
     /** Uses actual constructor/destructor bindings on storage for the genuine FRenderCommandFence type. */
     struct PrivateWorldNative::State final
     {
@@ -347,6 +358,263 @@ namespace Services::Map::Terrain::Capture
         shape.Radius = definition.Radius;
         nativeSource->Shapes.Add(shape);
         return true;
+    }
+
+    /** Copies native runtime-hash query results after enforcing the provider's exact 3D bounds. */
+    bool PrivateWorldNative::DiscoverRequiredCells(SDK::UWorld* world, SDK::UWorldPartition* partition,
+        const ITerrainDataProvider::Bounds& bounds, const PrivateStreamingDefinition& definition,
+        const std::vector<StreamingName>& effectiveDataLayers, StreamingName levelStreamingPropertyName,
+        StreamingName levelStreamingClassName, CellDiscoveryResult& result)
+    {
+        result = {};
+        if (!world || !partition || !bounds.IsValid() || definition.TargetGrids.empty())
+            return false;
+        const auto maximumNativeNameNumber = static_cast<std::uint32_t>(
+            (std::numeric_limits<int32>::max)());
+        if (!levelStreamingPropertyName.IsValid() || !levelStreamingClassName.IsValid() ||
+            levelStreamingPropertyName.Number > maximumNativeNameNumber ||
+            levelStreamingClassName.Number > maximumNativeNameNumber)
+            return false;
+        const auto* api = MiniMapNative::Get();
+        if (!api || !api->captureAdmission.worldPartitionQuery || !api->captureAdmission.streamingPolicyOffset ||
+            !api->captureAdmission.querySourceConstructor || !api->captureAdmission.querySourceDestructor ||
+            !api->captureAdmission.isHLODEnabled ||
+            !api->captureAdmission.createStreamingContext || !api->captureAdmission.effectiveCellState)
+            return false;
+        const auto* policy = ResolveStreamingPolicy(partition, api->captureAdmission.streamingPolicyOffset);
+        if (!policy)
+            return false;
+        static_assert(sizeof(FWorldPartitionStreamingContext) == 24);
+        static_assert(alignof(FWorldPartitionStreamingContext) == 8);
+        alignas(FWorldPartitionStreamingContext) std::byte contextStorage[sizeof(FWorldPartitionStreamingContext)]{};
+        using CreateContext = FWorldPartitionStreamingContext*(__fastcall*)(
+            FWorldPartitionStreamingContext*, const UWorld*);
+        const auto createContext = reinterpret_cast<CreateContext>(
+            api->captureAdmission.createStreamingContext);
+        const auto* context = createContext(reinterpret_cast<FWorldPartitionStreamingContext*>(contextStorage),
+            reinterpret_cast<const UWorld*>(world));
+        if (!context || !context->IsValid())
+            return false;
+        TArray<FWorldPartitionStreamingQuerySource> querySources;
+        const int32 querySourceIndex = querySources.AddUninitialized(1);
+        FWorldPartitionStreamingQuerySource* querySource = &querySources[querySourceIndex];
+        void* constructedQuerySource = api->captureAdmission.querySourceConstructor(querySource);
+        ON_SCOPE_EXIT
+        {
+            api->captureAdmission.querySourceDestructor(querySource);
+            querySources.SetNumUnsafeInternal(0);
+        };
+        if (constructedQuerySource != querySource)
+            return false;
+        ConfigureCellQuery(querySource, definition, effectiveDataLayers);
+        TArray<const IWorldPartitionCell*> candidates;
+        if (!QueryRuntimeHash(policy, &querySources, &candidates))
+            return false;
+        result.CandidateCount = static_cast<std::size_t>(candidates.Num());
+        const FName propertyName = FName::CreateFromDisplayId(
+            FNameEntryId::FromUnstableInt(levelStreamingPropertyName.ComparisonIndex),
+            static_cast<int32>(levelStreamingPropertyName.Number));
+        const FName className = FName::CreateFromDisplayId(
+            FNameEntryId::FromUnstableInt(levelStreamingClassName.ComparisonIndex),
+            static_cast<int32>(levelStreamingClassName.Number));
+        return CopyRequiredCells(context, &candidates, bounds, propertyName, className, result);
+    }
+
+    /** Loads the partition policy using the instruction-decoded Shipping member displacement. */
+    SDK::UObject* PrivateWorldNative::ResolveStreamingPolicy(SDK::UWorldPartition* partition,
+        std::uint32_t offset)
+    {
+        static_assert(sizeof(TObjectPtr<UWorldPartitionStreamingPolicy>) == 8);
+        static_assert(UE_WITH_REMOTE_OBJECT_HANDLE == 0);
+        if (!partition || !offset)
+            return nullptr;
+        const auto* policyField = reinterpret_cast<const TObjectPtr<UWorldPartitionStreamingPolicy>*>(
+            reinterpret_cast<const std::byte*>(partition) + offset);
+        return reinterpret_cast<SDK::UObject*>(policyField->Get());
+    }
+
+    /** Supplies all private runtime layer names; the native wanted-state check narrows them to activated cells. */
+    void PrivateWorldNative::ConfigureCellQuery(void* querySource,
+        const PrivateStreamingDefinition& definition, const std::vector<StreamingName>& effectiveDataLayers)
+    {
+        static_assert(sizeof(FWorldPartitionStreamingQuerySource) == 0x108);
+        FWorldPartitionStreamingQuerySource& query = *static_cast<FWorldPartitionStreamingQuerySource*>(querySource);
+        query.Location = FVector(definition.SourcePosition[0], definition.SourcePosition[1],
+            definition.SourcePosition[2]);
+        query.Radius = definition.Radius;
+        query.bUseGridLoadingRange = false;
+        query.bDataLayersOnly = false;
+        query.bSpatialQuery = true;
+        query.TargetBehavior = EStreamingSourceTargetBehavior::Include;
+        for (const auto& grid : definition.TargetGrids)
+            query.TargetGrids.Add(FName::CreateFromDisplayId(
+                FNameEntryId::FromUnstableInt(grid.ComparisonIndex), grid.Number));
+        for (const auto& layer : effectiveDataLayers)
+            query.DataLayers.Add(FName::CreateFromDisplayId(
+                FNameEntryId::FromUnstableInt(layer.ComparisonIndex), layer.Number));
+        FStreamingSourceShape shape;
+        shape.bUseGridLoadingRange = false;
+        shape.Radius = definition.Radius;
+        query.Shapes.Add(shape);
+    }
+
+    /** Uses the required mandatory binding while keeping Unreal's array ABI in this native-only translation unit. */
+    bool PrivateWorldNative::QueryRuntimeHash(const void* policy, const void* querySources, void* candidates)
+    {
+        using Query = bool(__fastcall*)(const UWorldPartitionStreamingPolicy*,
+            const TArray<FWorldPartitionStreamingQuerySource>&, TArray<const IWorldPartitionCell*>&);
+        const auto* api = MiniMapNative::Get();
+        if (!api || !api->captureAdmission.worldPartitionQuery)
+            return false;
+        const auto queryFunction = reinterpret_cast<Query>(api->captureAdmission.worldPartitionQuery);
+        return queryFunction(static_cast<const UWorldPartitionStreamingPolicy*>(policy),
+            *static_cast<const TArray<FWorldPartitionStreamingQuerySource>*>(querySources),
+            *static_cast<TArray<const IWorldPartitionCell*>*>(candidates));
+    }
+
+    /** Filters transient native candidates and copies only fully eligible package identity pairs. */
+    bool PrivateWorldNative::CopyRequiredCells(const void* context, const void* candidates,
+        const ITerrainDataProvider::Bounds& bounds, const FName& levelStreamingPropertyName,
+        const FName& levelStreamingClassName, CellDiscoveryResult& result)
+    {
+        const auto* api = MiniMapNative::Get();
+        if (!api || !api->captureAdmission.isHLODEnabled || !api->captureAdmission.effectiveCellState)
+            return false;
+        const auto& nativeCandidates = *static_cast<const TArray<const IWorldPartitionCell*>*>(candidates);
+        for (const IWorldPartitionCell* candidate : nativeCandidates)
+        {
+            if (!candidate || !CopyRequiredCell(context, candidate, bounds, levelStreamingPropertyName,
+                levelStreamingClassName, result))
+                return false;
+        }
+        return !result.RequiredCells.empty();
+    }
+
+    /** Applies native activation, HLOD and exact bounds rules before copying one identity pair. */
+    bool PrivateWorldNative::CopyRequiredCell(const void* context, const IWorldPartitionCell* candidate,
+        const ITerrainDataProvider::Bounds& bounds, const FName& levelStreamingPropertyName,
+        const FName& levelStreamingClassName, CellDiscoveryResult& result)
+    {
+        const auto* api = MiniMapNative::Get();
+        if (!candidate || !api || !api->captureAdmission.isHLODEnabled ||
+            !api->captureAdmission.effectiveCellState || !api->captureAdmission.runtimeCellDataOffset)
+            return false;
+        static_assert(sizeof(UObject) == 0x28 && alignof(UObject) == 8);
+        static_assert(sizeof(IWorldPartitionCell) == 8 && alignof(IWorldPartitionCell) == 8);
+        static_assert(sizeof(IWorldPartitionCookPackageObject) == 8 &&
+            alignof(IWorldPartitionCookPackageObject) == 8);
+        static_assert(sizeof(TObjectPtr<UWorldPartitionRuntimeCellData>) == 8 &&
+            alignof(TObjectPtr<UWorldPartitionRuntimeCellData>) == 8);
+        static_assert(UE_WITH_REMOTE_OBJECT_HANDLE == 0);
+        static_assert(sizeof(FName) == 8);
+        static_assert(sizeof(EDataLayerRuntimeState) == sizeof(std::uint8_t));
+        const bool hlodEnabled = api->captureAdmission.isHLODEnabled();
+        using EffectiveState = EDataLayerRuntimeState(__fastcall*)(
+            const UWorldPartitionRuntimeCell*, const FWorldPartitionStreamingContext&);
+        const auto effectiveState = reinterpret_cast<EffectiveState>(
+            api->captureAdmission.effectiveCellState);
+        const auto* cell = static_cast<const UWorldPartitionRuntimeCell*>(candidate);
+        const auto& nativeContext = *static_cast<const FWorldPartitionStreamingContext*>(context);
+        const EDataLayerRuntimeState wantedState = effectiveState(cell, nativeContext);
+        if (wantedState > EDataLayerRuntimeState::Activated)
+            return false;
+        if (wantedState != EDataLayerRuntimeState::Activated)
+        {
+            ++result.DataLayerExcluded;
+            return true;
+        }
+        if (cell->GetIsHLOD() && !hlodEnabled)
+        {
+            ++result.HLODExcluded;
+            return true;
+        }
+        return CopyIntersectingCellIdentity(candidate, cell, bounds, levelStreamingPropertyName,
+            levelStreamingClassName, result);
+    }
+
+    /** Copies identities only after the actual runtime cell data bounds intersect the provider's 3D box. */
+    bool PrivateWorldNative::CopyIntersectingCellIdentity(const IWorldPartitionCell* candidate,
+        const UWorldPartitionRuntimeCell* cell, const ITerrainDataProvider::Bounds& bounds,
+        const FName& levelStreamingPropertyName, const FName& levelStreamingClassName,
+        CellDiscoveryResult& result)
+    {
+        const auto* api = MiniMapNative::Get();
+        if (!api || !api->captureAdmission.runtimeCellDataOffset)
+            return false;
+        const auto* dataField = reinterpret_cast<const TObjectPtr<UWorldPartitionRuntimeCellData>*>(
+            reinterpret_cast<const std::byte*>(cell) + api->captureAdmission.runtimeCellDataOffset);
+        const UWorldPartitionRuntimeCellData* cellData = dataField->Get();
+        if (!cellData)
+            return false;
+        const FBox cellBounds = cellData->GetStreamingBounds();
+        if (!cellBounds.IsValid)
+            return false;
+        const bool intersects = cellBounds.Min.X <= bounds.Maximum.X &&
+            cellBounds.Max.X >= bounds.Minimum.X && cellBounds.Min.Y <= bounds.Maximum.Y &&
+            cellBounds.Max.Y >= bounds.Minimum.Y && cellBounds.Min.Z <= bounds.Maximum.Z &&
+            cellBounds.Max.Z >= bounds.Minimum.Z;
+        if (!intersects)
+        {
+            ++result.BoundsExcluded;
+            return true;
+        }
+        const ULevelStreaming* levelStreaming = ResolveCellLevelStreaming(
+            cell, levelStreamingPropertyName, levelStreamingClassName);
+        StreamingName sourcePackage;
+        StreamingName privatePackage;
+        if (!levelStreaming || !CopyPackageIdentity(levelStreaming->PackageNameToLoad, sourcePackage) ||
+            !CopyPackageIdentity(candidate->GetLevelPackageName(), privatePackage) ||
+            sourcePackage == privatePackage)
+            return false;
+        const auto existing = std::find_if(result.RequiredCells.begin(), result.RequiredCells.end(),
+            [&sourcePackage, &privatePackage](const RequiredStreamingCell& requiredCell)
+            {
+                return requiredCell.SourcePackage == sourcePackage && requiredCell.PrivatePackage == privatePackage;
+            });
+        if (existing == result.RequiredCells.end())
+            result.RequiredCells.push_back({sourcePackage, privatePackage});
+        return true;
+    }
+
+    /** Finds the native reflected LevelStreaming object property across the runtime cell's class hierarchy. */
+    ULevelStreaming* PrivateWorldNative::ResolveCellLevelStreaming(const UWorldPartitionRuntimeCell* cell,
+        const FName& propertyName, const FName& className)
+    {
+        if (!cell || propertyName.IsNone())
+            return nullptr;
+        const UStruct* cellType = cell->GetClass();
+        for (const UStruct* currentType = cellType; currentType; currentType = currentType->GetSuperStruct())
+        {
+            for (FField* field = currentType->ChildProperties; field; field = field->Next)
+            {
+                if (field->NamePrivate != propertyName)
+                    continue;
+                FObjectPropertyBase* objectProperty = CastField<FObjectPropertyBase>(field);
+                if (!objectProperty || objectProperty->ArrayDim != 1 ||
+                    objectProperty->GetElementSize() != static_cast<int32>(sizeof(UObject*)) ||
+                    !objectProperty->PropertyClass ||
+                    objectProperty->PropertyClass->GetFName() != className)
+                    return nullptr;
+                UObject* streamingObject = objectProperty->GetObjectPropertyValue_InContainer(cell);
+                if (!streamingObject || !streamingObject->GetClass() ||
+                    !streamingObject->GetClass()->IsChildOf(objectProperty->PropertyClass))
+                    return nullptr;
+                return static_cast<ULevelStreaming*>(streamingObject);
+            }
+        }
+        return nullptr;
+    }
+
+    /** Copies both FName components and rejects None or an unsigned index outside StreamingName's range. */
+    bool PrivateWorldNative::CopyPackageIdentity(const FName& nativeName, StreamingName& identity)
+    {
+        const std::uint32_t comparisonIndex = nativeName.GetComparisonIndex().ToUnstableInt();
+        const int32 number = nativeName.GetNumber();
+        if (comparisonIndex == 0 || comparisonIndex > static_cast<std::uint32_t>(
+            (std::numeric_limits<std::int32_t>::max)()) || number < 0)
+            return false;
+        identity = {static_cast<std::int32_t>(comparisonIndex), static_cast<std::uint32_t>(number)};
+        return identity.IsValid();
     }
 
     /** Reuses the existing native fence bindings and the genuine enum value for RHI submission retirement. */

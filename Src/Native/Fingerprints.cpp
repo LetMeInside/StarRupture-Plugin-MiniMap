@@ -2327,12 +2327,18 @@ namespace MiniMapFingerprints
             "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 84 C0 75 4A E8 ?? ?? ?? ?? 84 C0 74 1B 48 8B CB E8 ?? ?? ?? ??",
             addresses.textureGetResource, AddressKind::FunctionEntry, 0x1E,
             "UTexture::GetResource")) return false;
+
+        if (!Fingerprints::ResolveCaptureBindings(scanner, addresses))
+        {
+            scanFailed = true;
+            return false;
+        }
 #endif
         return !scanFailed;
     }
 
-    /** Supplies stable feature keys; every key remains mandatory within this group. */
-    std::span<const char* const> Fingerprints::CaptureAdmissionKeys()
+    /** Supplies stable keys for required capture and renderer dependencies. */
+    std::span<const char* const> Fingerprints::CaptureBindingKeys()
     {
         static constexpr const char* captureKeys[] = {
             "MiniMap::PrivateWorld::ShouldCreateSubsystem",
@@ -2370,7 +2376,15 @@ namespace MiniMapFingerprints
             "MiniMap::PrivateWorld::ServerStreamingOutEnabled",
             "MiniMap::PrivateWorld::FlushVisibility",
             "MiniMap::PrivateWorld::WaitRenderFence",
-            "MiniMap::PrivateWorld::HasEndOfFrameUpdates"
+            "MiniMap::PrivateWorld::HasEndOfFrameUpdates",
+            "MiniMap::PrivateWorld::WorldPartitionGetIntersectingCells",
+            "MiniMap::PrivateWorld::QuerySourceConstructor",
+            "MiniMap::PrivateWorld::QuerySourceDestructor",
+            "MiniMap::PrivateWorld::WorldPartitionStreamingPolicyOffset",
+            "MiniMap::PrivateWorld::WorldPartitionRuntimeCellDataOffset",
+            "MiniMap::PrivateWorld::IsHLODEnabled",
+            "MiniMap::PrivateWorld::CreateStreamingContext",
+            "MiniMap::PrivateWorld::EffectiveCellState"
         };
         static const std::vector<const char*> keys = []
         {
@@ -2385,8 +2399,8 @@ namespace MiniMapFingerprints
         return keys;
     }
 
-    /** Supplies required capture admission and native checked-delegate entry windows. */
-    std::span<const char* const> Fingerprints::CaptureAdmissionPatterns() noexcept
+    /** Supplies patterns paired with the plugin-wide required capture keys. */
+    std::span<const char* const> Fingerprints::CaptureBindingPatterns() noexcept
     {
         static constexpr const char* patterns[] = {
             "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 48 8B F9 48 85 D2 74 24 E8 ?? ?? ?? ?? 4C 8B 43 10 4C 8D 48 30 48 63 40 38 41 3B 40 38 7F 0D 48 8B D0 49 8B 40 30 4C 39 0C D0 74 26 33 DB 4C 8D 0D ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 44 8D 43 24 E8 ?? ?? ?? ?? 84 C0 74 02 90 CC 48 8B 07 48 8B CF 0F B6 93 8A 01 00 00 48 8B 5C 24 30 48 83 C4 20 5F 48 FF A0 E8 02 00 00",
@@ -2424,13 +2438,21 @@ namespace MiniMapFingerprints
             "40 53 48 83 EC 30 80 B9 18 01 00 00 00 48 8B D9 0F 85 96 00 00 00 48 89 74 24 40 48 8B 71 40 48 89 7C 24 48 48 85 F6 75 10 E8 ?? ?? ?? ?? 40 32 FF 48 8B F0 48 85 C0 74 51 48 8B CE 40 32 FF E8 ?? ?? ?? ?? 84 C0 74 42 48 8B CB E8 ?? ?? ?? ?? 84 C0 74 36 40 38 7B 39 75 28 48 8B CE E8 ?? ?? ?? ??",
             "48 89 5C 24 18 57 48 83 EC 50 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 40 0F B6 81 B0 08 00 00 0F B6 DA 48 8B F9 3A D0 0F 84 1B 01 00 00 3C 01 0F 84 13 01 00 00 84 D2 0F 84 0B 01 00 00 80 FA 01 75 0F 3C 02 75 0B 88 91 B0 08 00 00 E9 ?? ?? ?? ?? 48 8B 49 30 48 89 74 24 68 48 85 C9 74 07",
             "48 89 5C 24 08 57 48 83 EC 30 80 3D ?? ?? ?? ?? 00 0F B6 FA 48 8B D9 0F 84 9C 00 00 00 E8 ?? ?? ?? ?? 84 C0 75 30 FF 15 ?? ?? ?? ?? 84 C0 75 26 4C 8D 0D ?? ?? ?? ?? 41 B8 5C 04 00 00 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 74 02 90 CC E8 ?? ?? ?? ?? 48 8B 03",
-            "83 B9 38 03 00 00 00 7F 15 83 B9 28 03 00 00 00 7F 0C F6 81 8F 01 00 00 01 75 03 32 C0 C3 B0 01 C3"
+            "83 B9 38 03 00 00 00 7F 15 83 B9 28 03 00 00 00 7F 0C F6 81 8F 01 00 00 01 75 03 32 C0 C3 B0 01 C3",
+            "4C 8B DC 55 53 41 56 49 8D 6B 88",
+            "0F 10 05 ?? ?? ?? ?? 33 C0 0F 11 01 F2 0F 10 05 ?? ?? ?? ?? F2 0F 11 41 10 48 89 41",
+            "48 89 5C 24 08 57 48 83 EC 20 48 8B F9 48 8B 89 ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? C7 87 ?? ?? ?? ?? 00 00 00 00 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? 33 D2 48 8D 8F ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? C7 87 ?? ?? ?? ?? 00 00 00 00 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? 48 8D 4F ?? E8 ?? ?? ??",
+            "48 8B 8B ?? ?? ?? ?? 48 85 C9 74 ?? FF 83 38 01 00 00 48 8B D7 48 8B 01 48 8B 5C 24 30 48 83 C4 20 5F",
+            "48 8D 95 ?? ?? ?? ?? 48 8B 8F ?? ?? ?? ?? 48 8B 01 FF 90 ?? ?? ?? ?? 44 38 25 ?? ?? ?? ?? 0F 10 85 ?? ?? ?? ?? 48 89 7D 50",
+            "49 8B 4E 28 E8 ?? ?? ?? ?? 4C 8B E8 E8 ?? ?? ?? ?? 48 8B 1F 48 63 4F 08 48 69 E9 08 01 00 00 88 44 24 21",
+            "48 89 74 24 18 57 48 83 EC 20 48 8B F2 48 8B F9 48 85 D2 0F 84 ?? ?? ?? ?? 48 8B CA E8 ?? ?? ?? ??",
+            "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 20 83 79 50 00 48"
         };
         return patterns;
     }
 
     /** Pairs every feature key with one destination in the existing resolved-address contract. */
-    std::span<const Fingerprints::AddressField> Fingerprints::CaptureAdmissionFields() noexcept
+    std::span<const Fingerprints::AddressField> Fingerprints::CaptureBindingFields() noexcept
     {
         static constexpr AddressField fields[] = {
             &ResolvedAddresses::captureShouldCreateSubsystem,
@@ -2468,26 +2490,34 @@ namespace MiniMapFingerprints
             &ResolvedAddresses::captureServerStreamingOutEnabled,
             &ResolvedAddresses::captureFlushVisibility,
             &ResolvedAddresses::captureWaitRenderFence,
-            &ResolvedAddresses::captureHasEndOfFrameUpdates
+            &ResolvedAddresses::captureHasEndOfFrameUpdates,
+            &ResolvedAddresses::captureWorldPartitionQuery,
+            &ResolvedAddresses::captureQuerySourceConstructor,
+            &ResolvedAddresses::captureQuerySourceDestructor,
+            &ResolvedAddresses::captureStreamingPolicyOffset,
+            &ResolvedAddresses::captureRuntimeCellDataOffset,
+            &ResolvedAddresses::captureIsHLODEnabled,
+            &ResolvedAddresses::captureCreateStreamingContext,
+            &ResolvedAddresses::captureEffectiveCellState
         };
         return fields;
     }
 
     /** Resolves the complete implemented capture prerequisite set before publishing any address. */
-    bool Fingerprints::ResolveCaptureAdmission(MiniMap::Services::IRequiredScanner& scanner,
+    bool Fingerprints::ResolveCaptureBindings(MiniMap::Services::IRequiredScanner& scanner,
         ResolvedAddresses& addresses)
     {
-        const auto fields = CaptureAdmissionFields();
+        const auto fields = CaptureBindingFields();
         for (const auto field : fields)
             addresses.*field = 0;
-        const auto keys = CaptureAdmissionKeys();
-        const auto patterns = CaptureAdmissionPatterns();
+        const auto keys = CaptureBindingKeys();
+        const auto patterns = CaptureBindingPatterns();
         const auto rendererBindings = RendererBindings();
         if (keys.size() != fields.size() + rendererBindings.size() ||
             patterns.size() != fields.size())
         {
             scanner.Fail("MiniMap::CaptureAdmission::BindingInventory",
-                "declared keys, capture fields, and renderer binding inventory do not agree");
+                "required keys, capture fields, and renderer binding inventory do not agree");
             return false;
         }
         std::vector<uintptr_t> resolved(fields.size());
@@ -2501,30 +2531,46 @@ namespace MiniMapFingerprints
             // entry. ShouldCreateSubsystem keeps function-start validation for its hook target.
             const bool codeAddress = field == &ResolvedAddresses::captureIsGameWorld ||
                 field == &ResolvedAddresses::captureIsPreviewWorld ||
+                field == &ResolvedAddresses::captureIsHLODEnabled ||
                 field == &ResolvedAddresses::captureGenerateHandle ||
                 field == &ResolvedAddresses::captureIsPartitionInitialized ||
                 field == &ResolvedAddresses::captureForceUnload ||
                 field == &ResolvedAddresses::captureQuantizeSize ||
                 field == &ResolvedAddresses::captureHashNameEntry ||
                 field == &ResolvedAddresses::captureHasEndOfFrameUpdates ||
+                field == &ResolvedAddresses::captureQuerySourceConstructor ||
+                field == &ResolvedAddresses::captureStreamingPolicyOffset ||
+                field == &ResolvedAddresses::captureRuntimeCellDataOffset ||
                 field == &ResolvedAddresses::captureLoadingSuspended ||
                 field == &ResolvedAddresses::captureWorldTypePreloadMap;
             // RouteActorInitialize is deliberately resolved as a function entry, not a code address.
             request.kind = codeAddress
                 ? MiniMap::Services::AddressKind::Code : MiniMap::Services::AddressKind::FunctionEntry;
+            if (field == &ResolvedAddresses::captureIsHLODEnabled)
+                request.followRel32At = 12;
             const auto result = scanner.Resolve(request);
             if (result.status.error != MiniMap::Services::Error::None ||
                 !result.value || !*result.value)
                 return false;
-            resolved[index] = fields[index] == &ResolvedAddresses::captureLoadingSuspended
-                ? DecodeLoadingSuspendedGlobal(*result.value) :
-                (fields[index] == &ResolvedAddresses::captureWorldTypePreloadMap
-                    ? DecodeWorldTypePreloadMap(*result.value) : *result.value);
+            if (field == &ResolvedAddresses::captureLoadingSuspended)
+                resolved[index] = DecodeLoadingSuspendedGlobal(*result.value);
+            else if (field == &ResolvedAddresses::captureWorldTypePreloadMap)
+                resolved[index] = DecodeWorldTypePreloadMap(*result.value);
+            else if (field == &ResolvedAddresses::captureStreamingPolicyOffset)
+                resolved[index] = DecodeStreamingPolicyOffset(*result.value);
+            else if (field == &ResolvedAddresses::captureRuntimeCellDataOffset)
+                resolved[index] = DecodeRuntimeCellDataOffset(*result.value);
+            else
+                resolved[index] = *result.value;
             if (!resolved[index])
             {
                 const char* reason = fields[index] == &ResolvedAddresses::captureLoadingSuspended
                     ? "native loading-suspended storage reference could not be decoded"
-                    : "native preload-map reference could not be decoded";
+                    : fields[index] == &ResolvedAddresses::captureWorldTypePreloadMap
+                        ? "native preload-map reference could not be decoded"
+                        : fields[index] == &ResolvedAddresses::captureStreamingPolicyOffset
+                            ? "native StreamingPolicy displacement could not be decoded"
+                            : "native runtime-cell data displacement could not be decoded";
                 scanner.Fail(keys[index], reason);
                 return false;
             }
@@ -2569,7 +2615,7 @@ namespace MiniMapFingerprints
         destination.rendererAbi = source.rendererAbi;
     }
 
-    /** Resolves all normal-renderer bindings only when the capture feature is admitted. */
+    /** Resolves all normal-renderer bindings as mandatory plugin dependencies. */
     bool Fingerprints::ResolveRendererBindings(MiniMap::Services::IRequiredScanner& scanner,
         ResolvedAddresses& addresses)
     {
@@ -2577,14 +2623,14 @@ namespace MiniMapFingerprints
             ResolveRendererAbiLayout(scanner, addresses, addresses.rendererAbi);
     }
 
-    /** Resolves every normal-renderer function through the existing capture admission scanner. */
+    /** Resolves every normal-renderer function through the existing required scanner. */
     bool Fingerprints::ResolveRendererFunctionBindings(MiniMap::Services::IRequiredScanner& scanner,
         ResolvedAddresses& addresses)
     {
         return ResolveRendererBindingGroup(scanner, addresses, RendererBindings());
     }
 
-    /** Borrows all native renderer function fingerprints used at capture admission. */
+    /** Borrows all native renderer function fingerprints required by plugin initialization. */
     std::span<const Fingerprints::RendererBinding> Fingerprints::RendererBindings() noexcept
     {
         using MiniMap::Services::AddressKind;
@@ -2922,6 +2968,59 @@ namespace MiniMapFingerprints
         std::memcpy(&displacement, instruction.data() + 3, sizeof(displacement));
         const auto map = static_cast<uintptr_t>(static_cast<std::intptr_t>(anchor + 7) + displacement);
         return MiniMapNative::IsMemoryRangeReadable(map, 80, alignof(void*)) ? map : 0;
+#else
+        (void)anchor;
+        return 0;
+#endif
+    }
+
+    /** Decodes the aligned StreamingPolicy displacement from the matched completion instruction. */
+    uintptr_t Fingerprints::DecodeStreamingPolicyOffset(uintptr_t anchor)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        std::array<unsigned char, 7> instruction{};
+        if (!MiniMapNative::ReadMemory(anchor, instruction.data(), instruction.size()) ||
+            instruction[0] != 0x48 || instruction[1] != 0x8B || instruction[2] != 0x8B)
+            return 0;
+        std::int32_t displacement = 0;
+        std::memcpy(&displacement, instruction.data() + 3, sizeof(displacement));
+        if (displacement <= 0 || displacement % static_cast<std::int32_t>(alignof(void*)) != 0)
+            return 0;
+        return static_cast<uintptr_t>(displacement);
+#else
+        (void)anchor;
+        return 0;
+#endif
+    }
+
+    /** Decodes the runtime-cell data displacement and validates its virtual bounds-call context. */
+    uintptr_t Fingerprints::DecodeRuntimeCellDataOffset(uintptr_t anchor)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        std::array<unsigned char, 41> instructionContext{};
+        if (!MiniMapNative::ReadMemory(anchor, instructionContext.data(), instructionContext.size()) ||
+            instructionContext[0] != 0x48 || instructionContext[1] != 0x8D ||
+            instructionContext[2] != 0x95 || instructionContext[7] != 0x48 ||
+            instructionContext[8] != 0x8B || instructionContext[9] != 0x8F ||
+            instructionContext[14] != 0x48 || instructionContext[15] != 0x8B ||
+            instructionContext[16] != 0x01 || instructionContext[17] != 0xFF ||
+            instructionContext[18] != 0x90 || instructionContext[23] != 0x44 ||
+            instructionContext[24] != 0x38 || instructionContext[25] != 0x25 ||
+            instructionContext[30] != 0x0F || instructionContext[31] != 0x10 ||
+            instructionContext[32] != 0x85 || instructionContext[37] != 0x48 ||
+            instructionContext[38] != 0x89 || instructionContext[39] != 0x7D ||
+            instructionContext[40] != 0x50)
+            return 0;
+        std::int32_t displacement = 0;
+        std::memcpy(&displacement, instructionContext.data() + 10, sizeof(displacement));
+        std::int32_t virtualCallDisplacement = 0;
+        std::memcpy(&virtualCallDisplacement, instructionContext.data() + 19,
+            sizeof(virtualCallDisplacement));
+        if (displacement <= 0 || displacement % static_cast<std::int32_t>(alignof(void*)) != 0 ||
+            virtualCallDisplacement <= 0 ||
+            virtualCallDisplacement % static_cast<std::int32_t>(alignof(void*)) != 0)
+            return 0;
+        return static_cast<uintptr_t>(displacement);
 #else
         (void)anchor;
         return 0;

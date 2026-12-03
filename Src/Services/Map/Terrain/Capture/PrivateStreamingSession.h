@@ -8,6 +8,7 @@
 #include "WorldPartitionAdmissionHook.h"
 #include "TerrainImageCapture.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+#include <array>
 #include <chrono>
 #include <string_view>
 #endif
@@ -101,13 +102,50 @@ namespace Services::Map::Terrain::Capture
         /** Recognizes only GC and purge guards that may clear before the next scheduled advancement. */
         static bool IsTemporaryAdmissionBlock(const char* reason) noexcept;
     private:
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Holds only copied package evidence from one changed residency observation. */
+        struct ResidencyIdentitySample final
+        {
+            RequiredStreamingCell Expected;
+            StreamingName ObservedSource;
+            StreamingName ObservedPrivate;
+            bool HasObservedPrivate = false;
+            bool operator==(const ResidencyIdentitySample&) const = default;
+        };
+#endif
+        /** Captures all positive residency gates without retaining native cell or streaming pointers. */
+        struct ResidencyDiagnostics final
+        {
+            const char* BlockingPredicate = "unknown";
+            bool SourceAvailable = false;
+            bool SourceComplete = false;
+            std::size_t OutstandingLevelRequests = 0;
+            bool DataLayersReady = false;
+            bool DataLayersChecked = false;
+            bool CellsEvaluated = false;
+            std::size_t RequiredCells = 0;
+            std::size_t MatchedCells = 0;
+            std::size_t LoadedCells = 0;
+            std::size_t VisibleCells = 0;
+            std::size_t ReadyCells = 0;
+            std::size_t MissingSourceIdentities = 0;
+            std::size_t PrivateIdentityMismatches = 0;
+            std::size_t PendingTransitions = 0;
+            bool DeferredWorkChecked = false;
+            bool DeferredWorkReady = false;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            std::array<ResidencyIdentitySample, 3> IdentitySamples{};
+            std::size_t IdentitySampleCount = 0;
+#endif
+            bool operator==(const ResidencyDiagnostics&) const = default;
+        };
         /** Balances the native allocation returned by the private manager's layer enumeration. */
         struct DataLayerList;
         /** Writes one static rejection code without allocating and always returns false. */
         static bool RejectAdmission(const char** rejectionReason, const char* reason) noexcept;
         /** Checks stable session identity and temporary native guards before allocating a capture owner. */
         bool CheckCaptureRequest(const ITerrainDataProvider::CaptureDefinition& definition,
-            std::uint64_t generation, const char** rejectionReason, bool* deferred) const;
+            std::uint64_t generation, const char** rejectionReason, bool* deferred);
         /** Submits one admitted capture and retains native retirement debt on interrupted setup. */
         bool SubmitCapture(const ITerrainDataProvider::CaptureDefinition& definition,
             const char** rejectionReason, bool* deferred);
@@ -133,6 +171,8 @@ namespace Services::Map::Terrain::Capture
         bool AdoptRoot();
         /** Initializes the original cooked graph once under exact-world selective admission. */
         bool InitializeWorld();
+        /** Discovers the session-owned required package set once before enabling its streaming source. */
+        bool DiscoverRequiredCells();
         /** Applies explicit per-private-world Data Layer requirements and observes effective values. */
         bool ConfigureDataLayers();
         /** Finds an asset's instance only through this private partition's manager and owned layer graph. */
@@ -162,6 +202,9 @@ namespace Services::Map::Terrain::Capture
         /** Advances one registered level and reports whether its native routing is complete. */
         bool AdvanceLevelActorInitialization(SDK::ULevel* level);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Logs provider bounds, native query totals, exclusion counts and observational duration. */
+        void LogCellDiscovery(const PrivateWorldNative::CellDiscoveryResult& result,
+            std::chrono::steady_clock::duration duration) const;
         /** Runs and logs the one-time routing census before its existing capture synchronization boundary. */
         void LogActorInitializationDiagnostics() const;
         /** Emits one aggregate Niagara preparation summary for this private-world session. */
@@ -181,17 +224,41 @@ namespace Services::Map::Terrain::Capture
             PrivateWorldNative::ActorInitializationDiagnostics& totals) const;
 #endif
         /** Requires all nonempty configured cells to be activated, privately owned and registered. */
-        bool HasRequiredCells() const;
+        bool HasRequiredCells();
         /** Checks cell ownership, package requests and layer state without deferred render-work conditions. */
-        bool HasRequiredCellResidency() const;
+        bool HasRequiredCellResidency();
         /** Checks world-partition visibility and queued end-of-frame component updates. */
-        bool HasPendingDeferredWorldWork() const;
+        bool HasPendingDeferredWorldWork();
         /** Checks the visibility transition serviced by native streaming advancement. */
         bool HasPendingWorldPartitionVisibility() const;
         /** Validates one loaded private cell package/world/level and completed native registration. */
         bool HasCellEvidence(const RequiredStreamingCell& cell, const SDK::ULevelStreaming* stream) const;
+        /** Checks every configured Data Layer owner and effective state once per residency observation. */
+        bool AreDataLayersReady() const;
+        /** Observes one required package pair using the existing streaming and ownership checks. */
+        bool ObserveRequiredCell(const RequiredStreamingCell& cell, ResidencyDiagnostics& diagnostics) const;
+        /** Accounts for one stream matched by source name and verifies its paired private destination. */
+        bool ObserveRequiredStreamingObject(const RequiredStreamingCell& cell, SDK::ULevelStreaming* stream,
+            ResidencyDiagnostics& diagnostics, bool& loaded, bool& visible, bool& pending,
+            bool& privateMismatch) const;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Selects the first unsatisfied positive residency predicate from one copied observation. */
+        static const char* GetResidencyCellBlocker(const ResidencyDiagnostics& diagnostics) noexcept;
+#endif
         /** Compares stable residency inputs without resolving native names or generated private identities. */
         bool HasCompatibleResidency(const ITerrainDataProvider::CaptureDefinition& definition) const noexcept;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Emits aggregate readiness and bounded package samples only when the observation changes. */
+        void ReportResidencyDiagnostics(const ResidencyDiagnostics& diagnostics);
+        /** Formats one complete current-process FName identity as a bounded package path for diagnostics. */
+        static std::string FormatResidencyIdentity(StreamingName identity);
+        /** Emits one bounded expected/observed identity sample as a separate log record. */
+        void LogResidencyIdentitySample(const ResidencyIdentitySample& sample, std::size_t sampleIndex) const;
+        /** Adds one expected/observed identity sample while the fixed diagnostic sample has room. */
+        void AddResidencyIdentitySample(const RequiredStreamingCell& expected,
+            const SDK::ULevelStreaming* stream, const SDK::ULevel* level,
+            ResidencyDiagnostics& diagnostics) const;
+#endif
         /** Advances the sole active capture and retains its immutable output before asynchronous retirement. */
         void AdvanceCapture();
         /** Retires capture ownership asynchronously and reports whether native debt is fully gone. */
@@ -209,7 +276,6 @@ namespace Services::Map::Terrain::Capture
 
         PrivateStreamingDefinition definition_;
         std::string originalWorldPackage_;
-        std::vector<std::string> cookedCellPackages_;
         std::vector<std::string> targetGridNames_;
         std::vector<std::string> activatedDataLayerAssets_;
         std::vector<SDK::UClass*> additionalPrivateWorldSubsystemClasses_;
@@ -255,6 +321,8 @@ namespace Services::Map::Terrain::Capture
         bool actorInitializationReported_ = false;
         std::string_view lastNiagaraFallbackPhase_;
         std::string_view lastNiagaraFallbackReason_;
+        ResidencyDiagnostics lastResidencyDiagnostics_{};
+        bool hasResidencyDiagnostics_ = false;
 #endif
     };
 }

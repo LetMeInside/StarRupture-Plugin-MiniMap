@@ -21,11 +21,12 @@ namespace Services::Map::Terrain::Capture
         bool operator==(const StreamingName&) const = default;
     };
 
-    /** Names one required original cell and its distinct expected private package, independently of imagery. */
+    /** Owns the exact source load identity and private destination identity for one required runtime cell. */
     struct RequiredStreamingCell final
     {
         StreamingName SourcePackage;
         StreamingName PrivatePackage;
+        bool operator==(const RequiredStreamingCell&) const = default;
     };
 
     /** Identifies an original cooked Data Layer asset; the session resolves its own manager's instance. */
@@ -49,6 +50,7 @@ namespace Services::Map::Terrain::Capture
         std::vector<StreamingName> TargetGrids;
         std::vector<StreamingDataLayer> DataLayers;
         std::vector<RequiredStreamingCell> RequiredCells;
+        std::string InstanceSuffix;
 
         /** Converts on the admitted game thread; returns no value for unsupported streaming metadata.
          * Interns names and generates transient identities only; never loads, registers or submits work.
@@ -57,22 +59,26 @@ namespace Services::Map::Terrain::Capture
          */
         static std::optional<PrivateStreamingDefinition> FromCaptureDefinition(
             const ITerrainDataProvider::CaptureDefinition& definition, const char** rejectionReason = nullptr);
+        /** Formats a native FName identity as owned UTF-8 for diagnostics. */
+        static std::optional<std::string> ResolvePackagePath(StreamingName packageName);
+        /** Adds a package identity pair copied from one native runtime cell and streaming object. */
+        bool AddRequiredCellIdentity(StreamingName sourcePackage, StreamingName privatePackage);
+        /** Interns a validated UTF-8 name through the SDK name conversion on the game thread. */
+        static std::optional<StreamingName> ResolveName(const std::string& text);
     private:
         /** Checks native name-conversion context and reports the exact existing admission restriction. */
         static bool CanResolveOnCurrentGameThread(const char** rejectionReason);
         /** Converts bounds, package names, target grids and layer assets into owned native identities. */
         static bool ConvertResidencyInputs(const ITerrainDataProvider::CaptureDefinition& definition,
             PrivateStreamingDefinition& converted, const char** rejectionReason);
-        /** Interns validated UTF-8 text through the existing SDK name conversion; rejects None/overlong names. */
-        static std::optional<StreamingName> ResolveName(const std::string& text);
         /** Requires a rooted long package path with nonempty segments and no object/subobject suffix. */
         static bool IsPackagePath(const std::string& text);
         /** Generates a transient GUID/counter suffix unrelated to persistent image identity. */
         static std::string CreateInstanceSuffix();
         /** Derives a finite centered enclosing sphere, rounding native float radius outward. */
         bool SetStreamingRegion(const ITerrainDataProvider::Bounds& bounds);
-        /** Converts original world/generated-cell package identities using one shared native suffix. */
-        bool SetPackages(const ITerrainDataProvider::CaptureDefinition& definition, const std::string& suffix);
+        /** Converts the original world package and stores the shared suffix for later discovered cells. */
+        bool SetWorldPackage(const ITerrainDataProvider::CaptureDefinition& definition, std::string suffix);
         /** Splits a cooked object path into stable native package/object names without loading it. */
         static std::optional<StreamingDataLayer> ResolveDataLayerAsset(const std::string& path);
     };
