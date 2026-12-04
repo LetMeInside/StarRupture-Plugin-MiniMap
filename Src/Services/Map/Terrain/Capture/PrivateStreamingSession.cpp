@@ -410,8 +410,15 @@ namespace Services::Map::Terrain::Capture
     {
         if (!capture_)
             return;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        ObserveDevelopmentWorld(DevelopmentWorldObservation::Boundary::CaptureAdvance);
+#endif
         if (!retirementRequested_ && capture_->IsFinalSubmissionPending() && !IsAtmosphericSunlightCurrent())
             Fail("Configured private atmospheric sunlight changed before final renderer submission.");
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (!retirementRequested_ && capture_->IsFinalSubmissionPending())
+            ObserveDevelopmentWorld(DevelopmentWorldObservation::Boundary::BeforeFinalSubmission);
+#endif
         if (retirementRequested_)
             capture_->RequestRetirement();
         capture_->Advance();
@@ -433,6 +440,10 @@ namespace Services::Map::Terrain::Capture
             {
                 captureResultStatus_ = CaptureResultStatus::Processing;
             }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            if (capture_->definition_.IsPerspectiveReference)
+                ObserveDevelopmentWorld(DevelopmentWorldObservation::Boundary::AfterReadback);
+#endif
             capture_->RequestRetirement();
         }
         if (capture_->GetStatus() == TerrainImageCapture::Status::Retired)
@@ -1825,6 +1836,30 @@ namespace Services::Map::Terrain::Capture
     std::string_view PrivateStreamingSession::GetDiagnosticCaptureLevel() const noexcept
     {
         return capture_ ? std::string_view(capture_->definition_.Page.CollectionKey) : std::string_view{};
+    }
+
+    /** Installs an integration observer that receives only synchronous borrowed state. */
+    void PrivateStreamingSession::SetDevelopmentWorldObserver(DevelopmentWorldObserver observer) noexcept
+    {
+        _developmentWorldObserver = observer;
+    }
+
+    /** Contains observer errors while its world and cell borrows remain valid for this call. */
+    void PrivateStreamingSession::ObserveDevelopmentWorld(
+        DevelopmentWorldObservation::Boundary boundary) noexcept
+    {
+        if (!_developmentWorldObserver || !capture_)
+            return;
+        try
+        {
+            const DevelopmentWorldObservation observation{
+                boundary, gameplayWorld_, world_, &definition_.RequiredCells,
+                generation_, GetDiagnosticCaptureLevel()};
+            _developmentWorldObserver(observation);
+        }
+        catch (...)
+        {
+        }
     }
 #endif
 

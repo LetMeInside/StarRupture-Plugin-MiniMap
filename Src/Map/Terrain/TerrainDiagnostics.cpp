@@ -4,6 +4,7 @@
 
 #include "TerrainDiagnostics.h"
 #include "ForgottenEngineDiagnostics.h"
+#include "ForgottenEngineInfectionDiagnostics.h"
 #include "Map/Map.h"
 #include "Map/RuntimeFieldAccess.h"
 #include "TerrainChunks.h"
@@ -1109,8 +1110,9 @@ namespace
         float deltaSeconds)
     {
         if(!MiniMapMap::GameplayReady())return;
+        MiniMapTerrainSource::ForgottenEngineInfectionDiagnostics::ObserveGameplayTick(
+            MiniMapMap::GetWorld(), MiniMapMap::GetWorldGeneration(), deltaSeconds);
         MiniMapForgottenEngineDiagnostics::ConsumePendingSample();
-        (void)deltaSeconds;
 
         const bool diagnosticRequested =
             g_diagnosticPending.exchange(

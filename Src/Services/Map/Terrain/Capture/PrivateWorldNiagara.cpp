@@ -217,6 +217,23 @@ namespace Services::Map::Terrain::Capture
         return hasCpu ? TargetKind::Cpu : TargetKind::Unsupported;
     }
 
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Converts the existing enabled-emitter classification into a stable diagnostic label. */
+    const char* PrivateWorldNiagara::GetDiagnosticSimulationClass(const SDK::UNiagaraSystem* asset)
+    {
+        if (!asset)
+            return "missing_asset";
+        switch (ClassifyTarget(asset))
+        {
+        case TargetKind::Cpu: return "cpu";
+        case TargetKind::Gpu: return "gpu";
+        case TargetKind::Mixed: return "mixed";
+        case TargetKind::Stateless: return "stateless";
+        default: return "unsupported";
+        }
+    }
+#endif
+
     /** Uses authored fixed simulation intervals or the 60 Hz generic variable interval. */
     float PrivateWorldNiagara::ResolveTickDelta(const SDK::UNiagaraSystem* asset)
     {

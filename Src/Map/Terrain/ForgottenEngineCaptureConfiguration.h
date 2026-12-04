@@ -18,7 +18,7 @@ namespace MiniMapTerrainSource
         static std::vector<Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition>
             CreateDefinitions();
 #if defined(MODLOADER_CLIENT_BUILD)
-        /** Submits five terrain outputs and the optional development perspective export. */
+        /** Submits five terrain outputs and the development-only perspective reference. */
         static bool RequestBatch(
             ::Services::Map::Terrain::TerrainService& terrainService,
             SDK::UWorld* gameplayWorld,

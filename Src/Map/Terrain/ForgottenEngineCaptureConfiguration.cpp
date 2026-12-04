@@ -1,5 +1,8 @@
 // Defines the accepted five-floor Forgotten Engine capture metadata outside the generic terrain service.
 #include "ForgottenEngineCaptureConfiguration.h"
+#if defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
+#include "ForgottenEngineInfectionDiagnostics.h"
+#endif
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "SDK/Chimera_classes.hpp"
 #include "Services/Map/Terrain/TerrainService.h"
@@ -7,6 +10,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <utility>
 
 namespace MiniMapTerrainSource
 {
@@ -163,13 +167,36 @@ namespace MiniMapTerrainSource
                 definitions, "Capture batch world or native hooks are unavailable.");
             return false;
         }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        auto perspective = CreateDefinition(
+            "ChimeraMain_ForgottenEngine1_Level1_Infection_PerspectiveReference", 7468.0, 7740.0);
+        perspective.InclusionBoxes.clear();
+        perspective.IsolateFloorBySceneDepth = false;
+        perspective.IsPerspectiveReference = true;
+        perspective.PerspectiveReference.CameraPosition = {12553.528360, 435629.815588, 7595.350985};
+        perspective.PerspectiveReference.PitchDegrees = -20.4730950639;
+        perspective.PerspectiveReference.YawDegrees = -12.5399386048;
+        perspective.PerspectiveReference.RollDegrees = 0.0;
+        perspective.PerspectiveReference.FieldOfViewDegrees = 90.0;
+        definitions.push_back(std::move(perspective));
+#endif
         for (auto& definition : definitions)
         {
             definition.AdditionalPrivateWorldSubsystemClasses.push_back(SDK::UCrWeatherSubsystem::StaticClass());
             definition.AdditionalPrivateWorldSubsystemClasses.push_back(
                 SDK::UCrEnviroWaveVisualsWorldSubsystem::StaticClass());
         }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        ForgottenEngineInfectionDiagnostics::ResetOneShotState();
+        const auto& camera = definitions.back().PerspectiveReference;
+        ForgottenEngineInfectionDiagnostics::LogPerspectiveCamera(camera.CameraPosition.X,
+            camera.CameraPosition.Y, camera.CameraPosition.Z, camera.PitchDegrees,
+            camera.YawDegrees, camera.RollDegrees, camera.FieldOfViewDegrees);
+        return terrainService.RequestPrivateCaptureBatch(definitions, gameplayWorld, *hooks,
+            &ForgottenEngineInfectionDiagnostics::Observe);
+#else
         return terrainService.RequestPrivateCaptureBatch(definitions, gameplayWorld, *hooks);
+#endif
     }
 #endif
 }

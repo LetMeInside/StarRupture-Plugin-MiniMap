@@ -61,6 +61,10 @@ namespace Services::Map::Terrain::Capture
         void Clear() noexcept;
         /** Returns this pass's aggregate counters and timings. */
         const Summary& GetSummary() const noexcept;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Classifies enabled emitter targets for a read-only component diagnostic. */
+        static const char* GetDiagnosticSimulationClass(const SDK::UNiagaraSystem* asset);
+#endif
 
     private:
         /** Describes supported simulation targets found in enabled emitter versions. */

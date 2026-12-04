@@ -114,6 +114,15 @@ namespace Services::Map::Terrain::Capture
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    /** Copies the actor-owned native component set and retains no borrowed component pointers. */
+    std::vector<SDK::UActorComponent*> PrivateWorldNative::GetActorComponentsForDiagnostics(
+        const SDK::AActor* actor)
+    {
+        std::vector<SDK::UActorComponent*> components;
+        AppendOwnedComponents(reinterpret_cast<const AActor*>(actor), components);
+        return components;
+    }
+
     /** Collects initialized-state counts and copied directional-light values without changing components. */
     PrivateWorldNative::ActorInitializationDiagnostics
         PrivateWorldNative::GetActorInitializationDiagnostics(const SDK::ULevel* level,

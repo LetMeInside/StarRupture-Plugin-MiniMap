@@ -93,6 +93,11 @@ namespace Services::Map::Terrain
         SDK::UWorld* gameplayWorld, MiniMap::Services::INativeHooks& hooks, std::string* rejectionReason)
     {
         privateStreaming_ = std::make_unique<Capture::PrivateStreamingSession>();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        privateStreaming_->SetDevelopmentWorldObserver(
+            privateCaptureBatch_.Status == CaptureBatchStatus::Running
+                ? privateCaptureBatch_._worldObserver : nullptr);
+#endif
         const char* submitRejection = nullptr;
         const bool accepted = privateStreaming_->Submit(std::move(definition), gameplayWorld, session_->Generation,
             residencyDefinition, hooks, &submitRejection);
@@ -293,7 +298,11 @@ namespace Services::Map::Terrain
     /** Admits a validated finite collection, probes every page, then creates one shared resident world if needed. */
     bool TerrainService::RequestPrivateCaptureBatch(
         const std::vector<ITerrainDataProvider::CaptureDefinition>& definitions,
-        SDK::UWorld* gameplayWorld, MiniMap::Services::INativeHooks& hooks)
+        SDK::UWorld* gameplayWorld, MiniMap::Services::INativeHooks& hooks
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        , Capture::DevelopmentWorldObserver worldObserver
+#endif
+    )
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope timing(
@@ -331,6 +340,7 @@ namespace Services::Map::Terrain
         privateCaptureBatch_ = {};
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         privateCaptureBatch_.AdmissionStart = admissionStart;
+        privateCaptureBatch_._worldObserver = worldObserver;
 #endif
         privateCaptureBatch_.Status = CaptureBatchStatus::Running;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS

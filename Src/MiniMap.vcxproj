@@ -220,6 +220,7 @@
     <ClInclude Include="Services\Map\Terrain\Capture\TerrainImageReadback.h" />
     <ClInclude Include="Native\PixTerrainCapture.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\PrivateStreamingSession.h" />
+    <ClInclude Include="Map\Terrain\ForgottenEngineInfectionDiagnostics.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\PrivateStreamingDefinition.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\WorldPartitionAdmissionHook.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\WorldPartitionUnregistration.h" />
@@ -382,6 +383,7 @@
     </ClCompile>
     <ClCompile Include="Services\Map\Terrain\Capture\PrivateWorldNiagara.cpp" />
     <ClCompile Include="Services\Map\Terrain\Capture\PrivateStreamingSession.cpp" />
+    <ClCompile Include="Map\Terrain\ForgottenEngineInfectionDiagnostics.cpp" />
     <ClCompile Include="Services\Map\Terrain\Capture\PrivateStreamingDefinition.cpp" />
     <ClCompile Include="Services\Map\Terrain\Capture\TerrainImageCapture.cpp" />
     <ClCompile Include="Native\PixTerrainCapture.cpp">
