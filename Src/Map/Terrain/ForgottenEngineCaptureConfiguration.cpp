@@ -15,66 +15,140 @@ namespace MiniMapTerrainSource
         constexpr char kOriginalWorldPackage[] = "/Game/Chimera/Maps/ChimeraMain/ChimeraMain";
         constexpr char kCaptureConfigurationRevision[] = "1";
         using InclusionBox = Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition::InclusionBox;
-        constexpr double kInclusionOrientationRadians = -0.26179938779914943654;
-        constexpr std::array<InclusionBox, 13> kLevel1InclusionBoxes{{
-            {{5068.058684, 440482.311092}, {1306.152344, 878.90625}, kInclusionOrientationRadians},
-            {{12007.536515, 438648.158909}, {6237.792969, 488.28125}, kInclusionOrientationRadians},
-            {{19205.571693, 436694.175898}, {1391.601562, 708.007812}, kInclusionOrientationRadians},
-            {{7963.177475, 437090.573072}, {317.382812, 2307.128906}, kInclusionOrientationRadians},
-            {{7463.326131, 437300.333728}, {292.96875, 305.175781}, kInclusionOrientationRadians},
-            {{10963.524991, 435553.648754}, {3002.929688, 378.417969}, kInclusionOrientationRadians},
-            {{9776.055971, 434140.472249}, {976.5625, 1293.945312}, kInclusionOrientationRadians},
-            {{10781.534824, 437232.669553}, {732.421875, 488.28125}, kInclusionOrientationRadians},
-            {{12283.008814, 436893.539053}, {903.320312, 1330.566406}, kInclusionOrientationRadians},
-            {{13663.412526, 436574.211588}, {366.210938, 1354.980469}, kInclusionOrientationRadians},
-            {{15387.677712, 436453.412639}, {1525.878906, 1000.976562}, kInclusionOrientationRadians},
-            {{6968.797281, 440642.8051}, {415.039062, 329.589844}, kInclusionOrientationRadians},
-            {{16186.721376, 438539.361595}, {561.523438, 488.28125}, kInclusionOrientationRadians}
+        constexpr double kInclusionOrientationRadians = -0.2617993877991494;
+        // The long spines use their individually calibrated orientations.
+        constexpr std::array<InclusionBox, 24> kLevel1InclusionBoxes{{
+            {{4551.563717239597, 440582.79255523364}, {585.9375, 646.97265625}, kInclusionOrientationRadians},
+            // West stair doorway.
+            {{5212.287856024367, 440431.0273531998}, {91.552734375, 231.93359375}, kInclusionOrientationRadians},
+            {{5814.78970522155, 440250.63099623914}, {537.109375, 653.076171875}, kInclusionOrientationRadians},
+            // Main spine.
+            {{12196.617184178078, 438622.77019348124}, {6073.435286994298, 292.96875}, -0.24979996374938812},
+            {{8073.643483297004, 437408.5091330474}, {268.5546875, 1971.435546875}, kInclusionOrientationRadians},
+            {{10713.90918199723, 435588.9389868522}, {2752.685546875, 250.244140625}, kInclusionOrientationRadians},
+            // Upper room.
+            {{9729.314905410814, 434178.27177715517}, {750.732421875, 1159.66796875}, kInclusionOrientationRadians},
+            {{10035.89130385607, 435416.7591665279}, {201.416015625, 115.966796875}, kInclusionOrientationRadians},
+            {{11529.588325193828, 436463.5350305447}, {262.451171875, 805.6640625}, kInclusionOrientationRadians},
+            {{12732.279173356485, 436141.2749890352}, {238.037109375, 805.6640625}, kInclusionOrientationRadians},
+            // Central U base.
+            {{12286.478089832455, 436835.7400445928}, {372.314453125, 250.244140625}, kInclusionOrientationRadians},
+            {{13742.586132430013, 435384.014580808}, {225.830078125, 897.216796875}, kInclusionOrientationRadians},
+            {{15155.997616359971, 435706.681617225}, {1055.908203125, 244.140625}, kInclusionOrientationRadians},
+            {{16625.008676469908, 436166.1025763448}, {244.140625, 1031.494140625}, kInclusionOrientationRadians},
+            {{13946.595053090343, 436334.04362585675}, {103.759765625, 85.44921875}, kInclusionOrientationRadians},
+            {{14076.781068686601, 437032.1440119374}, {512.6953125, 622.55859375}, kInclusionOrientationRadians},
+            {{15245.194301312375, 435992.4038303473}, {103.759765625, 67.138671875}, kInclusionOrientationRadians},
+            // East room.
+            {{15320.740720462683, 436698.8260278271}, {640.869140625, 634.765625}, kInclusionOrientationRadians},
+            {{15625.056906057649, 437362.90602416534}, {115.966796875, 85.44921875}, kInclusionOrientationRadians},
+            {{15983.279543952682, 438063.09242488956}, {109.86328125, 122.0703125}, kInclusionOrientationRadians},
+            {{16209.570404990132, 438577.47098666243}, {439.453125, 433.349609375}, kInclusionOrientationRadians},
+            {{18634.97382884229, 436922.8930273332}, {610.3515625, 634.765625}, kInclusionOrientationRadians},
+            // East stair doorway.
+            {{19304.019779026185, 436825.7674217453}, {61.03515625, 201.416015625}, kInclusionOrientationRadians},
+            {{19960.737943699336, 436611.8873738063}, {628.662109375, 616.455078125}, kInclusionOrientationRadians}
         }};
         constexpr std::array<InclusionBox, 2> kLevel2InclusionBoxes{{
-            {{5175.644753, 440365.019951}, {1416.015625, 769.042969}, kInclusionOrientationRadians},
-            {{19023.23313, 436768.308667}, {1147.460938, 732.421875}, kInclusionOrientationRadians}
+            // West staircase landing.
+            {{4517.77016308535, 440598.16633512196}, {622.55859375, 653.076171875}, kInclusionOrientationRadians},
+            // East staircase landing.
+            {{19921.472127141722, 436654.00273935974}, {592.041015625, 610.3515625}, kInclusionOrientationRadians}
         }};
-        constexpr std::array<InclusionBox, 16> kLevel3InclusionBoxes{{
-            {{428.523275, 442268.889752}, {854.492188, 1745.605469}, kInclusionOrientationRadians},
-            {{1202.186366, 445486.390145}, {1257.324219, 1684.570312}, kInclusionOrientationRadians},
-            {{2043.829456, 448344.458838}, {866.699219, 1416.015625}, kInclusionOrientationRadians},
-            {{11818.397248, 442894.537987}, {9741.210938, 634.765625}, kInclusionOrientationRadians},
-            {{12235.346302, 438460.740973}, {8728.027344, 732.421875}, kInclusionOrientationRadians},
-            {{6935.825859, 436746.606322}, {1708.984375, 952.148438}, kInclusionOrientationRadians},
-            {{8327.976163, 438357.691616}, {390.625, 964.355469}, kInclusionOrientationRadians},
-            {{15672.130082, 436288.730315}, {1232.910156, 988.769531}, kInclusionOrientationRadians},
-            {{7674.071196, 441907.157123}, {622.558594, 1416.015625}, kInclusionOrientationRadians},
-            {{8205.395101, 440399.923254}, {280.761719, 219.726562}, kInclusionOrientationRadians},
-            {{11288.462565, 440963.959172}, {305.175781, 1440.429688}, kInclusionOrientationRadians},
-            {{12790.041831, 439398.948542}, {1550.292969, 585.9375}, kInclusionOrientationRadians},
-            {{14719.668808, 440044.57023}, {292.96875, 1440.429688}, kInclusionOrientationRadians},
-            {{16182.942237, 438666.750699}, {476.074219, 537.109375}, kInclusionOrientationRadians},
-            {{18644.075461, 439928.21464}, {622.558594, 2050.78125}, kInclusionOrientationRadians},
-            {{19313.384598, 436766.388707}, {1452.636719, 903.320312}, kInclusionOrientationRadians}
+        // The Main Engine restroom and its two blocked doorways are excluded.
+        // The long spines use their individually calibrated orientations.
+        constexpr std::array<InclusionBox, 40> kLevel3InclusionBoxes{{
+            {{4537.036499291219, 440599.3227602378}, {604.248046875, 610.3515625}, kInclusionOrientationRadians},
+            // West stair doorway.
+            {{5193.021519818497, 440429.87092808395}, {73.2421875, 189.208984375}, kInclusionOrientationRadians},
+            {{5798.682781187342, 440261.26565787}, {555.419921875, 610.3515625}, kInclusionOrientationRadians},
+            // Upper main spine.
+            {{12273.682529001557, 438627.39589394466}, {6146.759569733813, 305.17578125}, -0.2488001200582331},
+            // West lower hall.
+            {{1247.771007027657, 445467.85695321835}, {1196.2890625, 1629.638671875}, kInclusionOrientationRadians},
+            {{611.8825985837161, 443047.52475797466}, {512.6953125, 567.626953125}, kInclusionOrientationRadians},
+            {{815.9745468317906, 443738.45975777204}, {201.416015625, 152.587890625}, kInclusionOrientationRadians},
+            {{1642.1912199276371, 447175.67496222706}, {207.51953125, 122.0703125}, kInclusionOrientationRadians},
+            {{1857.7643917465052, 447933.0406452171}, {537.109375, 665.283203125}, kInclusionOrientationRadians},
+            // Lower main spine.
+            {{10942.893861804841, 442952.20133022347}, {8844.529186085872, 390.625}, -0.2507998314336087},
+            {{7114.749966972502, 441046.014900052}, {244.140625, 781.25}, kInclusionOrientationRadians},
+            // West spine link lower hall.
+            {{7826.569542299156, 442523.45304632385}, {549.31640625, 830.078125}, kInclusionOrientationRadians},
+            {{8244.88179186842, 444155.3621356249}, {518.798828125, 109.86328125}, kInclusionOrientationRadians},
+            {{7869.742019318153, 440161.28236025514}, {79.345703125, 122.0703125}, kInclusionOrientationRadians},
+            {{8057.07692697389, 440648.18619221705}, {402.83203125, 396.728515625}, kInclusionOrientationRadians},
+            {{8165.57629945109, 437680.8605533372}, {250.244140625, 1635.7421875}, kInclusionOrientationRadians},
+            {{8526.701123723304, 437849.4880707262}, {54.931640625, 195.3125}, kInclusionOrientationRadians},
+            {{6881.98018752883, 437418.1919579755}, {921.630859375, 231.93359375}, kInclusionOrientationRadians},
+            {{6866.266154258268, 437100.14247899066}, {97.65625, 79.345703125}, kInclusionOrientationRadians},
+            {{6784.431300970966, 436723.9841282124}, {335.693359375, 305.17578125}, kInclusionOrientationRadians},
+            {{6411.432362364316, 436817.6100682464}, {48.828125, 91.552734375}, kInclusionOrientationRadians},
+            {{6177.1903335162915, 436886.69385505293}, {195.3125, 280.76171875}, kInclusionOrientationRadians},
+            {{10094.61394088878, 438819.50845309545}, {231.93359375, 73.2421875}, kInclusionOrientationRadians},
+            {{12042.146241148888, 438329.2628677238}, {250.244140625, 67.138671875}, kInclusionOrientationRadians},
+            {{13211.043535157298, 438022.3766061027}, {238.037109375, 61.03515625}, kInclusionOrientationRadians},
+            {{11389.30652864943, 440797.92397810135}, {201.416015625, 1611.328125}, kInclusionOrientationRadians},
+            {{14722.291521645933, 439936.4474625595}, {225.830078125, 1605.224609375}, kInclusionOrientationRadians},
+            {{15144.29770023227, 436771.37908998126}, {427.24609375, 622.55859375}, kInclusionOrientationRadians},
+            {{15242.458170110687, 436005.7746231798}, {97.65625, 91.552734375}, kInclusionOrientationRadians},
+            {{15549.84259725832, 435620.1076456802}, {677.490234375, 213.623046875}, kInclusionOrientationRadians},
+            {{16632.907206899064, 436195.5802932115}, {219.7265625, 1013.18359375}, kInclusionOrientationRadians},
+            {{15980.966693720973, 438101.6250973013}, {85.44921875, 122.0703125}, kInclusionOrientationRadians},
+            {{16132.92834113663, 438598.00716577825}, {286.865234375, 396.728515625}, kInclusionOrientationRadians},
+            {{18206.247792117734, 439072.43126119784}, {238.037109375, 1599.12109375}, kInclusionOrientationRadians},
+            {{18914.310476096012, 439710.4724258106}, {280.76171875, 799.560546875}, kInclusionOrientationRadians},
+            {{19851.173316725275, 440660.0174094766}, {378.41796875, 531.005859375}, kInclusionOrientationRadians},
+            {{19132.710949735556, 441516.00537655264}, {537.109375, 268.5546875}, kInclusionOrientationRadians},
+            {{18708.5698983182, 436985.3177364142}, {518.798828125, 628.662109375}, kInclusionOrientationRadians},
+            // East stair doorway.
+            {{19294.2316793353, 436859.98425686953}, {79.345703125, 219.7265625}, kInclusionOrientationRadians},
+            {{19981.27412281514, 436688.52943765983}, {628.662109375, 634.765625}, kInclusionOrientationRadians}
         }};
         constexpr std::array<InclusionBox, 2> kLevel4InclusionBoxes{{
-            {{4560.195392, 440567.842056}, {817.871094, 805.664062}, kInclusionOrientationRadians},
-            {{19923.361696, 436590.308187}, {842.285156, 793.457031}, kInclusionOrientationRadians}
+            // West staircase landing.
+            {{4546.091454836226, 440609.5341408987}, {622.55859375, 622.55859375}, kInclusionOrientationRadians},
+            // East staircase landing.
+            {{19945.477581605086, 436672.8457945956}, {622.55859375, 610.3515625}, kInclusionOrientationRadians}
         }};
-        constexpr std::array<InclusionBox, 17> kLevel5InclusionBoxes{{
-            {{5147.436879, 440448.40412}, {1391.601562, 842.285156}, kInclusionOrientationRadians},
-            {{12139.55132, 438574.872702}, {5969.238281, 451.660156}, kInclusionOrientationRadians},
-            {{19307.065773, 436742.806534}, {1452.636719, 781.25}, kInclusionOrientationRadians},
-            {{8875.036348, 436201.72114}, {1159.667969, 292.96875}, kInclusionOrientationRadians},
-            {{9735.287515, 437525.648323}, {1110.839844, 1159.667969}, kInclusionOrientationRadians},
-            {{11829.746586, 435296.27008}, {1977.539062, 305.175781}, kInclusionOrientationRadians},
-            {{11575.54361, 437083.103784}, {366.210938, 1354.980469}, kInclusionOrientationRadians},
-            {{12272.684016, 436807.842034}, {378.417969, 488.28125}, kInclusionOrientationRadians},
-            {{12828.104546, 436380.98928}, {268.554688, 1708.984375}, kInclusionOrientationRadians},
-            {{13212.114751, 433333.521912}, {1208.496094, 1208.496094}, kInclusionOrientationRadians},
-            {{13751.876067, 436904.362017}, {512.695312, 964.355469}, kInclusionOrientationRadians},
-            {{15338.759461, 435657.710729}, {1342.773438, 292.96875}, kInclusionOrientationRadians},
-            {{16559.22811, 436392.249629}, {378.417969, 732.421875}, kInclusionOrientationRadians},
-            {{15396.597003, 437335.65813}, {988.769531, 146.484375}, kInclusionOrientationRadians},
-            {{9538.014739, 440232.413628}, {854.492188, 524.902344}, kInclusionOrientationRadians},
-            {{13279.795212, 439292.994816}, {2490.234375, 585.9375}, kInclusionOrientationRadians},
-            {{13720.380982, 435425.599515}, {400.0, 1050.0}, kInclusionOrientationRadians}
+        constexpr std::array<InclusionBox, 32> kLevel5InclusionBoxes{{
+            {{4535.880074175365, 440618.58909644367}, {598.14453125, 616.455078125}, kInclusionOrientationRadians},
+            // West stair doorway.
+            {{5215.447268196029, 440442.81843994645}, {103.759765625, 195.3125}, kInclusionOrientationRadians},
+            {{5827.00407293822, 440272.63346364675}, {531.005859375, 616.455078125}, kInclusionOrientationRadians},
+            // Main spine.
+            {{12146.71670598962, 438648.7786350004}, {5993.65234375, 341.796875}, kInclusionOrientationRadians},
+            {{6969.303589281992, 440408.8729347606}, {219.7265625, 42.724609375}, kInclusionOrientationRadians},
+            {{10816.136406399924, 435593.14140634565}, {2679.443359375, 244.140625}, kInclusionOrientationRadians},
+            {{9461.038382676545, 436360.64358544}, {231.93359375, 170.8984375}, kInclusionOrientationRadians},
+            {{10043.117470552008, 436198.3571395694}, {372.314453125, 164.794921875}, kInclusionOrientationRadians},
+            // West large room.
+            {{9738.023646460993, 437512.2775302984}, {1007.080078125, 1025.390625}, kInclusionOrientationRadians},
+            {{10053.964863627158, 438691.3862049676}, {213.623046875, 195.3125}, kInclusionOrientationRadians},
+            {{11702.086151725283, 437036.5591628752}, {231.93359375, 1391.6015625}, kInclusionOrientationRadians},
+            // Central transverse link.
+            {{11817.994032136405, 436973.907618206}, {1141.357421875, 201.416015625}, kInclusionOrientationRadians},
+            {{12868.247314532013, 436743.0436940865}, {213.623046875, 1397.705078125}, kInclusionOrientationRadians},
+            // Large upper room.
+            {{13224.32911848343, 433355.5243794069}, {970.458984375, 1013.18359375}, kInclusionOrientationRadians},
+            {{13755.84350746846, 435291.99873706617}, {238.037109375, 1019.287109375}, kInclusionOrientationRadians},
+            {{15429.195598589711, 435665.07256022934}, {1281.73828125, 262.451171875}, kInclusionOrientationRadians},
+            {{16697.985019594027, 436367.70747615444}, {238.037109375, 769.04296875}, kInclusionOrientationRadians},
+            {{9414.797664104877, 439772.5612453467}, {109.86328125, 61.03515625}, kInclusionOrientationRadians},
+            {{9607.604834163983, 440232.72349164356}, {811.767578125, 433.349609375}, kInclusionOrientationRadians},
+            {{11162.025297671615, 439784.62366203166}, {231.93359375, 512.6953125}, kInclusionOrientationRadians},
+            {{14445.84295662554, 438904.7273722239}, {225.830078125, 512.6953125}, kInclusionOrientationRadians},
+            {{11441.428686450601, 439671.8448035859}, {67.138671875, 97.65625}, kInclusionOrientationRadians},
+            {{14158.117756447424, 438962.8666342237}, {67.138671875, 115.966796875}, kInclusionOrientationRadians},
+            {{12784.76601363362, 439261.34805685806}, {1336.669921875, 207.51953125}, kInclusionOrientationRadians},
+            {{11914.992115786372, 439835.6197849233}, {103.759765625, 122.0703125}, kInclusionOrientationRadians},
+            {{13274.126503827698, 439484.07847192895}, {128.173828125, 134.27734375}, kInclusionOrientationRadians},
+            {{15050.6272658481, 438331.9523226567}, {103.759765625, 103.759765625}, kInclusionOrientationRadians},
+            {{15237.538892533863, 438793.6942750394}, {396.728515625, 390.625}, kInclusionOrientationRadians},
+            {{18063.529402597662, 437101.286397238}, {122.0703125, 207.51953125}, kInclusionOrientationRadians},
+            {{18705.833767116517, 436998.6885292467}, {524.90234375, 616.455078125}, kInclusionOrientationRadians},
+            {{19276.85491239116, 436795.1332797627}, {79.345703125, 201.416015625}, kInclusionOrientationRadians},
+            {{19969.059755098468, 436666.5269702523}, {622.55859375, 634.765625}, kInclusionOrientationRadians}
         }};
         constexpr double kImageMinimumX = -2124.5304861843215;
         constexpr double kImageMinimumY = 428405.29135455645;
