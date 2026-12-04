@@ -111,7 +111,7 @@ namespace MiniMapTerrainSource
             // East staircase landing.
             {{19945.477581605086, 436672.8457945956}, {622.55859375, 610.3515625}, kInclusionOrientationRadians}
         }};
-        constexpr std::array<InclusionBox, 32> kLevel5InclusionBoxes{{
+        constexpr std::array<InclusionBox, 33> kLevel5InclusionBoxes{{
             {{4535.880074175365, 440618.58909644367}, {598.14453125, 616.455078125}, kInclusionOrientationRadians},
             // West stair doorway.
             {{5215.447268196029, 440442.81843994645}, {103.759765625, 195.3125}, kInclusionOrientationRadians},
@@ -121,14 +121,20 @@ namespace MiniMapTerrainSource
             {{6969.303589281992, 440408.8729347606}, {219.7265625, 42.724609375}, kInclusionOrientationRadians},
             {{10816.136406399924, 435593.14140634565}, {2679.443359375, 244.140625}, kInclusionOrientationRadians},
             {{9461.038382676545, 436360.64358544}, {231.93359375, 170.8984375}, kInclusionOrientationRadians},
-            {{10043.117470552008, 436198.3571395694}, {372.314453125, 164.794921875}, kInclusionOrientationRadians},
+            // Upper room approach shoulder, retained west edge.
+            {{9718.862585017956, 436285.2409742901}, {36.62109375, 164.794921875}, kInclusionOrientationRadians},
+            // West large room, upper wall edge.
+            {{9150.74769763611, 436617.5533933569}, {671.38671875, 9.1552734375}, kInclusionOrientationRadians},
             // West large room.
-            {{9738.023646460993, 437512.2775302984}, {1007.080078125, 1025.390625}, kInclusionOrientationRadians},
-            {{10053.964863627158, 438691.3862049676}, {213.623046875, 195.3125}, kInclusionOrientationRadians},
-            {{11702.086151725283, 437036.5591628752}, {231.93359375, 1391.6015625}, kInclusionOrientationRadians},
+            {{9740.39320558974, 437521.1208453584}, {1007.080078125, 1016.2353515625}, kInclusionOrientationRadians},
+            // West large room lower doorway, retained upper end.
+            {{10033.428684511357, 438614.7441411141}, {213.623046875, 115.966796875}, kInclusionOrientationRadians},
+            // Central west link.
+            {{11718.673065626508, 437098.4623682953}, {231.93359375, 1327.5146484375}, kInclusionOrientationRadians},
             // Central transverse link.
             {{11817.994032136405, 436973.907618206}, {1141.357421875, 201.416015625}, kInclusionOrientationRadians},
-            {{12868.247314532013, 436743.0436940865}, {213.623046875, 1397.705078125}, kInclusionOrientationRadians},
+            // Central east link.
+            {{12885.624081476151, 436807.8946711933}, {213.623046875, 1330.56640625}, kInclusionOrientationRadians},
             // Large upper room.
             {{13224.32911848343, 433355.5243794069}, {970.458984375, 1013.18359375}, kInclusionOrientationRadians},
             {{13755.84350746846, 435291.99873706617}, {238.037109375, 1019.287109375}, kInclusionOrientationRadians},
