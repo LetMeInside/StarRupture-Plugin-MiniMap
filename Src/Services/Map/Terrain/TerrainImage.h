@@ -15,7 +15,7 @@
 
 namespace Services::Map::Terrain
 {
-    /** Owns validated mip-zero pixels in one supported encoding; copies share immutable storage. */
+    /** Owns validated mip-zero chunks in either encoding; copies share immutable storage. */
     class TerrainImage final
     {
     public:
@@ -101,6 +101,7 @@ namespace Services::Map::Terrain
             }
         };
 
+        static constexpr std::uint32_t ChunkDimension = 256;
         static constexpr std::uint32_t MaximumDimensionPixels = 16384;
         static constexpr std::size_t MaximumPayloadBytes = 64u * 1024u * 1024u;
         static constexpr std::size_t MaximumCompressedBytes = MaximumPayloadBytes;
@@ -116,33 +117,14 @@ namespace Services::Map::Terrain
         {
         }
 
-        /** Validates exact encoding-specific storage, including opaque RGBA8 alpha, and takes its allocation. */
+        /** Packs full row-major input into the common tile layout, moving it when already in tile order. */
         TerrainImage(Identity identity, std::uint32_t widthPixels, std::uint32_t heightPixels,
-            Registration registration, bool sRgb, Encoding encoding, std::vector<std::uint8_t>&& payloadBytes)
-            : identity_(std::move(identity))
-            , widthPixels_(widthPixels)
-            , heightPixels_(heightPixels)
-            , registration_(registration)
-            , sRgb_(sRgb)
-            , encoding_(encoding)
-        {
-            const auto requiredBytes = CalculateByteCount(widthPixels, heightPixels, encoding);
-            if (!identity_.IsValid() || !registration_.IsValid() || !requiredBytes ||
-                !IsValidSourceDimensions(widthPixels, heightPixels) ||
-                payloadBytes.size() != *requiredBytes)
-            {
-                throw std::invalid_argument("Terrain image requires valid identity, registration and exact encoded storage.");
-            }
-            if (encoding == Encoding::Rgba8)
-            {
-                for (std::size_t alphaOffset = 3; alphaOffset < payloadBytes.size(); alphaOffset += 4)
-                {
-                    if (payloadBytes[alphaOffset] != 255)
-                        throw std::invalid_argument("Terrain RGBA8 pixels must have opaque alpha.");
-                }
-            }
-            storage_ = std::make_shared<const Storage>(std::move(payloadBytes));
-        }
+            Registration registration, bool sRgb, Encoding encoding, std::vector<std::uint8_t>&& rowMajorBytes);
+
+        /** Takes ownership of a validated occupancy bitmap and its packed occupied tiles. */
+        TerrainImage(Identity identity, std::uint32_t widthPixels, std::uint32_t heightPixels,
+            Registration registration, bool sRgb, Encoding encoding, std::vector<std::uint8_t>&& occupancy,
+            std::vector<std::uint8_t>&& occupiedBytes);
 
         /** Copies metadata and shares the same immutable encoded allocation. */
         TerrainImage(const TerrainImage&) = default;
@@ -152,7 +134,7 @@ namespace Services::Map::Terrain
         /** Requires canonical 256-pixel tile dimensions and the existing bounded source allocation. */
         static bool IsValidSourceDimensions(std::uint32_t width, std::uint32_t height) noexcept
         {
-            return width > 0 && height > 0 && width % 256u == 0 && height % 256u == 0 &&
+            return width > 0 && height > 0 && width % ChunkDimension == 0 && height % ChunkDimension == 0 &&
                 CalculateByteCount(width, height).has_value();
         }
 
@@ -192,30 +174,73 @@ namespace Services::Map::Terrain
         std::uint32_t GetWidthPixels() const noexcept { return widthPixels_; }
         /** Returns logical pixel height, excluding block padding. */
         std::uint32_t GetHeightPixels() const noexcept { return heightPixels_; }
-        /** Returns the tightly packed byte stride between BC1 block rows. */
-        std::size_t GetBlockRowBytes() const noexcept
-        {
-            return ((static_cast<std::size_t>(widthPixels_) + 3u) / 4u) * 8u;
-        }
-        /** Returns the retained encoding without interpreting or copying its bytes. */
+        /** Returns the retained encoding without interpreting its bytes. */
         Encoding GetEncoding() const noexcept { return encoding_; }
-        /** Borrows the exact packed encoding while this image or a copy retains shared storage. */
-        std::span<const std::uint8_t> GetPayloadBytes() const noexcept { return storage_->Bytes; }
-        /** Retains the former BC1-specific spelling for callers that validate a known BC1 source. */
-        std::span<const std::uint8_t> GetCompressedBytes() const noexcept { return storage_->Bytes; }
+        /** Returns the number of logical chunk columns. */
+        std::uint32_t GetChunkColumns() const noexcept { return widthPixels_ / ChunkDimension; }
+        /** Returns the number of logical chunks, including absent chunks. */
+        std::size_t GetChunkCount() const noexcept
+        {
+            return static_cast<std::size_t>(GetChunkColumns()) * (heightPixels_ / ChunkDimension);
+        }
+        /** Returns a bitmap with precisely the valid bits set for a full producer image. */
+        static std::vector<std::uint8_t> FullOccupancy(std::uint32_t width, std::uint32_t height);
+        /** Validates the exact bitmap length and requires unused high bits to be clear. */
+        static bool IsValidOccupancy(std::span<const std::uint8_t> bitmap, std::size_t count) noexcept;
+        /** Tests the occupancy bit at the requested logical index. */
+        static bool IsChunkOccupied(std::span<const std::uint8_t> bitmap, std::size_t index) noexcept;
+        /** Counts set bits in a bounded bitmap prefix, excluding the bit at end. */
+        static std::size_t CountOccupied(std::span<const std::uint8_t> bitmap, std::size_t end) noexcept;
+        /** Borrows the validated occupancy bits for this image's lifetime. */
+        std::span<const std::uint8_t> GetOccupancy() const noexcept { return storage_->Occupancy; }
+        /** Borrows the contiguous encoded occupied chunks in logical tile order. */
+        std::span<const std::uint8_t> GetOccupiedBytes() const noexcept { return storage_->Bytes; }
+        /** Reports whether every logical chunk is absent. */
+        bool IsEmpty() const noexcept { return storage_->Bytes.empty(); }
+        /** Returns no bytes for an absent or out-of-range logical chunk. */
+        std::span<const std::uint8_t> GetChunkBytes(std::size_t logicalIndex) const noexcept;
+        /** Builds a registered subimage, copying intersecting encoded blocks or pixels only. */
+        TerrainImage Extract(std::uint32_t x, std::uint32_t y, std::uint32_t width,
+            std::uint32_t height, Registration registration) const;
+        /** Reconstructs dense encoded rows for diagnostics, with opaque black at absent chunks. */
+        std::vector<std::uint8_t> ReconstructRows() const;
         /** Returns validated world registration, borrowed for this image value's lifetime. */
         const Registration& GetRegistration() const noexcept { return registration_; }
         /** Reports the image's color interpretation without changing its stored encoding. */
         bool IsSRgb() const noexcept { return sRgb_; }
 
     private:
-        /** Holds the sole immutable allocation shared by copies of an image. */
+        /** Holds the bitmap and packed payload shared by immutable image values. */
         struct Storage
         {
-            /** Moves the transferred allocation without retaining mutable access to its bytes. */
-            explicit Storage(std::vector<std::uint8_t>&& bytes) : Bytes(std::move(bytes)) {}
+            /** Transfers both arrays into the shared immutable owner. */
+            Storage(std::vector<std::uint8_t>&& occupancy, std::vector<std::uint8_t>&& bytes)
+                : Occupancy(std::move(occupancy)), Bytes(std::move(bytes)) {}
+            const std::vector<std::uint8_t> Occupancy;
             const std::vector<std::uint8_t> Bytes;
         };
+
+        /** Converts row order to chunk order without changing encoding bytes. */
+        static std::vector<std::uint8_t> PackRows(std::uint32_t width, std::uint32_t height,
+            Encoding encoding, std::vector<std::uint8_t> rows);
+        /** Validates layout and opaque RGBA8 alpha before accepting ownership. */
+        void ValidateStorage(std::span<const std::uint8_t> occupancy,
+            std::span<const std::uint8_t> bytes) const;
+        /** Copies one logical destination chunk from its intersecting source chunks. */
+        void AppendExtractedChunk(std::uint32_t x, std::uint32_t y, std::size_t index,
+            std::vector<std::uint8_t>& occupancy, std::vector<std::uint8_t>& bytes) const;
+        /** Assembles a nonaligned occupied chunk, using opaque black for missing source intersections. */
+        void AppendOverlappingChunk(std::uint32_t x, std::uint32_t y, std::size_t index,
+            std::vector<std::uint8_t>& occupancy, std::vector<std::uint8_t>& bytes) const;
+        /** Returns one encoded row's byte count for a pixel extent aligned to the encoding. */
+        static std::size_t RowBytes(std::uint32_t width, Encoding encoding) noexcept;
+        /** Returns the encoding's pixel height per encoded row. */
+        static std::uint32_t RowHeight(Encoding encoding) noexcept;
+        /** Places an encoded chunk into its logical row-major destination. */
+        void CopyChunkRows(std::size_t index, std::span<const std::uint8_t> tile,
+            std::span<std::uint8_t> rows) const;
+        /** Writes opaque alpha into a newly zero-initialized encoding buffer where applicable. */
+        void SetBlackAlpha(std::span<std::uint8_t> bytes) const noexcept;
 
         Identity identity_;
         std::uint32_t widthPixels_;

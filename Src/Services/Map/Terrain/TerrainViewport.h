@@ -42,7 +42,7 @@ namespace Services::Map::Terrain
         /** Reports one explicit synchronous upload attempt, without inventing GPU completion tickets. */
         enum class UploadResult
         {
-            NoImage, Unchanged, AlreadyAttempted, Busy, Unavailable, Rejected, Retained, Superseded, Published
+            NoImage, Unchanged, AlreadyAttempted, Busy, Unavailable, Rejected, Retained, Superseded, Progress, Published
         };
 
         /** Borrows an application-owned generic texture capability; performs no native work. */
@@ -72,7 +72,7 @@ namespace Services::Map::Terrain
          * Unavailable withdraws that slot, requiring explicit declaration before any further delivery.
          */
         DeliveryResult AcceptDelivery(const std::string& slotId, const TerrainImageDelivery& delivery);
-        /** Attempts at most one image decode/upload for this declared slot, outside rendering.
+        /** Attempts at most one occupied chunk decode/upload for this declared slot, outside rendering.
          * Unchanged images are reused; failed/uncertain attempts are not retried for the same admitted
          * image. A new request allows deliberate retry. BC1 is decoded to temporary RGBA; stored RGBA8
          * uploads directly through the same API, receipt ownership and retirement path.
@@ -151,13 +151,22 @@ namespace Services::Map::Terrain
         struct Presentation
         {
             std::shared_ptr<const TerrainImage> Image;
+            std::size_t ChunkIndex = 0;
+            Presentation* Next = nullptr;
             MiniMap::Services::OwnedTexture Owner;
             bool Retired = false;
             bool Uncertain = false;
             std::uint64_t RetireAfterRenderFrame = 0;
         };
 
-        /** Holds one declared demand and nonowning current-presentation pointer. Shared lifetime keeps
+        /** Nonowning links into the existing receipt ledger, in logical chunk order. */
+        struct PresentationGroup
+        {
+            Presentation* First = nullptr;
+            Presentation* Last = nullptr;
+        };
+
+        /** Holds one declared demand and nonowning current and staged receipt pointers. Shared lifetime keeps
          * reentrant withdrawal safe during upload; receipt ownership stays solely in presentations_.
          */
         struct ImageSlot
@@ -168,7 +177,8 @@ namespace Services::Map::Terrain
             std::int64_t Order = 0;
             std::shared_ptr<const TerrainImage> DesiredImage;
             bool UploadAttempted = false;
-            Presentation* Current = nullptr;
+            PresentationGroup Current;
+            PresentationGroup Staged;
         };
 
         /** Compares existing world/session/selection evidence without request generations. */
@@ -182,16 +192,20 @@ namespace Services::Map::Terrain
             const std::shared_ptr<ImageSlot>& right) noexcept;
         /** Finds a declared slot without creating demand; returns null for withdrawn identities. */
         std::shared_ptr<ImageSlot> FindSlot(const std::string& slotId) const noexcept;
-        /** Compares content, dimensions, registration and color interpretation without copying pixels. */
+        /** Compares content, dimensions, registration, color interpretation and logical occupancy without copying pixels. */
         static bool SameImage(const TerrainImage& left, const TerrainImage& right) noexcept;
         /** Publishes only if the same slot instance, demand and image survive native entry. */
         UploadResult FinishUpload(Presentation& candidate, MiniMap::Services::UploadState result,
             const std::shared_ptr<ImageSlot>& slot, const TerrainImageDelivery::Stamp& context,
             const std::string& regionId) noexcept;
-        /** Removes a slot's draw identity and schedules its receipt for explicit retirement. */
-        void RetirePresentation(ImageSlot& slot) noexcept;
+        /** Removes the group's draw identities and schedules its receipts for explicit retirement. */
+        void RetirePresentations(PresentationGroup& group) noexcept;
+        /** Finds the next occupied logical index, returning the chunk count when the group is complete. */
+        static std::size_t FindOccupiedChunk(const TerrainImage& image, std::size_t start) noexcept;
+        /** Decodes or borrows one occupied tile and acquires its receipt on the existing texture path. */
+        UploadResult UploadChunk(const std::shared_ptr<ImageSlot>& slot, std::size_t chunkIndex);
         /** Projects this image's logical corners through the shared viewport, rejecting overflow. */
-        bool BuildQuad(const TerrainImage& image, MiniMap::Services::Quad& positions) const noexcept;
+        bool BuildQuad(const Presentation& presentation, MiniMap::Services::Quad& positions) const noexcept;
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const PresentationTrace* presentationTrace_ = nullptr;

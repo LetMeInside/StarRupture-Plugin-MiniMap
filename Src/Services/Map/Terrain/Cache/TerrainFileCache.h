@@ -79,9 +79,17 @@ namespace Services::Map::Terrain::Cache
         TerrainService::CacheResult TryLoadChunk(const TerrainCacheIdentity& key,
             int chunkX, int chunkY, std::vector<std::uint8_t>& chunk,
             const TerrainService::CacheTrace* trace) const;
+        /** Loads bitmap and occupied bytes through one validated open record. */
+        TerrainService::CacheResult TryLoadPage(const TerrainCacheIdentity& key,
+            std::vector<std::uint8_t>& occupancy, std::vector<std::uint8_t>& payload,
+            const TerrainService::CacheTrace* trace) const;
+        /** Validates occupied tiles through one open record, retaining no page pixels. */
+        TerrainService::CacheResult CheckPage(const TerrainCacheIdentity& key,
+            const TerrainService::CacheTrace* trace) const;
         /** Holds instance exclusion through temporary cleanup/publication; rejects writes if closed. */
-        TerrainService::CacheResult StoreSourceTile(const TerrainCacheIdentity& key,
-            const std::uint8_t* source, std::size_t size, const TerrainService::CacheTrace* trace
+        TerrainService::CacheResult StorePage(const TerrainCacheIdentity& key,
+            const TerrainImage& image,
+        const TerrainService::CacheTrace* trace
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             , StoreTiming* timing = nullptr
 #endif
@@ -93,16 +101,18 @@ namespace Services::Map::Terrain::Cache
         /** Constructs a validated provider page filename directly inside the configured Terrain root. */
         bool GetFilePath(const std::filesystem::path& directory,
             const TerrainPageIdentity& page, std::filesystem::path& file) const;
-        /** Performs existence/length/header/chunk checks while its caller holds instance exclusion. */
+        /** Shares locking, path checks and directory recovery across tile, page and preflight reads. */
+        TerrainService::CacheResult Load(const TerrainCacheIdentity& key, std::optional<std::size_t> index,
+            std::vector<std::uint8_t>* occupancy, std::vector<std::uint8_t>& payload,
+            const TerrainService::CacheTrace* trace) const;
+        /** Opens and validates a record, then either loads one tile, a full page, or checks each tile. */
         static TerrainService::CacheResult ReadFile(const std::filesystem::path& file,
-            const TerrainCacheIdentity& key, const std::vector<std::uint8_t>& metadata,
-            std::uint64_t fileBytes, int chunkX, int chunkY, std::vector<std::uint8_t>& chunk,
+            const TerrainCacheIdentity& key, std::optional<std::size_t> index,
+            std::vector<std::uint8_t>* occupancy, std::vector<std::uint8_t>& payload,
             const TerrainService::CacheTrace* trace);
         /** Writes/closes/publishes a .tmp record and removes it on post-open failure. */
         static TerrainService::CacheResult WriteFile(const std::filesystem::path& file,
-            const TerrainCacheIdentity& key, const std::vector<std::uint8_t>& metadata,
-            const std::uint8_t* source,
-            const TerrainService::CacheTrace* trace);
+            std::span<const std::uint8_t> metadata, const TerrainImage& image);
 
         const TerrainService::CacheConfiguration configuration_;
         mutable std::mutex fileMutex_;

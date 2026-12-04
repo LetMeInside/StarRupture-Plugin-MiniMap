@@ -256,7 +256,6 @@
     <ClInclude Include="Map\Terrain\TerrainSource.h" />
     <ClInclude Include="Map\Terrain\StarRuptureTerrainProvider.h" />
     <ClInclude Include="Map\Terrain\ForgottenEngineTerrainProvider.h" />
-    <ClInclude Include="Map\Terrain\StarRuptureTerrainCacheAssociation.h" />
     <ClInclude Include="Map\Terrain\TerrainCache.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="UI\MapOverlays.h" />
@@ -391,6 +390,7 @@
     <ClCompile Include="Services\Map\Terrain\Acquisition\TerrainImageAcquisition.cpp" />
     <ClCompile Include="Services\Map\Terrain\Processing\TerrainBc1Codec.cpp" />
     <ClCompile Include="Services\Map\Terrain\Processing\TerrainImageProcessing.cpp" />
+    <ClCompile Include="Services\Map\Terrain\TerrainImage.cpp" />
     <ClCompile Include="Services\Map\Terrain\TerrainViewport.cpp" />
     <ClCompile Include="Services\Map\Terrain\Cache\TerrainFileCache.cpp" />
     <ClCompile Include="Services\Map\Terrain\Cache\TerrainCacheRecord.cpp" />
@@ -407,7 +407,6 @@
     <ClCompile Include="Map\Terrain\TerrainSource.cpp" />
     <ClCompile Include="Map\Terrain\StarRuptureTerrainProvider.cpp" />
     <ClCompile Include="Map\Terrain\ForgottenEngineTerrainProvider.cpp" />
-    <ClCompile Include="Map\Terrain\StarRuptureTerrainCacheAssociation.cpp" />
     <ClCompile Include="Map\Terrain\TerrainCache.cpp" />
     <ClCompile Include="UI\MapOverlays.cpp" />
     <ClCompile Include="UI\BuildingLayer.cpp" />

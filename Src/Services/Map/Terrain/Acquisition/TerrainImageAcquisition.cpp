@@ -289,223 +289,84 @@ namespace Services::Map::Terrain::Acquisition
         phase_ = Phase::ReadCache;
     }
 
-    /** Separates retrieval tile misses from capture page misses without starting capture work. */
+    /** Shares cache admission while keeping retrieval and capture-batch recovery policies distinct. */
     void TerrainImageAcquisition::ReadCache(TerrainService& service)
     {
-        if (const auto* capture = std::get_if<ITerrainDataProvider::CaptureDefinition>(&description_.Acquisition))
-        {
-            ReadCaptureCache(service, *capture);
-            return;
-        }
+        const auto* capture = std::get_if<ITerrainDataProvider::CaptureDefinition>(&description_.Acquisition);
 #if defined(MODLOADER_CLIENT_BUILD)
-        if (cacheKey_ && IsCacheChunk())
+        if (cacheKey_)
         {
-            std::vector<std::uint8_t> blocks;
-            const auto result = service.TryLoadCacheTile(*cacheKey_,
-                parameters_.PixelX / Cache::TerrainCacheIdentity::TileDimension,
-                parameters_.PixelY / Cache::TerrainCacheIdentity::TileDimension, blocks
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
-                , service.imageRequestTrace_ ? &service.imageRequestTrace_->Cache : nullptr
-#endif
-            );
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
-            if (service.imageRequestTrace_ && service.imageRequestTrace_->ReadResult)
-                service.imageRequestTrace_->ReadResult(service.imageRequestTrace_->Cache.Context, result);
-#endif
-            if (!service.IsRequestCurrent(*this)) return;
-            if (result.Status == TerrainService::CacheStatus::Hit)
+            const auto result = ReadCachedImage(service);
+            if (!service.IsRequestCurrent(*this) || result.Status == TerrainService::CacheStatus::Hit)
+                return;
+            if (capture)
             {
-                auto image = TerrainService::IngestBc1(description_.Source, parameters_.WidthPixels,
-                    parameters_.HeightPixels, GetRequestedRegistration(), inspection_.SRgb, std::move(blocks));
-                if (!image) Fail("Cached terrain chunk failed canonical BC1 admission.");
-                else
-                {
-                    preparedImage_ = std::make_shared<const TerrainImage>(*image);
-                    phase_ = Phase::ValidateDelivery;
-                }
+                auto reason = result.Status == TerrainService::CacheStatus::Miss ?
+                    std::string("Capture cache miss.") :
+                    "Capture cache read unavailable; status " + std::to_string(static_cast<int>(result.Status)) + ".";
+                WaitForCaptureOutputOrReportUnavailable(service, *capture, std::move(reason));
                 return;
             }
         }
+        if (capture)
+        {
+            ReportCaptureCacheUnavailable("Capture cache identity is incompatible with the existing page cache.");
+            return;
+        }
 #else
         (void)service;
+        if (capture)
+        {
+            ReportCaptureCacheUnavailable("Capture cache is unavailable in this build.");
+            return;
+        }
 #endif
         phase_ = Phase::Retrieve;
     }
 
-    /** Reads every existing cache tile into one temporary canonical page, then extracts the demand. */
-    void TerrainImageAcquisition::ReadCaptureCache(TerrainService& service,
-        const ITerrainDataProvider::CaptureDefinition& definition)
-    {
 #if defined(MODLOADER_CLIENT_BUILD)
-        if (IsCacheChunk())
-        {
-            ReadCaptureCacheChunk(service, definition);
-            return;
-        }
-        ReadCaptureCachePage(service, definition);
-#else
-        (void)service;
-        (void)definition;
-        ReportCaptureCacheUnavailable("Capture cache is unavailable in this build.");
-#endif
-    }
-
-#if defined(MODLOADER_CLIENT_BUILD)
-    /** Reads one existing cache tile and admits it with the capture's requested affine registration. */
-    void TerrainImageAcquisition::ReadCaptureCacheChunk(TerrainService& service,
-        const ITerrainDataProvider::CaptureDefinition& definition)
+    TerrainService::CacheResult TerrainImageAcquisition::ReadCachedImage(TerrainService& service)
     {
-        if (!cacheKey_)
-        {
-            ReportCaptureCacheUnavailable("Capture cache identity is incompatible with the existing page cache.");
-            return;
-        }
-        std::vector<std::uint8_t> blocks;
-        const auto result = service.TryLoadCacheTile(*cacheKey_,
-            parameters_.PixelX / Cache::TerrainCacheIdentity::TileDimension,
-            parameters_.PixelY / Cache::TerrainCacheIdentity::TileDimension, blocks
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
-            , service.imageRequestTrace_ ? &service.imageRequestTrace_->Cache : nullptr
+        const TerrainService::CacheTrace* trace = nullptr;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (service.imageRequestTrace_) trace = &service.imageRequestTrace_->Cache;
 #endif
-        );
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
+        const auto& key = *cacheKey_;
+        const auto alignedTile = IsCacheChunk();
+        std::vector<std::uint8_t> bitmap;
+        std::vector<std::uint8_t> payload;
+        const auto result = alignedTile ?
+            service.TryLoadCacheTile(key, parameters_.PixelX / Cache::TerrainCacheIdentity::TileDimension,
+                parameters_.PixelY / Cache::TerrainCacheIdentity::TileDimension, payload, trace) :
+            service.TryLoadCachePage(key, bitmap, payload, trace);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         if (service.imageRequestTrace_ && service.imageRequestTrace_->ReadResult)
             service.imageRequestTrace_->ReadResult(service.imageRequestTrace_->Cache.Context, result);
 #endif
-        if (!service.IsRequestCurrent(*this)) return;
-        if (result.Status != TerrainService::CacheStatus::Hit)
+        if (!service.IsRequestCurrent(*this) || result.Status != TerrainService::CacheStatus::Hit)
+            return result;
+        if (alignedTile)
         {
-            std::string reason;
-            if (result.Status == TerrainService::CacheStatus::Miss)
-                reason = "Capture cache miss.";
-            else
-                reason = "Capture cache read unavailable; status " +
-                    std::to_string(static_cast<int>(result.Status)) + ".";
-            WaitForCaptureOutputOrReportUnavailable(service, definition, std::move(reason));
-            return;
+            bitmap.push_back(payload.empty() ? 0u : 1u);
+            preparedImage_ = std::make_shared<const TerrainImage>(key.Source, parameters_.WidthPixels,
+                parameters_.HeightPixels, GetRequestedRegistration(), key.SRgb, key.Encoding,
+                std::move(bitmap), std::move(payload));
         }
-        auto image = definition.OutputEncoding == TerrainImage::Encoding::Rgba8
-            ? TerrainService::IngestRgba8(definition.Source, parameters_.WidthPixels,
-                parameters_.HeightPixels, GetRequestedRegistration(), definition.SRgb, std::move(blocks))
-            : TerrainService::IngestBc1(definition.Source, parameters_.WidthPixels,
-                parameters_.HeightPixels, GetRequestedRegistration(), definition.SRgb, std::move(blocks));
-        if (!image)
+        else
         {
-            Fail("Cached capture tile failed encoded payload admission.");
-            return;
-        }
-        preparedImage_ = std::make_shared<const TerrainImage>(*image);
-        phase_ = Phase::ValidateDelivery;
-    }
-
-    /** Reconstructs the existing page only for a demand that spans multiple cache tiles. */
-    void TerrainImageAcquisition::ReadCaptureCachePage(TerrainService& service,
-        const ITerrainDataProvider::CaptureDefinition& definition)
-    {
-        if (!cacheKey_)
-        {
-            ReportCaptureCacheUnavailable("Capture cache identity is incompatible with the existing page cache.");
-            return;
-        }
-        std::vector<std::uint8_t> page;
-        TerrainService::CacheResult result;
-        if (!LoadCaptureCacheTiles(service, definition, page, result))
-        {
-            if (!service.IsRequestCurrent(*this)) return;
-            std::string reason;
-            if (result.Status == TerrainService::CacheStatus::Miss)
-                reason = "Capture cache miss.";
-            else
-                reason = "Capture cache read unavailable; status " +
-                    std::to_string(static_cast<int>(result.Status)) + ".";
-            WaitForCaptureOutputOrReportUnavailable(service, definition, std::move(reason));
-            return;
-        }
-        auto fullImage = definition.OutputEncoding == TerrainImage::Encoding::Rgba8
-            ? TerrainService::IngestRgba8(definition.Source, definition.WidthPixels,
-                definition.HeightPixels, definition.ImageRegistration, definition.SRgb, std::move(page))
-            : TerrainService::IngestBc1(definition.Source, definition.WidthPixels,
-                definition.HeightPixels, definition.ImageRegistration, definition.SRgb, std::move(page));
-        if (!fullImage)
-        {
-            Fail("Cached capture page failed encoded payload admission.");
-            return;
-        }
-        auto image = TerrainService::ExtractImage(*fullImage, parameters_.PixelX, parameters_.PixelY,
-            parameters_.WidthPixels, parameters_.HeightPixels);
-        if (!image)
-        {
-            Fail("Cached capture page failed canonical image extraction.");
-            return;
-        }
-        preparedImage_ = std::make_shared<const TerrainImage>(*image);
-        phase_ = Phase::ValidateDelivery;
-    }
-
-    /** Copies one complete cache page in Y-major/X-minor 256-square tile order. */
-    bool TerrainImageAcquisition::LoadCaptureCacheTiles(TerrainService& service,
-        const ITerrainDataProvider::CaptureDefinition& definition, std::vector<std::uint8_t>& page,
-        TerrainService::CacheResult& result)
-    {
-        const auto pageByteCount = TerrainImage::CalculateByteCount(definition.WidthPixels,
-            definition.HeightPixels, definition.OutputEncoding);
-        if (!pageByteCount)
-        {
-            result.Status = TerrainService::CacheStatus::InvalidInput;
-            return false;
-        }
-        page.resize(*pageByteCount);
-        const std::uint32_t tilesPerAxis = definition.WidthPixels / Cache::TerrainCacheIdentity::TileDimension;
-        const bool isRgba8 = definition.OutputEncoding == TerrainImage::Encoding::Rgba8;
-        const std::size_t rowsPerTile = isRgba8 ? Cache::TerrainCacheIdentity::TileDimension :
-            Cache::TerrainCacheIdentity::TileDimension / 4u;
-        const std::size_t pageRowBytes = isRgba8 ? static_cast<std::size_t>(definition.WidthPixels) * 4u :
-            (static_cast<std::size_t>(definition.WidthPixels) / 4u) * 8u;
-        const std::size_t tileRowBytes = isRgba8 ? Cache::TerrainCacheIdentity::TileDimension * 4u :
-            (Cache::TerrainCacheIdentity::TileDimension / 4u) * 8u;
-        for (std::uint32_t tileY = 0; tileY < tilesPerAxis; ++tileY)
-        {
-            for (std::uint32_t tileX = 0; tileX < tilesPerAxis; ++tileX)
+            const TerrainImage page(key.Source, key.Width, key.Height, key.Registration, key.SRgb, key.Encoding,
+                std::move(bitmap), std::move(payload));
+            auto image = TerrainService::ExtractImage(page, parameters_.PixelX, parameters_.PixelY,
+                parameters_.WidthPixels, parameters_.HeightPixels);
+            if (!image)
             {
-                std::vector<std::uint8_t> tile;
-                result = service.TryLoadCacheTile(*cacheKey_, static_cast<int>(tileX),
-                    static_cast<int>(tileY), tile
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
-                    , service.imageRequestTrace_ ? &service.imageRequestTrace_->Cache : nullptr
-#endif
-                );
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
-                if (service.imageRequestTrace_ && service.imageRequestTrace_->ReadResult)
-                    service.imageRequestTrace_->ReadResult(service.imageRequestTrace_->Cache.Context, result);
-#endif
-                if (!service.IsRequestCurrent(*this)) return false;
-                if (result.Status != TerrainService::CacheStatus::Hit)
-                {
-                    return false;
-                }
-                if (!CopyCaptureCacheTileRows(tile, tileX, tileY, rowsPerTile,
-                    pageRowBytes, tileRowBytes, page)) return false;
+                Fail("Cached terrain page failed canonical image extraction.");
+                return result;
             }
+            preparedImage_ = std::make_shared<const TerrainImage>(*image);
         }
-        return true;
-    }
-
-    /** Copies one validated tile's encoded rows into its page offset without decoding or conversion. */
-    bool TerrainImageAcquisition::CopyCaptureCacheTileRows(std::span<const std::uint8_t> tile,
-        std::uint32_t tileX, std::uint32_t tileY, std::size_t rowsPerTile,
-        std::size_t pageRowBytes, std::size_t tileRowBytes, std::vector<std::uint8_t>& page)
-    {
-        if (tile.size() != rowsPerTile * tileRowBytes) return false;
-        for (std::size_t row = 0; row < rowsPerTile; ++row)
-        {
-            const std::size_t destinationOffset =
-                (static_cast<std::size_t>(tileY) * rowsPerTile + row) * pageRowBytes +
-                static_cast<std::size_t>(tileX) * tileRowBytes;
-            const std::size_t sourceOffset = row * tileRowBytes;
-            if (destinationOffset > page.size() || tileRowBytes > page.size() - destinationOffset) return false;
-            std::copy_n(tile.data() + sourceOffset, tileRowBytes, page.data() + destinationOffset);
-        }
-        return true;
+        phase_ = Phase::ValidateDelivery;
+        return result;
     }
 #endif
 
@@ -626,12 +487,11 @@ namespace Services::Map::Terrain::Acquisition
         if (cacheKey_)
         {
             const auto image = sourceImage_;
-            const auto bytes = image->GetPayloadBytes();
-            const auto result = service.StoreCachePage(*cacheKey_, bytes.data(), bytes.size()
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
-                , service.imageRequestTrace_ ? &service.imageRequestTrace_->Cache : nullptr
+            const TerrainService::CacheTrace* trace = nullptr;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            if (service.imageRequestTrace_) trace = &service.imageRequestTrace_->Cache;
 #endif
-            );
+            const auto result = service.StoreCachePage(*cacheKey_, *image, trace);
             if (!service.IsRequestCurrent(*this)) return;
             if (result.Status != TerrainService::CacheStatus::Stored)
                 cacheWarning_ = "Terrain cache persistence did not complete; status " +
@@ -694,12 +554,7 @@ namespace Services::Map::Terrain::Acquisition
                 registration.U.X != expectedRegistration.U.X ||
                 registration.U.Y != expectedRegistration.U.Y ||
                 registration.V.X != expectedRegistration.V.X ||
-                registration.V.Y != expectedRegistration.V.Y ||
-                !TerrainImage::CalculateByteCount(image.GetWidthPixels(), image.GetHeightPixels(),
-                    image.GetEncoding()) ||
-                (image.GetEncoding() == TerrainImage::Encoding::Bc1 &&
-                    !Processing::TerrainBc1Codec::Validate(image.GetPayloadBytes(),
-                        image.GetWidthPixels(), image.GetHeightPixels())))
+                registration.V.Y != expectedRegistration.V.Y)
             {
                 Fail("Cached capture image no longer matches its admitted definition or encoding.");
                 return;

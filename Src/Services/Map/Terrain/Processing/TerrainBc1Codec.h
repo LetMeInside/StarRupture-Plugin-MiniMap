@@ -32,6 +32,9 @@ namespace Services::Map::Terrain::Processing
         static bool EncodeRgb(std::span<const std::uint8_t> pixels, std::uint32_t width,
             std::uint32_t height, std::size_t rowStride, std::vector<std::uint8_t>& output);
 
+        /** Reports whether every selector in complete BC1 blocks decodes to opaque black. */
+        static bool IsOpaqueBlack(std::span<const std::uint8_t> blocks) noexcept;
+
     private:
         /** Expands a little-endian RGB565 endpoint using the existing native decoder's rounding. */
         static std::array<std::uint8_t, 4> DecodeEndpoint(std::uint16_t value) noexcept;

@@ -52,7 +52,8 @@ namespace MiniMapTerrainSource
             using Counter = MiniMapTerrainProfile::Counter;
             using Result = TerrainViewport::UploadResult;
             if (uploadAttempted_)
-                MiniMapTerrainProfile::Count(result == Result::Published || result == Result::Superseded ?
+                MiniMapTerrainProfile::Count(result == Result::Published || result == Result::Progress ||
+                    result == Result::Superseded ?
                     Counter::UploadOK : Counter::UploadFailure);
             else if (result == Result::Rejected) MiniMapTerrainProfile::Count(Counter::Failure);
             if (result == Result::Published) MiniMapTerrainProfile::Count(Counter::New);
@@ -798,7 +799,7 @@ namespace MiniMapTerrainSource
             {
                 entry->DeliveryAccepted = viewport_.AcceptDelivery(entry->SlotId, delivery) ==
                     TerrainViewport::DeliveryResult::Accepted;
-                entry->UploadPending = entry->DeliveryAccepted;
+                entry->UploadPending = entry->DeliveryAccepted && !delivery.Image->IsEmpty();
                 if (!delivery.Error.empty()) LOG_WARN("MiniMap: native terrain: %s", delivery.Error.c_str());
             }
             ++entry;
@@ -821,7 +822,8 @@ namespace MiniMapTerrainSource
 #else
             const auto result = viewport_.Upload(chunk.SlotId);
 #endif
-            chunk.UploadPending = result == TerrainViewport::UploadResult::Unavailable;
+            chunk.UploadPending = result == TerrainViewport::UploadResult::Unavailable ||
+                result == TerrainViewport::UploadResult::Progress;
             if (result == TerrainViewport::UploadResult::Retained || result == TerrainViewport::UploadResult::Rejected)
                 LOG_WARN("MiniMap: native terrain upload retained/rejected for slot %s", chunk.SlotId.c_str());
             return;

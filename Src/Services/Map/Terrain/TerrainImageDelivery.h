@@ -37,7 +37,7 @@ namespace Services::Map::Terrain
         std::shared_ptr<const TerrainImage> Image;
         std::string Error;
 
-        /** Reports a matching Ready encoded payload, without implying presentation or native retirement. */
+        /** Reports a matching Ready image, including an image with zero occupied chunks, without implying presentation or native retirement. */
         bool HasReadyImage() const noexcept
         {
             return State == Availability::Ready && Image && Source == Image->GetIdentity();

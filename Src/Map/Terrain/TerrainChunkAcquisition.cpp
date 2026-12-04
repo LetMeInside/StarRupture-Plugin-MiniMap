@@ -1,10 +1,9 @@
-// Shares the existing native mip-copy, BC1 decode and receipt upload route between
-// legacy game tiles and registered images. Native borrows never enter resident state.
+// Acquires registered CPU images or native BC1 chunks and uploads their RGBA pixels.
+// Native borrows never enter resident state.
 #include "TerrainChunkAcquisition.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "RegisteredTerrainSource.h"
 #include "TerrainChunks.h"
-#include "TerrainCache.h"
 #include "TerrainProfile.h"
 #include "Native/NativeApi.h"
 #include "Map/Map.h"
@@ -12,15 +11,13 @@
 #include "SDK/Engine_classes.hpp"
 #include "plugin_helpers.h"
 #include <algorithm>
-#include <cstdio>
 #include <memory>
 
 namespace MiniMapTerrainSource
 {
     MiniMap::Services::Texture TerrainChunkAcquisition::Load(const SourceTile& tile, int x, int y,
-        MiniMap::Services::OwnedTexture& owner, bool& uncertain, bool& cached)
+        MiniMap::Services::OwnedTexture& owner, bool& uncertain)
     {
-        cached = false;
         auto* textures = MiniMap::Services::TryTextures();
         if (!textures || !textures->Available()) return {};
         std::vector<uint8_t> rgba;
@@ -32,15 +29,14 @@ namespace MiniMapTerrainSource
         else
         {
             std::vector<uint8_t> compressed;
-            if (!ReadCompressed(tile, x, y, compressed, cached)) return {};
+            if (!ReadCompressed(tile, x, y, compressed)) return {};
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::Decode);
 #endif
             if (!MiniMapTerrainChunks::DecodeBC1Chunk(compressed, rgba)) return {};
         }
-        const auto name = SharingName(tile, x, y);
         const MiniMap::Services::TextureSize size{256, 256};
-        const MiniMap::Services::TextureRequest request{name, size};
+        const MiniMap::Services::TextureRequest request{{}, size};
         MiniMap::Services::Texture texture;
         {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -57,7 +53,7 @@ namespace MiniMapTerrainSource
             LOG_INFO("MiniMap: terrain: loaded R%d grid=(%d, %d) chunk=(%d, %d) source=%s image=%s",
                 tile.RadiationLevel, tile.GridX, tile.GridY, x, y,
                 tile.RegisteredImage && tile.RegisteredImage->Type ==
-                    RegisteredTerrainImage::SourceType::CpuOwnedPixels ? "cpu" : (cached ? "cache" : "mip0"),
+                    RegisteredTerrainImage::SourceType::CpuOwnedPixels ? "cpu" : "mip0",
                 tile.RegisteredImage ? tile.RegisteredImage->SourceId.c_str() : "game");
 #endif
         return texture;
@@ -155,14 +151,11 @@ namespace MiniMapTerrainSource
     }
 
     bool TerrainChunkAcquisition::ReadCompressed(const SourceTile& tile, int x, int y,
-        std::vector<uint8_t>& compressed, bool& cached)
+        std::vector<uint8_t>& compressed)
     {
         MiniMapNative::TextureAccess::PlatformData platform;
         MiniMapNative::TextureAccess::MipData mip;
-        if (!ReadMetadata(tile, platform, mip)) return false;
-        cached = !tile.RegisteredImage && MiniMapTerrainCache::TryLoadChunk(
-            tile, mip.SizeX, mip.SizeY, platform.PixelFormat, platform.SRGB, x, y, compressed);
-        return cached || CopyChunk(tile, x, y, platform, mip, compressed);
+        return ReadMetadata(tile, platform, mip) && CopyChunk(x, y, mip, compressed);
     }
 
     bool TerrainChunkAcquisition::ExtractCpuChunk(const RegisteredTerrainImage& image,
@@ -205,8 +198,7 @@ namespace MiniMapTerrainSource
         return true;
     }
 
-    bool TerrainChunkAcquisition::CopyChunk(const SourceTile& tile, int x, int y,
-        const MiniMapNative::TextureAccess::PlatformData& platform,
+    bool TerrainChunkAcquisition::CopyChunk(int x, int y,
         const MiniMapNative::TextureAccess::MipData& mip, std::vector<uint8_t>& compressed)
     {
         void* copy = nullptr;
@@ -218,28 +210,11 @@ namespace MiniMapTerrainSource
         }
         const std::unique_ptr<void, decltype(&MiniMapNative::TextureAccess::FreeBulkDataCopy)> owner(
             copy, &MiniMapNative::TextureAccess::FreeBulkDataCopy);
-        if (!tile.RegisteredImage && !MiniMapTerrainCache::StoreSourceTile(
-            tile, mip.SizeX, mip.SizeY, platform.PixelFormat, platform.SRGB, static_cast<const uint8_t*>(copy), static_cast<size_t>(mip.BulkSize)))
-        {
-            LOG_WARN("MiniMap: terrain: cache write failed for R%d grid=(%d, %d)",
-                tile.RadiationLevel, tile.GridX, tile.GridY);
-        }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::RequestedExtraction);
 #endif
         return MiniMapTerrainChunks::ExtractBC1Chunk(static_cast<const uint8_t*>(copy),
             mip.SizeX, mip.SizeY, x, y, compressed);
-    }
-
-    std::string TerrainChunkAcquisition::SharingName(const SourceTile& tile, int x, int y)
-    {
-        // A fresh backend name avoids truncation/hash aliasing between registered identities.
-        // Full source identity remains in the resident key and acquisition log.
-        if (tile.RegisteredImage) return {};
-        char name[128]{};
-        std::snprintf(name, sizeof(name), "MiniMap_Terrain_R%d_%d_%d_%d_%d",
-            tile.RadiationLevel, tile.GridX, tile.GridY, x, y);
-        return name;
     }
 
     MiniMap::Services::Texture TerrainChunkAcquisition::FinishUpload(

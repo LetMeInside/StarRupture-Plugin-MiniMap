@@ -275,9 +275,11 @@ namespace Services::Map::Terrain
         /** Reads one canonical tile under subtree exclusion; preserves output if this cache instance is closed. */
         CacheResult TryLoadCacheTile(const Cache::TerrainCacheIdentity& key, int chunkX, int chunkY,
             std::vector<std::uint8_t>& compressedChunk, const CacheTrace* trace = nullptr) const;
-        /** Stores one complete BC1 page under subtree exclusion; failure leaves caller source bytes untouched. */
-        CacheResult StoreCachePage(const Cache::TerrainCacheIdentity& key,
-            const std::uint8_t* sourceData, std::size_t sourceDataSize,
+        /** Reads the validated occupancy and packed occupied bytes of an entire page. */
+        CacheResult TryLoadCachePage(const Cache::TerrainCacheIdentity& key, std::vector<std::uint8_t>& occupancy,
+            std::vector<std::uint8_t>& payload, const CacheTrace* trace = nullptr) const;
+        /** Stores an immutable image through the existing atomic file owner. */
+        CacheResult StoreCachePage(const Cache::TerrainCacheIdentity& key, const TerrainImage& image,
             const CacheTrace* trace = nullptr) const;
 #endif
 
@@ -556,7 +558,7 @@ namespace Services::Map::Terrain
             double acceptanceMs, double cachePersistenceMs, double cacheLockWaitMs,
             double cacheLockHeldWorkMs, double cacheFileOperationMs, double diagnosticExportMs,
             double admissionToWorkerCompletionMs,
-            double workerExecutionMs) const;
+            double workerExecutionMs, const TerrainImage* image, std::size_t candidateChunkCount) const;
 #endif
         /** Submits exactly the next missing image after positive residency and prior capture retirement. */
         bool SubmitNextPrivateCapture();

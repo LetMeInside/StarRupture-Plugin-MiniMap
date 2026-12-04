@@ -121,12 +121,11 @@ namespace MiniMapTerrainSource
         MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Attempts);
 #endif
         bool ownershipUncertain = false;
-        bool loadedFromCache = false;
         MiniMap::Services::Texture texture{};
         try
         {
             texture = TerrainChunkAcquisition::Load(tile, identity.ChunkX, identity.ChunkY,
-                resident->Owner, ownershipUncertain, loadedFromCache);
+                resident->Owner, ownershipUncertain);
         }
         catch (...)
         {

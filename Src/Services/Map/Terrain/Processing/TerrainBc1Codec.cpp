@@ -110,6 +110,25 @@ namespace Services::Map::Terrain::Processing
         return true;
     }
 
+    bool TerrainBc1Codec::IsOpaqueBlack(std::span<const std::uint8_t> blocks) noexcept
+    {
+        if (blocks.empty() || blocks.size() % 8u) return false;
+        for (std::size_t offset = 0; offset < blocks.size(); offset += 8u)
+        {
+            const auto* block = blocks.data() + offset;
+            const auto palette = DecodePalette(block, true);
+            for (std::size_t row = 4; row < 8u; ++row)
+            {
+                for (std::size_t shift = 0; shift < 8u; shift += 2u)
+                {
+                    const auto& color = palette[(block[row] >> shift) & 3u];
+                    if (color[0] || color[1] || color[2]) return false;
+                }
+            }
+        }
+        return true;
+    }
+
     /** Clamps individual edge pixels, never repeats an entire last block as a padding approximation. */
     void TerrainBc1Codec::ReadRgbBlock(std::span<const std::uint8_t> pixels, std::uint32_t width,
         std::uint32_t height, std::size_t stride, std::uint32_t x, std::uint32_t y,

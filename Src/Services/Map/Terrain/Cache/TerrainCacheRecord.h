@@ -1,4 +1,4 @@
-// Encodes generic v2 page records and stable filenames; never resolves application sources.
+// Encodes generic v3 page records and stable filenames; never resolves application sources.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "TerrainCacheIdentity.h"
@@ -11,20 +11,33 @@ namespace Services::Map::Terrain::Cache
     class TerrainCacheRecord final
     {
     public:
-        /** Builds canonical metadata and checked lengths; false makes the page ineligible for persistence. */
+        /** Validated positions and occupancy from one opened record. */
+        struct Layout final
+        {
+            std::vector<std::uint8_t> Occupancy;
+            std::uint64_t PayloadStart = 0;
+            std::uint64_t PayloadBytes = 0;
+        };
+        /** Builds canonical v3 metadata for admission or persistence. */
         static bool Describe(const TerrainCacheIdentity& identity, std::vector<std::uint8_t>& metadata,
-            std::uint64_t& fileBytes);
+            std::uint64_t payloadBytes = 0);
         /** Validates page naming and constructs its configured stem or CollectionKey_X_Y.terrain. */
         static bool GetFilename(const TerrainPageIdentity& page, std::wstring& filename);
-        /** Compares every stored metadata byte to expected identity/layout before permitting a tile read. */
-        static bool ReadMetadata(std::istream& stream, const std::vector<std::uint8_t>& expected);
-        /** Reads one checked Y-major/X-minor tile; clears output on rejection or a short read. */
+        /** Validates one open stream and positions it at the start of its packed payload. */
+        static TerrainService::CacheStatus ReadLayout(std::istream& stream, const TerrainCacheIdentity& identity,
+            Layout& layout);
+        /** Reads the requested logical tile directly. An empty successful result carries no bytes. */
         static bool ReadTile(std::istream& stream, const TerrainCacheIdentity& identity,
-            std::size_t metadataBytes, int x, int y, std::vector<std::uint8_t>& tile);
-        /** Writes metadata and full page as encoding-specific Y-major/X-minor tiles; observer is borrowed only. */
-        static bool Write(std::ostream& stream, const TerrainCacheIdentity& identity,
-            const std::vector<std::uint8_t>& metadata, std::span<const std::uint8_t> source,
-            const TerrainService::CacheTrace* trace);
+            const Layout& layout, std::size_t index, std::vector<std::uint8_t>& tile);
+        /** Reads and validates the occupied bytes of a page after successful layout admission. */
+        static bool ReadPage(std::istream& stream, const TerrainCacheIdentity& identity,
+            const Layout& layout, std::vector<std::uint8_t>& payload);
+        /** Validates occupied payloads sequentially with one reusable tile buffer. */
+        static bool CheckPayload(std::istream& stream, const TerrainCacheIdentity& identity,
+            const Layout& layout, std::vector<std::uint8_t>& scratch);
+        /** Writes canonical metadata, occupancy and packed bytes from a validated image. */
+        static bool Write(std::ostream& stream, std::span<const std::uint8_t> metadata,
+            const TerrainImage& image);
 
     private:
         /** Stable on-disk uint32 encoding identifiers; unsupported values never admit payload reads. */
@@ -33,6 +46,7 @@ namespace Services::Map::Terrain::Cache
             BC1 = 1,
             RGBA8 = 2
         };
+        static constexpr std::uint32_t RecordVersion = 3;
         static constexpr std::uint64_t HeaderBytes = 88;
         static constexpr std::uint64_t MaximumIdentityBytes = 1024u * 1024u;
         static constexpr std::size_t MaximumCollectionKeyBytes = 128;
@@ -58,9 +72,17 @@ namespace Services::Map::Terrain::Cache
         static void AppendHeader(const TerrainCacheIdentity& identity, std::uint64_t identityBytes,
             std::uint64_t payloadBytes, std::uint64_t fileBytes, std::uint64_t tileCount,
             std::vector<std::uint8_t>& bytes);
-        /** Extracts one tile using BC1 blocks or packed row-major RGBA8 pixels. */
-        static bool ExtractTile(const TerrainCacheIdentity& identity, std::span<const std::uint8_t> source,
-            std::uint32_t x, std::uint32_t y, std::vector<std::uint8_t>& tile);
+        /** Derives payload start and total record length from bounded expected metadata. */
+        static bool GetRecordLength(const TerrainCacheIdentity& identity, std::uint64_t identityBytes,
+            std::uint64_t payloadBytes, std::uint64_t& payloadStart, std::uint64_t& fileBytes) noexcept;
+        /** Reads exactly the requested bytes into storage allocated from validated lengths. */
+        static bool ReadBytes(std::istream& stream, std::span<std::uint8_t> bytes);
+        /** Reads packed tiles and validates the encoding's pixel constraints without decoding. */
+        static bool ReadPayload(std::istream& stream, TerrainImage::Encoding encoding,
+            std::vector<std::uint8_t>& output, std::size_t byteCount);
+        /** Writes a nonempty array without dereferencing empty payload storage. */
+        static bool WriteBytes(std::ostream& stream, std::span<const std::uint8_t> bytes);
+
     };
 }
 #endif

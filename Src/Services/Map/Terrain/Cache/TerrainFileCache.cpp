@@ -69,12 +69,36 @@ namespace Services::Map::Terrain::Cache
         return true;
     }
 
-    /** Reads without recreating an existing directory; failed lookups repair/check the root under IO exclusion.
-     * Closed admission leaves output untouched; admitted attempts clear it and verify complete v2 identity.
-     */
     TerrainService::CacheResult TerrainFileCache::TryLoadChunk(const TerrainCacheIdentity& key,
         int chunkX, int chunkY, std::vector<std::uint8_t>& chunk,
         const TerrainService::CacheTrace* trace) const
+    {
+        const auto columns = key.Width / TerrainCacheIdentity::TileDimension;
+        const auto rows = key.Height / TerrainCacheIdentity::TileDimension;
+        auto index = key.GetTileCount();
+        if (chunkX >= 0 && chunkY >= 0 && static_cast<std::uint32_t>(chunkX) < columns &&
+            static_cast<std::uint32_t>(chunkY) < rows)
+            index = static_cast<std::size_t>(chunkY) * columns + static_cast<std::uint32_t>(chunkX);
+        return Load(key, index, nullptr, chunk, trace);
+    }
+
+    TerrainService::CacheResult TerrainFileCache::TryLoadPage(const TerrainCacheIdentity& key,
+        std::vector<std::uint8_t>& occupancy, std::vector<std::uint8_t>& payload,
+        const TerrainService::CacheTrace* trace) const
+    {
+        return Load(key, std::nullopt, &occupancy, payload, trace);
+    }
+
+    TerrainService::CacheResult TerrainFileCache::CheckPage(const TerrainCacheIdentity& key,
+        const TerrainService::CacheTrace* trace) const
+    {
+        std::vector<std::uint8_t> scratch;
+        return Load(key, std::nullopt, nullptr, scratch, trace);
+    }
+
+    TerrainService::CacheResult TerrainFileCache::Load(const TerrainCacheIdentity& key,
+        std::optional<std::size_t> index, std::vector<std::uint8_t>* occupancy,
+        std::vector<std::uint8_t>& payload, const TerrainService::CacheTrace* trace) const
     {
         using Status = TerrainService::CacheStatus;
         Activity lockWait(trace, TerrainService::CacheActivity::FileLockWait);
@@ -83,17 +107,13 @@ namespace Services::Map::Terrain::Cache
         if (closed_) return {};
         Activity load(trace, TerrainService::CacheActivity::Load);
         Activity path(trace, TerrainService::CacheActivity::Path);
-        chunk.clear();
-        std::vector<std::uint8_t> metadata;
-        std::uint64_t fileBytes = 0;
-        if (!TerrainCacheRecord::Describe(key, metadata, fileBytes) || chunkX < 0 || chunkY < 0 ||
-            static_cast<std::uint32_t>(chunkX) >= key.Width / TerrainCacheIdentity::TileDimension ||
-            static_cast<std::uint32_t>(chunkY) >= key.Height / TerrainCacheIdentity::TileDimension)
-            return {Status::InvalidInput};
+        payload.clear();
+        if (occupancy) occupancy->clear();
+        if (!key.IsValid() || (index && *index >= key.GetTileCount())) return {Status::InvalidInput};
         std::filesystem::path file;
         if (!GetFilePath(configuration_.Root, key.Page, file)) return {Status::InvalidInput};
         path.End();
-        const auto result = ReadFile(file, key, metadata, fileBytes, chunkX, chunkY, chunk, trace);
+        const auto result = ReadFile(file, key, index, occupancy, payload, trace);
         if (result.Status == Status::Hit) return result;
         std::filesystem::path directory;
         const Status status = GetDirectory(directory);
@@ -102,31 +122,40 @@ namespace Services::Map::Terrain::Cache
 
     /** Rejects malformed records without deleting, migrating or automatically rewriting them. */
     TerrainService::CacheResult TerrainFileCache::ReadFile(const std::filesystem::path& file,
-        const TerrainCacheIdentity& key, const std::vector<std::uint8_t>& metadata,
-        std::uint64_t fileBytes, int chunkX, int chunkY, std::vector<std::uint8_t>& chunk,
+        const TerrainCacheIdentity& key, std::optional<std::size_t> index,
+        std::vector<std::uint8_t>* occupancy, std::vector<std::uint8_t>& payload,
         const TerrainService::CacheTrace* trace)
     {
         using Status = TerrainService::CacheStatus;
         Activity header(trace, TerrainService::CacheActivity::Header);
         std::error_code error;
         if (!std::filesystem::exists(file, error) || error)
-        {
             return {error ? Status::ExistenceFailure : Status::Miss, error};
-        }
-        const auto size = std::filesystem::file_size(file, error);
-        if (error || size != fileBytes) return {Status::InvalidFileSize};
         std::ifstream stream(file, std::ios::binary);
         if (!stream) return {Status::OpenFailure};
-        if (!TerrainCacheRecord::ReadMetadata(stream, metadata)) return {Status::HeaderMismatch};
+        TerrainCacheRecord::Layout layout;
+        const auto status = TerrainCacheRecord::ReadLayout(stream, key, layout);
+        if (status != Status::Hit) return {status};
+
         header.End();
         Activity read(trace, TerrainService::CacheActivity::Read);
-        if (!TerrainCacheRecord::ReadTile(stream, key, metadata.size(), chunkX, chunkY, chunk)) return {Status::ReadFailure};
+        if (index)
+            return {TerrainCacheRecord::ReadTile(stream, key, layout, *index, payload) ?
+                Status::Hit : Status::ReadFailure};
+        if (occupancy)
+        {
+            if (!TerrainCacheRecord::ReadPage(stream, key, layout, payload)) return {Status::ReadFailure};
+            *occupancy = std::move(layout.Occupancy);
+        }
+        else if (!TerrainCacheRecord::CheckPayload(stream, key, layout, payload))
+            return {Status::ReadFailure};
         return {Status::Hit};
     }
 
     /** Validates complete source bytes before any directory creation, preserving the original write contract. */
-    TerrainService::CacheResult TerrainFileCache::StoreSourceTile(const TerrainCacheIdentity& key,
-        const std::uint8_t* source, std::size_t size, const TerrainService::CacheTrace* trace
+    TerrainService::CacheResult TerrainFileCache::StorePage(const TerrainCacheIdentity& key,
+        const TerrainImage& image,
+        const TerrainService::CacheTrace* trace
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         , StoreTiming* timing
 #endif
@@ -145,10 +174,9 @@ namespace Services::Map::Terrain::Cache
             if (closed_) return {};
             Activity store(trace, TerrainService::CacheActivity::Store);
             std::vector<std::uint8_t> metadata;
-            std::uint64_t fileBytes = 0;
-            const auto expectedBytes = TerrainImage::CalculateByteCount(key.Width, key.Height, key.Encoding);
-            if (!source || !expectedBytes || size != *expectedBytes ||
-                !TerrainCacheRecord::Describe(key, metadata, fileBytes)) return {Status::InvalidInput};
+            if (!key.MatchesImage(image) ||
+                !TerrainCacheRecord::Describe(key, metadata, image.GetOccupiedBytes().size()))
+                return {Status::InvalidInput};
             std::filesystem::path directory;
             const Status status = GetDirectory(directory);
             if (status != Status::Hit) return {status};
@@ -156,13 +184,13 @@ namespace Services::Map::Terrain::Cache
             if (!GetFilePath(directory, key.Page, file)) return {Status::InvalidInput};
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             const auto fileStart = std::chrono::steady_clock::now();
-            const auto result = WriteFile(file, key, metadata, source, trace);
+            const auto result = WriteFile(file, metadata, image);
             if (timing)
                 timing->FileOperationMs = std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - fileStart).count();
             return result;
 #else
-            return WriteFile(file, key, metadata, source, trace);
+            return WriteFile(file, metadata, image);
 #endif
         };
         const auto result = storeLocked();
@@ -176,16 +204,13 @@ namespace Services::Map::Terrain::Cache
 
     /** Preserves .tmp naming, close checking, Windows replacement flags and failure cleanup. */
     TerrainService::CacheResult TerrainFileCache::WriteFile(const std::filesystem::path& file,
-        const TerrainCacheIdentity& key, const std::vector<std::uint8_t>& metadata,
-        const std::uint8_t* source,
-        const TerrainService::CacheTrace* trace)
+        std::span<const std::uint8_t> metadata, const TerrainImage& image)
     {
         using Status = TerrainService::CacheStatus;
         const std::filesystem::path temporary = file.wstring() + L".tmp";
         std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
         if (!stream) return {Status::OpenFailure};
-        const bool written = TerrainCacheRecord::Write(stream, key, metadata,
-            {source, *TerrainImage::CalculateByteCount(key.Width, key.Height, key.Encoding)}, trace);
+        const bool written = TerrainCacheRecord::Write(stream, metadata, image);
         stream.close();
         if (written && stream && MoveFileExW(temporary.c_str(), file.c_str(),
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return {Status::Stored};

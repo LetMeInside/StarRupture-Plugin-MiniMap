@@ -44,29 +44,14 @@ namespace Services::Map::Terrain::Acquisition
         void ReadCache(TerrainService& service);
         /** Waits on existing batch state without rereading files while the exact output is pending. */
         void WaitForCaptureBatch(TerrainService& service);
-        /** Uses direct tile lookup for aligned chunks and page extraction for wider requests. */
-        void ReadCaptureCache(TerrainService& service,
-            const ITerrainDataProvider::CaptureDefinition& definition);
         /** Completes a cache-only capture request with a visible unavailable reason. */
         void ReportCaptureCacheUnavailable(std::string reason);
         /** Preserves capture demand only while admission is pending or this exact output is generating. */
         void WaitForCaptureOutputOrReportUnavailable(TerrainService& service,
             const ITerrainDataProvider::CaptureDefinition& definition, std::string reason);
 #if defined(MODLOADER_CLIENT_BUILD)
-        /** Loads one aligned 256-square request through the ordinary direct tile lookup path. */
-        void ReadCaptureCacheChunk(TerrainService& service,
-            const ITerrainDataProvider::CaptureDefinition& definition);
-        /** Loads the complete page only when request geometry spans more than one cache tile. */
-        void ReadCaptureCachePage(TerrainService& service,
-            const ITerrainDataProvider::CaptureDefinition& definition);
-        /** Copies every cache tile into tightly packed canonical page layout without decoding. */
-        bool LoadCaptureCacheTiles(TerrainService& service,
-            const ITerrainDataProvider::CaptureDefinition& definition,
-            std::vector<std::uint8_t>& page, TerrainService::CacheResult& result);
-        /** Copies one checked BC1 or RGBA8 tile into its existing row-major page allocation. */
-        static bool CopyCaptureCacheTileRows(std::span<const std::uint8_t> tile,
-            std::uint32_t tileX, std::uint32_t tileY, std::size_t rowsPerTile,
-            std::size_t pageRowBytes, std::size_t tileRowBytes, std::vector<std::uint8_t>& page);
+        /** Admits a v3 hit for either encoding while retaining request and source validation. */
+        TerrainService::CacheResult ReadCachedImage(TerrainService& service);
 #endif
         /** Consumes one full-source retrieval synchronously, or shares the single validated reuse slot. */
         void Retrieve(TerrainService& service);

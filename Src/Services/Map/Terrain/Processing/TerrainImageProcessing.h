@@ -65,6 +65,7 @@ namespace Services::Map::Terrain::Processing
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             std::size_t MergedInclusionSpanCount = 0;
             std::size_t IncludedPixelCount = 0;
+            std::size_t CandidateChunkCount = 0;
 #endif
             double EncodeAndSealMs = 0.0;
             double CpuProcessingMs = 0.0;
@@ -126,6 +127,15 @@ namespace Services::Map::Terrain::Processing
             std::uint32_t EndX = 0;
         };
 
+        /** Holds one reusable chunk workspace and the final packed image under construction. */
+        struct CaptureChunks final
+        {
+            std::vector<std::uint8_t> Pixels;
+            std::vector<std::uint8_t> EncodedBc1;
+            std::vector<std::uint8_t> Occupancy;
+            std::vector<std::uint8_t> Payload;
+        };
+
         /** Waits while idle, processes one unlocked job, and publishes one completed result. */
         void Run();
         /** Converts one moved CPU buffer and performs its persistence/diagnostic side effects. */
@@ -137,46 +147,33 @@ namespace Services::Map::Terrain::Processing
         static void FinalizeWorkerTimings(const Job& job, Result& result,
             std::chrono::steady_clock::time_point workerStart);
 #endif
-        /** Converts owned pixels or only included spans, then seals the provider-selected immutable image. */
+        /** Converts and seals the sparse capture, optionally retaining pre-compression RGB for diagnostics. */
         static std::shared_ptr<const TerrainImage> CreateImage(Job& job, Result& result,
-            std::vector<std::uint8_t>& finalPixels);
-        /** Selects the full-image path or the inclusion-span path and records their separate timings. */
-        static bool ConvertCapturePixels(Job& job, Result& result,
-            std::vector<std::uint8_t>& finalPixels);
-        /** Zeros color samples outside the original floor slab before any HDR filtering or downsampling. */
-        static bool ApplySceneDepthFloorIsolation(Job& job);
-        /** Generates spans, initializes black output, and converts only included output footprints. */
-        static bool ConvertMaskedCapturePixels(Job& job, Result& result,
-            std::vector<std::uint8_t>& finalPixels);
-        /** Converts each integer HDR footprint using the existing transfer and output channel semantics. */
-        static bool DownsamplePixels(std::span<const std::uint16_t> capturePixels,
-            const ITerrainDataProvider::CaptureDefinition& definition,
-            std::vector<std::uint8_t>& finalPixels);
-        /** Validates capture/output layout and returns the integer source footprint ratio. */
-        static bool ValidateCapturePixelLayout(std::span<const std::uint16_t> capturePixels,
-            const ITerrainDataProvider::CaptureDefinition& definition, std::uint32_t& ratio,
-            bool& rgba8);
-        /** Converts an equal-resolution input without spatial averaging. */
-        static void ConvertEqualResolutionPixels(std::span<const std::uint16_t> capturePixels,
-            std::size_t pixelCount, bool sRgb, bool rgba8, std::vector<std::uint8_t>& finalPixels);
-        /** Averages each integer footprint in linear HDR before the existing output transfer. */
-        static void DownsampleIntegerFootprints(std::span<const std::uint16_t> capturePixels,
-            std::uint32_t captureWidth, std::uint32_t finalWidth, std::uint32_t finalHeight,
-            std::uint32_t ratio, bool sRgb, bool rgba8, std::vector<std::uint8_t>& finalPixels);
-        /** Converts only the included spans, preserving the complete HDR footprint per output pixel. */
-        static void DownsampleIncludedPixels(std::span<const std::uint16_t> capturePixels,
-            std::uint32_t captureWidth, std::uint32_t finalWidth,
-            std::uint32_t ratio, bool sRgb, bool rgba8, const std::vector<InclusionSpan>& spans,
-            std::vector<std::uint8_t>& finalPixels);
-        /** Converts included equal-resolution pixels in span order without searching for their spans. */
-        static void ConvertEqualResolutionSpans(std::span<const std::uint16_t> capturePixels,
-            std::uint32_t width, bool sRgb, std::size_t outputChannels,
-            const std::vector<InclusionSpan>& spans, std::vector<std::uint8_t>& outputPixels);
-        /** Averages complete integer HDR footprints for each output pixel in each span. */
-        static void DownsampleIntegerFootprintSpans(std::span<const std::uint16_t> capturePixels,
-            std::uint32_t captureWidth, std::uint32_t finalWidth, std::uint32_t ratio,
-            bool sRgb, bool rgba8, const std::vector<InclusionSpan>& spans,
-            std::vector<std::uint8_t>& finalPixels);
+            std::vector<std::uint8_t>& diagnosticRgb);
+        /** Converts one row band of chunks at a time in Y-major/X-minor order. */
+        static bool ConvertCapturePixels(Job& job, Result& result, CaptureChunks& chunks,
+            std::vector<std::uint8_t>& diagnosticRgb, std::uint32_t ratio, std::size_t channels);
+        /** Builds full row spans for unmasked output or the existing merged inclusion spans. */
+        static bool BuildOutputSpans(const ITerrainDataProvider::CaptureDefinition& definition,
+            std::uint32_t width, std::uint32_t height, std::vector<InclusionSpan>& spans,
+            std::size_t* mergedSpanCount = nullptr, std::size_t* includedPixelCount = nullptr);
+        /** Initializes and converts only a chunk whose row band intersects its column range. */
+        static void ConvertCaptureChunk(Job& job, Result& result, std::span<const InclusionSpan> spans,
+            std::uint32_t left, std::uint32_t top, std::uint32_t ratio, std::size_t channels,
+            std::vector<std::uint8_t>& pixels);
+        /** Preserves established depth classification and clears RGB in the specified source range. */
+        static void ApplySceneDepthFloorIsolation(Job& job, std::size_t first, std::size_t count);
+        /** Validates HDR and depth layouts before any source sample access. */
+        static bool ValidateCapturePixelLayout(const Job& job, std::uint32_t& ratio, std::size_t& channels);
+        /** Converts one included output run from complete source footprints to contiguous output RGB(A). */
+        static void ConvertCaptureSpan(Job& job, const InclusionSpan& span, std::uint32_t ratio,
+            std::size_t channels, std::uint8_t* output);
+        /** Averages one source channel in the established sample order before transfer. */
+        static double AverageFootprint(const std::uint16_t* source, std::uint32_t width,
+            std::uint32_t ratio, double sampleWeight) noexcept;
+        /** Appends only encoded chunks with visible RGB, updating the bitmap on success. */
+        static bool EncodePayload(TerrainImage::Encoding encoding, std::size_t index, CaptureChunks& chunks);
+
         /** Decodes one IEEE binary16 sample with the same finite-value handling as the prior readback. */
         static float DecodeHalfFloat(std::uint16_t sample) noexcept;
         /** Expands binary16 while preserving NaN and infinity for geometric validity checks. */
@@ -218,26 +215,30 @@ namespace Services::Map::Terrain::Processing
         static bool IsInsideInclusionBox(TerrainImage::Point worldPoint,
             const ITerrainDataProvider::CaptureDefinition::InclusionBox& box,
             double cosine, double sine) noexcept;
-        /** Encodes or moves the final masked bytes into the canonical output payload. */
-        static bool EncodePayload(Job& job, std::vector<std::uint8_t>& finalPixels,
-            std::vector<std::uint8_t>& payload, Result& result);
         /** Converts one tone-curved linear channel using the provider's existing transfer. */
         static std::uint8_t EncodeOutputChannel(double linear, bool sRgb) noexcept;
         /** Persists a completed immutable payload and returns the exact cache operation outcome. */
         static void PersistImage(Job& job, Result& result);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Allocates RGB rows only when explicitly requested for pre-compression BC1 export. */
+        static void PrepareDiagnosticRgb(const Job& job, Result& result, std::vector<std::uint8_t>& rgb);
+        /** Copies candidate RGB before BC1 encoding or black omission can change its representation. */
+        static void CopyDiagnosticChunk(std::span<const std::uint8_t> pixels, std::uint32_t width,
+            std::uint32_t left, std::uint32_t top, std::vector<std::uint8_t>& rgb);
         /** Exports optional native/final pre-compression views and records failures as result data. */
         static void ExportPreCompression(Job& job, const TerrainImage& image,
-            std::vector<std::uint8_t>& finalPixels, Result& result);
+            const std::vector<std::uint8_t>& diagnosticRgb, std::vector<std::uint8_t>& diagnosticRows, Result& result);
         /** Converts and masks the native-resolution HDR samples for the opt-in diagnostic PNG. */
         static void ExportCaptureResolution(Job& job, Result& result);
         /** Copies RGB channels from an existing opaque RGBA8 diagnostic representation. */
         static std::vector<std::uint8_t> CreateRgbPixels(
             std::span<const std::uint8_t> rgba, std::uint32_t width, std::uint32_t height);
         /** Exports canonical payload bytes and their exact opaque presentation PNG. */
-        static void ExportCompletedCapture(const Job& job, const TerrainImage& image, Result& result);
+        static void ExportCompletedCapture(const Job& job, const TerrainImage& image,
+            std::vector<std::uint8_t>& diagnosticRows, Result& result);
         /** Writes the direct RGBA8 or decoded BC1 presentation PNG. */
-        static bool WriteImagePng(const std::filesystem::path& path, const TerrainImage& image);
+        static bool WriteImagePng(const std::filesystem::path& path, const TerrainImage& image,
+            std::span<const std::uint8_t> rows);
         /** Converts packed RGB to opaque RGBA and writes it using the existing WIC codec. */
         static bool WriteRgbPng(const std::filesystem::path& path, std::span<const std::uint8_t> rgb,
             std::uint32_t width, std::uint32_t height);

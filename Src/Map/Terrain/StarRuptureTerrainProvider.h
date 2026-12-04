@@ -8,7 +8,6 @@
 namespace MiniMapTerrainSource
 {
     struct SourceTile;
-    class StarRuptureTerrainCacheAssociation;
 
     /** Externally constructed native default provider. Construction is inert and never registers itself.
      * DescribeSource and all returned retrieval operations require the game thread, outside rendering,
@@ -43,7 +42,6 @@ namespace MiniMapTerrainSource
         SourceDescription DescribeSource(const SourceQuery& query) override;
 
     private:
-        friend class StarRuptureTerrainCacheAssociation;
         /** Shared source-specific retrieval implementation; independent of the provider object's lifetime. */
         class SourceRetrieval;
         /** Checks the existing game thread, map admission, native world name and world-generation identity. */

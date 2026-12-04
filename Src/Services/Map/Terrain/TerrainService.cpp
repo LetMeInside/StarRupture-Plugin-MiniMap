@@ -221,7 +221,7 @@ namespace Services::Map::Terrain
         return identity.IsValid();
     }
 
-    /** Requires exact output, placement, interpretation, encoding and canonical payload length. */
+    /** Matches admitted output metadata, relying on immutable image construction for storage validity. */
     bool TerrainService::MatchesCaptureDefinition(const TerrainImage& image,
         const ITerrainDataProvider::CaptureDefinition& definition) const
     {
@@ -234,12 +234,7 @@ namespace Services::Map::Terrain
             image.IsSRgb() == definition.SRgb && actual.Origin.X == expected.Origin.X &&
             actual.Origin.Y == expected.Origin.Y && actual.U.X == expected.U.X && actual.U.Y == expected.U.Y &&
             actual.V.X == expected.V.X && actual.V.Y == expected.V.Y &&
-            image.GetEncoding() == definition.OutputEncoding &&
-            TerrainImage::CalculateByteCount(definition.WidthPixels, definition.HeightPixels,
-                image.GetEncoding()) == std::optional<std::size_t>(image.GetPayloadBytes().size()) &&
-            (image.GetEncoding() != TerrainImage::Encoding::Bc1 ||
-                Processing::TerrainBc1Codec::Validate(image.GetPayloadBytes(), definition.WidthPixels,
-                    definition.HeightPixels));
+            image.GetEncoding() == definition.OutputEncoding;
     }
 
     /** Rebuilds and compares cache ownership from the definition admitted for this capture. */
@@ -549,13 +544,12 @@ namespace Services::Map::Terrain
             }
         }
         std::vector<std::uint8_t> metadata;
-        std::uint64_t fileBytes = 0;
         return definition.Source.IsValid() &&
             !definition.OriginalWorldPackage.empty() &&
             !definition.TargetGrids.empty() && definition.StreamingBounds.IsValid() &&
             Capture::TerrainImageCapture::IsGeometrySupported(definition) &&
             CreateCaptureCacheIdentity(definition, identity) &&
-            Cache::TerrainCacheRecord::Describe(identity, metadata, fileBytes) &&
+            Cache::TerrainCacheRecord::Describe(identity, metadata) &&
             Cache::TerrainCacheRecord::GetFilename(definition.Page, filename);
     }
 
@@ -572,40 +566,26 @@ namespace Services::Map::Terrain
         return true;
     }
 
-    /** Reads every tile until a complete page, a known bad record or an operational IO failure is established. */
+    /** Checks one open v3 page and separates structural rejection from operational failure. */
     TerrainService::CacheResult TerrainService::CheckPrivateCapturePage(
         const Cache::TerrainCacheIdentity& identity, bool& complete, bool& invalidRecord,
         double& cacheLockWaitMs) const
     {
-#if !MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const CacheTrace* trace = nullptr;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        CacheLockWaitObservation lockWait;
+        const CacheTrace observation{&lockWait, &TerrainService::ObserveCacheLockWait};
+        trace = &observation;
+#else
         (void)cacheLockWaitMs;
 #endif
-        complete = true;
-        invalidRecord = false;
-        const auto tilesPerAxis = identity.Width / Cache::TerrainCacheIdentity::TileDimension;
-        for (std::uint32_t tileY = 0; tileY < tilesPerAxis; ++tileY)
-        {
-            for (std::uint32_t tileX = 0; tileX < tilesPerAxis; ++tileX)
-            {
-                std::vector<std::uint8_t> tile;
+        const auto result = fileCache_ ? fileCache_->CheckPage(identity, trace) : CacheResult{};
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                CacheLockWaitObservation lockWait;
-                const CacheTrace trace{&lockWait, &TerrainService::ObserveCacheLockWait};
-                const auto result = TryLoadCacheTile(identity, static_cast<int>(tileX),
-                    static_cast<int>(tileY), tile, &trace);
-                cacheLockWaitMs += lockWait.WaitMs;
-#else
-                const auto result = TryLoadCacheTile(identity, static_cast<int>(tileX),
-                    static_cast<int>(tileY), tile);
+        cacheLockWaitMs += lockWait.WaitMs;
 #endif
-                if (result.Status == CacheStatus::Hit) continue;
-                complete = false;
-                invalidRecord = result.Status == CacheStatus::InvalidFileSize ||
-                    result.Status == CacheStatus::HeaderMismatch;
-                return result;
-            }
-        }
-        return {CacheStatus::Hit};
+        complete = result.Status == CacheStatus::Hit;
+        invalidRecord = result.Status == CacheStatus::InvalidFileSize || result.Status == CacheStatus::HeaderMismatch;
+        return result;
     }
 
     /** Separates genuine misses and invalid records from operational lookup failures for each output. */
@@ -1232,7 +1212,8 @@ namespace Services::Map::Terrain
             result.Timing.CachePersistenceMs, result.Timing.CacheLockWaitMs,
             result.Timing.CacheLockHeldWorkMs, result.Timing.CacheFileOperationMs,
             result.Timing.DiagnosticExportMs, result.Timing.AdmissionToCompletionMs,
-            result.Timing.WorkerExecutionMs);
+            result.Timing.WorkerExecutionMs, imageMatches ? result.Image.get() : nullptr,
+            result.Timing.CandidateChunkCount);
 #endif
     }
 
@@ -1278,18 +1259,26 @@ namespace Services::Map::Terrain
         double acceptanceMs, double cachePersistenceMs, double cacheLockWaitMs,
         double cacheLockHeldWorkMs, double cacheFileOperationMs, double diagnosticExportMs,
         double admissionToWorkerCompletionMs,
-        double workerExecutionMs) const
+        double workerExecutionMs, const TerrainImage* image, std::size_t candidateChunkCount) const
     {
         if (auto* log = MiniMap::Services::TryLog())
         {
+            const auto logicalChunks = image ? image->GetChunkCount() : 0u;
+            const auto occupiedChunks = image ? TerrainImage::CountOccupied(image->GetOccupancy(), logicalChunks) : 0u;
+            const auto payloadBytes = image ? image->GetOccupiedBytes().size() : 0u;
+            const auto candidateChunks = image ? candidateChunkCount : 0u;
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                "MiniMap: terrain CPU processing source=%s gameThreadDispatchMs=%.2f workerStartDelayMs=%.2f halfFloatConversionDownsampleTransferMs=%.2f spanGenerationMergingMs=%.2f outputInitializationMs=%.2f mergedSpans=%zu includedPixels=%zu encodeSealMs=%.2f cpuProcessingMs=%.2f workerExecutionMs=%.2f completionToAcceptanceMs=%.2f gameThreadAcceptanceMs=%.2f admissionToWorkerCompletionMs=%.2f cachePersistenceMs=%.2f cacheLockWaitMs=%.2f cacheLockHeldWorkMs=%.2f cacheFileOperationMs=%.2f diagnosticExportMs=%.2f",
+                "MiniMap: terrain CPU processing source=%s gameThreadDispatchMs=%.2f workerStartDelayMs=%.2f halfFloatConversionDownsampleTransferMs=%.2f spanGenerationMergingMs=%.2f outputInitializationMs=%.2f mergedSpans=%zu includedPixels=%zu encodeSealMs=%.2f cpuProcessingMs=%.2f workerExecutionMs=%.2f completionToAcceptanceMs=%.2f gameThreadAcceptanceMs=%.2f admissionToWorkerCompletionMs=%.2f cachePersistenceMs=%.2f cacheLockWaitMs=%.2f cacheLockHeldWorkMs=%.2f cacheFileOperationMs=%.2f diagnosticExportMs=%.2f"
+                " logicalChunks=%zu candidateChunks=%zu omittedWithoutConversion=%zu omittedAfterExactBlack=%zu"
+                " occupiedChunks=%zu occupiedPayloadBytes=%zu",
                 sourceId.c_str(), dispatchMs, dispatchToStartMs, conversionMs, inclusionMaskMs,
                 outputInitializationMs,
                 mergedSpanCount, includedPixelCount,
                 encodeAndSealMs, cpuProcessingMs, workerExecutionMs,
                 completionToAcceptanceMs, acceptanceMs, admissionToWorkerCompletionMs, cachePersistenceMs,
-                cacheLockWaitMs, cacheLockHeldWorkMs, cacheFileOperationMs, diagnosticExportMs);
+                cacheLockWaitMs, cacheLockHeldWorkMs, cacheFileOperationMs, diagnosticExportMs,
+                logicalChunks, candidateChunks, logicalChunks - candidateChunks, candidateChunks - occupiedChunks,
+                occupiedChunks, payloadBytes);
             if (!processingError.empty())
                 MiniMap::Services::Logf(*log, MiniMap::Services::Level::Error,
                     "MiniMap: terrain CPU processing failed source=%s reason=%s",
@@ -1463,7 +1452,7 @@ namespace Services::Map::Terrain
         return TerrainImage(std::move(identity), width, height, registration, sRgb, std::move(blocks));
     }
 
-    /** Validates exact RGBA8 size and transfers the complete pixel allocation without copying. */
+    /** Validates dense RGBA8 input and transfers it into canonical occupied tile storage. */
     std::optional<TerrainImage> TerrainService::IngestRgba8(TerrainImage::Identity identity,
         std::uint32_t width, std::uint32_t height, TerrainImage::Registration registration,
         bool sRgb, std::vector<std::uint8_t>&& pixels)
@@ -1505,26 +1494,7 @@ namespace Services::Map::Terrain
             static_cast<double>(x) / image.GetWidthPixels(), static_cast<double>(y) / image.GetHeightPixels()),
             {original.U.X * u, original.U.Y * u}, {original.V.X * v, original.V.Y * v}};
         if (!registration.IsValid()) return std::nullopt;
-        std::vector<std::uint8_t> payload;
-        if (image.GetEncoding() == TerrainImage::Encoding::Bc1)
-        {
-            if (!Processing::TerrainBc1Codec::Extract(image.GetPayloadBytes(), image.GetWidthPixels(),
-                image.GetHeightPixels(), x, y, width, height, payload)) return std::nullopt;
-        }
-        else if (image.GetEncoding() == TerrainImage::Encoding::Rgba8)
-        {
-            payload.resize(static_cast<std::size_t>(width) * height * 4u);
-            for (std::uint32_t row = 0; row < height; ++row)
-            {
-                const auto sourceOffset = (static_cast<std::size_t>(y + row) * image.GetWidthPixels() + x) * 4u;
-                const auto destinationOffset = static_cast<std::size_t>(row) * width * 4u;
-                std::copy_n(image.GetPayloadBytes().data() + sourceOffset,
-                    static_cast<std::size_t>(width) * 4u, payload.data() + destinationOffset);
-            }
-        }
-        else return std::nullopt;
-        return TerrainImage(image.GetIdentity(), width, height, registration, image.IsSRgb(),
-            image.GetEncoding(), std::move(payload));
+        return image.Extract(x, y, width, height, registration);
     }
 
 #if defined(MODLOADER_CLIENT_BUILD)
@@ -1585,12 +1555,20 @@ namespace Services::Map::Terrain
         return fileCache_->TryLoadChunk(key, chunkX, chunkY, compressedChunk, trace);
     }
 
-    /** Persists existing compressed source bytes without conversion or acquisition. */
-    TerrainService::CacheResult TerrainService::StoreCachePage(const Cache::TerrainCacheIdentity& key,
-        const std::uint8_t* sourceData, std::size_t sourceDataSize, const CacheTrace* trace) const
+    /** Forwards one packed page read to the cache owner. */
+    TerrainService::CacheResult TerrainService::TryLoadCachePage(const Cache::TerrainCacheIdentity& key,
+        std::vector<std::uint8_t>& occupancy, std::vector<std::uint8_t>& payload, const CacheTrace* trace) const
     {
         if (!fileCache_) return {};
-        return fileCache_->StoreSourceTile(key, sourceData, sourceDataSize, trace);
+        return fileCache_->TryLoadPage(key, occupancy, payload, trace);
+    }
+
+    /** Passes immutable image occupancy and payload to the cache owner. */
+    TerrainService::CacheResult TerrainService::StoreCachePage(const Cache::TerrainCacheIdentity& key,
+        const TerrainImage& image, const CacheTrace* trace) const
+    {
+        if (!fileCache_) return {};
+        return fileCache_->StorePage(key, image, trace);
     }
 #endif
 
