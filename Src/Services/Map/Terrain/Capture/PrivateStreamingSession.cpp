@@ -394,19 +394,6 @@ namespace Services::Map::Terrain::Capture
         return true;
     }
 
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    /** Completes an export-only perspective job without making terrain output available. */
-    bool PrivateStreamingSession::CompletePerspectiveReference(bool exported, std::string failureReason)
-    {
-        if (retirementRequested_ || captureResultStatus_ != CaptureResultStatus::Processing)
-            return false;
-        captureResultReason_ = exported ? std::string{} : std::move(failureReason);
-        captureResultStatus_ = exported ? CaptureResultStatus::PerspectiveReferenceExported
-            : CaptureResultStatus::PerspectiveReferenceFailed;
-        return true;
-    }
-#endif
-
     /** Advances the borrowed capture only after its existing deferred-work gates have completed. */
     void PrivateStreamingSession::AdvanceCapture()
     {
@@ -422,15 +409,8 @@ namespace Services::Map::Terrain::Capture
             AdvanceGpuNiagaraPreparation();
             return;
         }
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        ObserveDevelopmentWorld(DevelopmentWorldObservation::Boundary::CaptureAdvance);
-#endif
         if (!retirementRequested_ && capture_->IsFinalSubmissionPending() && !IsAtmosphericSunlightCurrent())
             Fail("Configured private atmospheric sunlight changed before final renderer submission.");
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (!retirementRequested_ && capture_->IsFinalSubmissionPending())
-            ObserveDevelopmentWorld(DevelopmentWorldObservation::Boundary::BeforeFinalSubmission);
-#endif
         if (retirementRequested_)
             capture_->RequestRetirement();
         capture_->Advance();
@@ -452,10 +432,6 @@ namespace Services::Map::Terrain::Capture
             {
                 captureResultStatus_ = CaptureResultStatus::Processing;
             }
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            if (capture_->definition_.IsPerspectiveReference)
-                ObserveDevelopmentWorld(DevelopmentWorldObservation::Boundary::AfterReadback);
-#endif
             capture_->RequestRetirement();
         }
         if (capture_->GetStatus() == TerrainImageCapture::Status::Retired)
@@ -1831,9 +1807,6 @@ namespace Services::Map::Terrain::Capture
     {
         if (retirementRequested_ || !world_ || !capture_ || status_ != Status::PreparingNiagaraRendering)
             return;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        ObserveDevelopmentWorld(DevelopmentWorldObservation::Boundary::CaptureAdvance);
-#endif
         double orderingWaitMilliseconds = 0.0;
         if (!capture_->PollNiagaraPreparationFence(orderingWaitMilliseconds))
             return;
@@ -1919,35 +1892,12 @@ namespace Services::Map::Terrain::Capture
         return StatusName(status_);
     }
 
-    /** Returns the active output page label only while the capture owner is retained. */
+    /** Returns the current capture page key without advancing or inspecting native state. */
     std::string_view PrivateStreamingSession::GetDiagnosticCaptureLevel() const noexcept
     {
         return capture_ ? std::string_view(capture_->definition_.Page.CollectionKey) : std::string_view{};
     }
 
-    /** Installs an integration observer that receives only synchronous borrowed state. */
-    void PrivateStreamingSession::SetDevelopmentWorldObserver(DevelopmentWorldObserver observer) noexcept
-    {
-        _developmentWorldObserver = observer;
-    }
-
-    /** Contains observer errors while its world and cell borrows remain valid for this call. */
-    void PrivateStreamingSession::ObserveDevelopmentWorld(
-        DevelopmentWorldObservation::Boundary boundary) noexcept
-    {
-        if (!_developmentWorldObserver || !capture_)
-            return;
-        try
-        {
-            const DevelopmentWorldObservation observation{
-                boundary, gameplayWorld_, world_, &definition_.RequiredCells,
-                generation_, GetDiagnosticCaptureLevel()};
-            _developmentWorldObserver(observation);
-        }
-        catch (...)
-        {
-        }
-    }
 #endif
 
     /** Serializes engine progression and leaves all ownership intact if an exception interrupts it. */

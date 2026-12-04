@@ -2606,7 +2606,6 @@ namespace MiniMapFingerprints
         destination.rendererAddDrawTexturePass = source.rendererAddDrawTexturePass;
         destination.rendererCreateRenderTarget = source.rendererCreateRenderTarget;
         destination.rendererRegisterExternalTexture = source.rendererRegisterExternalTexture;
-        destination.rendererNearClippingGlobal = source.rendererNearClippingGlobal;
         destination.rendererEngineExtensionsAccess = source.rendererEngineExtensionsAccess;
         destination.rendererViewInitOptionsConstruct = source.rendererViewInitOptionsConstruct;
         destination.rendererViewInitOptionsDestroy = source.rendererViewInitOptionsDestroy;
@@ -2653,7 +2652,6 @@ namespace MiniMapFingerprints
             {"MiniMap::Renderer::AddDrawTexturePass", "48 83 EC 58 0F 10 02 48 8B 84 24 90 00 00 00", AddressKind::FunctionEntry, &ResolvedAddresses::rendererAddDrawTexturePass},
             {"MiniMap::Renderer::CreateRenderTarget", "48 8B C4 4C 89 40 18 55 41 56 48 81 EC A8 00 00 00", AddressKind::FunctionEntry, &ResolvedAddresses::rendererCreateRenderTarget},
             {"MiniMap::Renderer::RegisterExternalTexture", "40 55 56 41 54 41 56 41 57 48 8D 6C 24 C9 48 81 EC A0 00 00 00 48 8B 05 ?? ?? ?? ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererRegisterExternalTexture},
-            {"MiniMap::Renderer::NearClippingGlobalAnchor", "F3 0F 10 35 ?? ?? ?? ?? F3 0F 10 41 30 F3 0F 5F 05 ?? ?? ?? ?? F3 0F 59 05 ?? ?? ?? ??", AddressKind::Code, &ResolvedAddresses::rendererNearClippingGlobal},
             {"MiniMap::Renderer::ViewInitOptionsConstruct", "48 89 5C 24 08 57 48 83 EC 20 0F 10 05 ?? ?? ?? ?? 33 FF 48 8B D9 33 D2 0F 11 01 F2 0F 10 05 ?? ?? ?? ?? F2 0F 11 41 10", AddressKind::FunctionEntry, &ResolvedAddresses::rendererViewInitOptionsConstruct},
             {"MiniMap::Renderer::ViewInitOptionsDestroy", "40 53 48 83 EC 20 48 8B D9 48 81 C1 50 02 00 00 E8 ?? ?? ?? ?? C7 83 48 02 00 00 00 00 00 00", AddressKind::FunctionEntry, &ResolvedAddresses::rendererViewInitOptionsDestroy},
             {"MiniMap::Renderer::ShowFlagsConstruct", "48 89 5C 24 10 48 89 74 24 18 48 89 4C 24 08 57 48 83 EC 20 8B F2 48 8B D9 33 FF 48 89 79 30 89 79 38", AddressKind::FunctionEntry, &ResolvedAddresses::rendererShowFlagsConstruct},
@@ -2682,9 +2680,6 @@ namespace MiniMapFingerprints
             if (binding.Field == &ResolvedAddresses::rendererEngineGlobal)
                 value = DecodeRendererGlobal(*result.value, {0x4c, 0x39, 0x3d, 0x00}, 3, 3, 7,
                     sizeof(void*), alignof(void*));
-            else if (binding.Field == &ResolvedAddresses::rendererNearClippingGlobal)
-                value = DecodeRendererGlobal(*result.value, {0xf3, 0x0f, 0x10, 0x35}, 4, 4, 8,
-                    sizeof(float), alignof(float));
             if (!value)
             {
                 scanner.Fail(binding.Name, "renderer binding failed executable or ABI storage validation");

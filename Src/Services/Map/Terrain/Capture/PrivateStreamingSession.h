@@ -24,21 +24,6 @@ namespace SDK { class UWorld; class UObject; class UPackage; class UWorldPartiti
 namespace Services::Map::Terrain::Capture
 {
     class PackageLoadOperation;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    /** Borrowed world/cell/page state valid only for the synchronous observer call; implementations must not retain it. */
-    struct DevelopmentWorldObservation final
-    {
-        /** Identifies an existing advancement point without imposing capture-specific selection policy. */
-        enum class Boundary { CaptureAdvance, BeforeFinalSubmission, AfterReadback };
-        Boundary Point = Boundary::CaptureAdvance;
-        SDK::UWorld* GameplayWorld = nullptr;
-        SDK::UWorld* PrivateWorld = nullptr;
-        const std::vector<RequiredStreamingCell>* RequiredCells = nullptr;
-        std::uint64_t Generation = 0;
-        std::string_view CapturePage;
-    };
-    using DevelopmentWorldObserver = void (*)(const DevelopmentWorldObservation& observation);
-#endif
     /** Owns one private residency session and at most one fresh image capture at a time.
      * All methods run on the serialized game thread; a Ready session stays resident until explicit retirement.
      */
@@ -57,10 +42,6 @@ namespace Services::Map::Terrain::Capture
             ImageAvailable,
             Completed,
             Failed,
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            PerspectiveReferenceExported,
-            PerspectiveReferenceFailed
-#endif
         };
         /** Creates inert ownership; neither loads a package nor installs a hook. */
         PrivateStreamingSession();
@@ -83,10 +64,6 @@ namespace Services::Map::Terrain::Capture
         std::unique_ptr<float[]> TakeProcessingDepthPixels(std::size_t& pixelCount) noexcept;
         /** Publishes one worker result while this admitted capture remains eligible. */
         bool CompleteImageProcessing(std::shared_ptr<const TerrainImage> image, std::string failureReason);
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Marks the export-only perspective job terminal without publishing a TerrainImage. */
-        bool CompletePerspectiveReference(bool exported, std::string failureReason);
-#endif
         /** Transfers completed immutable image ownership while capture issuance remains open. */
         std::shared_ptr<const TerrainImage> TakeCompletedImage();
         /** Reports pending work, available output, completed delivery or terminal capture failure. */
@@ -108,11 +85,9 @@ namespace Services::Map::Terrain::Capture
         /** Reports a passive state without progressing native work. */
         Status GetStatus() const noexcept { return status_; }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Installs a borrowed callback used only during synchronous world-observation boundaries. */
-        void SetDevelopmentWorldObserver(DevelopmentWorldObserver observer) noexcept;
         /** Returns the current lifecycle phase label for copied development timing context. */
         const char* GetDiagnosticPhaseName() const noexcept;
-        /** Returns the active capture's copied page label without retaining its definition. */
+        /** Returns the active capture's page key for generic service timing context. */
         std::string_view GetDiagnosticCaptureLevel() const noexcept;
 #endif
         /** Describes a logical failure/cancellation without implying successful resource retirement. */
@@ -171,10 +146,6 @@ namespace Services::Map::Terrain::Capture
         bool CanAdvance(const char** rejectionReason = nullptr) const;
         /** Dispatches exactly one retained lifecycle phase during a scheduled advancement. */
         void AdvanceCurrentPhase();
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Calls the observer with borrowed world state and contains all callback failures. */
-        void ObserveDevelopmentWorld(DevelopmentWorldObservation::Boundary boundary) noexcept;
-#endif
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Maps the retained lifecycle state to a stable diagnostic label without touching native state. */
         static const char* StatusName(Status status) noexcept;
@@ -348,7 +319,6 @@ namespace Services::Map::Terrain::Capture
         bool retirementRequested_ = false;
         bool _niagaraCpuPreparationCompleted = false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        DevelopmentWorldObserver _developmentWorldObserver = nullptr;
         std::chrono::steady_clock::time_point cellStreamingStart_{};
         std::chrono::steady_clock::time_point actorInitializationStarted_{};
         std::chrono::steady_clock::time_point lastProgressReport_{};

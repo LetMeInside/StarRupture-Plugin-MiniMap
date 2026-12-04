@@ -18,8 +18,6 @@ namespace MiniMapNative
         double ViewOrigin[3]{};
         double ViewRotationDegrees[3]{};
         double OrthoProjection[4]{};
-        bool UsePerspectiveProjection = false;
-        float FieldOfViewDegrees = 90.0f;
         float BackgroundColor[4]{};
         float LodDistanceFactor = 1.0f;
         float FarViewDistance = 0.0f;

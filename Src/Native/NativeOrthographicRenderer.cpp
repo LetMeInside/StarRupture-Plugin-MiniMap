@@ -31,7 +31,6 @@
 #include <RenderGraphBuilder.h>
 #include <RenderTargetPool.h>
 #include <Math/RotationMatrix.h>
-#include <Math/PerspectiveMatrix.h>
 #undef ENGINE_API
 #define ENGINE_API
 #include <cstddef>
@@ -111,7 +110,6 @@ namespace MiniMapNative
             CreateRenderTargetFn CreatePooledRenderTarget = nullptr;
             RegisterExternalTextureFn RegisterExternalTexture = nullptr;
             UEngine** EngineGlobal = nullptr;
-            const float* NearClippingPlane = nullptr;
         };
 
         /** Publishes the complete function set atomically so no partial renderer call is possible. */
@@ -322,8 +320,7 @@ namespace MiniMapNative
             !addresses.rendererViewInitOptionsConstruct || !addresses.rendererViewInitOptionsDestroy ||
             !addresses.rendererShowFlagsConstruct || !addresses.rendererWideNameConstruct ||
             !addresses.rendererEngineGlobal || !addresses.rendererAddDrawTexturePass ||
-            !addresses.rendererCreateRenderTarget || !addresses.rendererRegisterExternalTexture ||
-            !addresses.rendererNearClippingGlobal)
+            !addresses.rendererCreateRenderTarget || !addresses.rendererRegisterExternalTexture)
         {
             if (failureReason) *failureReason = "renderer-native-function-binding-missing";
             return false;
@@ -358,7 +355,6 @@ namespace MiniMapNative
         functions.RegisterExternalTexture = reinterpret_cast<RegisterExternalTextureFn>(
             addresses.rendererRegisterExternalTexture);
         functions.EngineGlobal = reinterpret_cast<UEngine**>(addresses.rendererEngineGlobal);
-        functions.NearClippingPlane = reinterpret_cast<const float*>(addresses.rendererNearClippingGlobal);
         GetMutableFunctions() = functions;
         return true;
     }
@@ -888,17 +884,10 @@ namespace MiniMapNative
         return MultiplyMatrices(MultiplyMatrices(MultiplyMatrices(yaw, pitch), roll), axisConversion);
     }
 
-    /** Copies the exact four nonzero entries of the existing extended orthographic projection. */
+    /** Copies the exact four nonzero entries of the orthographic projection. */
     FMatrix NativeOrthographicRendererState::CreateProjectionMatrix(
         const NativeOrthographicRenderRequest& request)
     {
-        if (request.UsePerspectiveProjection)
-        {
-            const float halfFieldOfView = FMath::DegreesToRadians(request.FieldOfViewDegrees) * 0.5f;
-            return FReversedZPerspectiveMatrix(halfFieldOfView,
-                static_cast<float>(request.Width), static_cast<float>(request.Height),
-                *GetFunctions().NearClippingPlane);
-        }
         FMatrix projection(EForceInit::ForceInitToZero);
         projection.M[0][0] = request.OrthoProjection[0];
         projection.M[1][1] = request.OrthoProjection[1];

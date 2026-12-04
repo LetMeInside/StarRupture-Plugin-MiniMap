@@ -117,13 +117,6 @@ namespace Services::Map::Terrain::Capture
             !TerrainImage::IsValidSourceDimensions(definition.WidthPixels, definition.HeightPixels) ||
             !GetCaptureDimensions(definition, captureWidth, captureHeight))
             return false;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (definition.IsPerspectiveReference &&
-            (!std::isfinite(definition.PerspectiveReference.FieldOfViewDegrees) ||
-                definition.PerspectiveReference.FieldOfViewDegrees <= 0.0 ||
-                definition.PerspectiveReference.FieldOfViewDegrees >= 180.0))
-            return false;
-#endif
         for (const auto& inclusionBox : definition.InclusionBoxes)
         {
             if (!inclusionBox.IsValid())
@@ -342,40 +335,17 @@ namespace Services::Map::Terrain::Capture
         registered_ = PrivateWorldNative::IsComponentRegistered(component_);
         if (!registered_)
             return false;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (definition_.IsPerspectiveReference)
-        {
-            if (!ConfigurePerspectiveReferenceTransform())
-                return false;
-        }
-        else
-#endif
-        {
         const auto& bounds = definition_.CaptureBounds;
         component_->K2_SetWorldLocationAndRotation(
             SDK::FVector(bounds.Minimum.X + definition_.ImageRegistration.U.X * 0.5,
                 bounds.Minimum.Y + definition_.ImageRegistration.V.Y * 0.5, bounds.Maximum.Z),
             SDK::FRotator(-90, -90, 0), false, nullptr, true);
-        }
         if (actor_->RootComponent != component_ || component_->GetOwner() != actor_ ||
             actor_->Outer != world_->PersistentLevel)
             return false;
         viewState_ = api->renderer.allocateViewState(component_);
         return viewState_ != nullptr;
     }
-
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    /** Applies the development camera pose while retaining the existing component ownership validation. */
-    bool TerrainImageCapture::ConfigurePerspectiveReferenceTransform()
-    {
-        const auto& view = definition_.PerspectiveReference;
-        component_->K2_SetWorldLocationAndRotation(
-            SDK::FVector(view.CameraPosition.X, view.CameraPosition.Y, view.CameraPosition.Z),
-            SDK::FRotator(view.PitchDegrees, view.YawDegrees, view.RollDegrees), false, nullptr, true);
-        return actor_->RootComponent == component_ && component_->GetOwner() == actor_ &&
-            actor_->Outer == world_->PersistentLevel;
-    }
-#endif
 
     /** Measures native capture actor/component/target setup without visiting resident world components. */
     bool TerrainImageCapture::PrepareCaptureResources()
@@ -530,8 +500,6 @@ namespace Services::Map::Terrain::Capture
             status_ = Status::Submitted;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             finalSubmissionStart_ = std::chrono::steady_clock::now();
-            if (definition_.IsPerspectiveReference)
-                pixCapture_.Begin(definition_.Source.SourceId);
 #endif
             SubmitRendererView();
             return;
@@ -589,22 +557,6 @@ namespace Services::Map::Terrain::Capture
         MiniMapNative::NativeOrthographicRenderRequest request{};
         request.Width = definition_.CaptureWidthPixels;
         request.Height = definition_.CaptureHeightPixels;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (definition_.IsPerspectiveReference)
-        {
-            const auto& perspective = definition_.PerspectiveReference;
-            request.ViewOrigin[0] = perspective.CameraPosition.X;
-            request.ViewOrigin[1] = perspective.CameraPosition.Y;
-            request.ViewOrigin[2] = perspective.CameraPosition.Z;
-            request.ViewRotationDegrees[0] = perspective.PitchDegrees;
-            request.ViewRotationDegrees[1] = perspective.YawDegrees;
-            request.ViewRotationDegrees[2] = perspective.RollDegrees;
-            request.UsePerspectiveProjection = true;
-            request.FieldOfViewDegrees = static_cast<float>(perspective.FieldOfViewDegrees);
-        }
-        else
-#endif
-        {
         request.ViewOrigin[0] = definition_.CaptureBounds.Minimum.X +
             definition_.ImageRegistration.U.X * 0.5;
         request.ViewOrigin[1] = definition_.CaptureBounds.Minimum.Y +
@@ -619,7 +571,6 @@ namespace Services::Map::Terrain::Capture
             ? kDepthIsolationRenderingRangeCm
             : definition_.CaptureBounds.Maximum.Z - definition_.CaptureBounds.Minimum.Z;
         request.OrthoProjection[2] = -1.0 / renderDepth;
-        }
         request.BackgroundColor[0] = target_->ClearColor.R;
         request.BackgroundColor[1] = target_->ClearColor.G;
         request.BackgroundColor[2] = target_->ClearColor.B;
@@ -699,7 +650,6 @@ namespace Services::Map::Terrain::Capture
         if (!readingDepth)
         {
             LogReadbackTiming();
-            pixCapture_.End(true);
         }
 #endif
         const bool preserveGpuCompletionAcknowledgement = readingDepth ||
@@ -823,9 +773,6 @@ namespace Services::Map::Terrain::Capture
     /** Withdraws output eligibility while retaining all scene resources and the borrowed-world obligation. */
     void TerrainImageCapture::RequestRetirement() noexcept
     {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        pixCapture_.End(false);
-#endif
         readback_.Cancel();
         if (status_ != Status::Inactive && status_ != Status::Retired)
             status_ = Status::Retiring;

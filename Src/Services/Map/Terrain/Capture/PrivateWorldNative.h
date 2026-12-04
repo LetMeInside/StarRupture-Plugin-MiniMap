@@ -104,8 +104,6 @@ namespace Services::Map::Terrain::Capture
         static AtmosphericSunDiscovery DiscoverAtmosphericSun(SDK::UWorld* privateWorld,
             const std::vector<SDK::ULevel*>& residentLevels, bool requireRenderState);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Returns borrowed components through native traversal; callers consume them within the observation lifetime. */
-        static std::vector<SDK::UActorComponent*> GetActorComponentsForDiagnostics(const SDK::AActor* actor);
         /** Returns initialization counts and copied directional-light details for one private resident level. */
         static ActorInitializationDiagnostics GetActorInitializationDiagnostics(const SDK::ULevel* level,
             const SDK::UWorld* privateWorld);

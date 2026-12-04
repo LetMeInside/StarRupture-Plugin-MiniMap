@@ -43,7 +43,6 @@ namespace Services::Map::Terrain::Processing
             std::size_t SceneDepthPixelCount = 0;
             Cache::TerrainFileCache* FileCache = nullptr;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            bool IsPerspectiveReference = false;
             bool ExportDiagnostics = false;
             bool RetainPreCompressionPixels = false;
             std::filesystem::path DiagnosticsDirectory;
@@ -93,10 +92,6 @@ namespace Services::Map::Terrain::Processing
             bool ProcessingFailed = false;
             std::string ProcessingError;
             std::vector<std::string> DiagnosticErrors;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            bool IsPerspectiveReference = false;
-            bool PerspectiveReferenceExported = false;
-#endif
             Timings Timing;
             std::chrono::steady_clock::time_point CompletedAt{};
         };
@@ -138,9 +133,6 @@ namespace Services::Map::Terrain::Processing
         /** Converts one steady-clock duration to milliseconds for diagnostic result values. */
         static double ElapsedMilliseconds(std::chrono::steady_clock::duration duration) noexcept;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Exports one perspective reference result without terrain conversion or cache persistence. */
-        static void ProcessPerspectiveReference(Job& job, Result& result,
-            std::chrono::steady_clock::time_point workerStart);
         /** Seals wall-clock measurements after processing, persistence and optional exports have finished. */
         static void FinalizeWorkerTimings(const Job& job, Result& result,
             std::chrono::steady_clock::time_point workerStart);

@@ -128,7 +128,6 @@ namespace Services::Map::Terrain::Processing
                 result.CacheIdentity = std::move(job->CacheIdentity);
                 result.ProcessingFailed = true;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                result.IsPerspectiveReference = job->IsPerspectiveReference;
                 result.CompletedAt = std::chrono::steady_clock::now();
                 result.Timing.DispatchToStartMs = ElapsedMilliseconds(result.CompletedAt - job->DispatchedAt);
                 result.Timing.AdmissionToCompletionMs = ElapsedMilliseconds(
@@ -174,7 +173,6 @@ namespace Services::Map::Terrain::Processing
         result.RequestId = job.RequestId;
         result.Generation = job.Generation;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        result.IsPerspectiveReference = job.IsPerspectiveReference;
         const auto workerStart = std::chrono::steady_clock::now();
         result.Timing.DispatchToStartMs = ElapsedMilliseconds(workerStart - job.DispatchedAt);
         result.Timing.GameThreadDispatchMs = job.GameThreadDispatchMs;
@@ -182,15 +180,6 @@ namespace Services::Map::Terrain::Processing
         {
             RecordDiagnosticError(result, "diagnostic path could not be resolved on the game thread");
             job.ExportDiagnostics = false;
-        }
-#endif
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (job.IsPerspectiveReference)
-        {
-            ProcessPerspectiveReference(job, result, workerStart);
-            result.WorldId = std::move(job.WorldId);
-            result.CacheIdentity = std::move(job.CacheIdentity);
-            return result;
         }
 #endif
         std::vector<std::uint8_t> finalPixels;
@@ -228,23 +217,6 @@ namespace Services::Map::Terrain::Processing
         result.CacheIdentity = std::move(job.CacheIdentity);
         return result;
     }
-
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    /** Writes the perspective PNG and completes worker timing without constructing a terrain image. */
-    void TerrainImageProcessing::ProcessPerspectiveReference(Job& job, Result& result,
-        std::chrono::steady_clock::time_point workerStart)
-    {
-        if (!job.DiagnosticPathUnavailable)
-            ExportCaptureResolution(job, result);
-        result.PerspectiveReferenceExported = result.DiagnosticErrors.empty();
-        if (!result.PerspectiveReferenceExported)
-        {
-            result.ProcessingFailed = true;
-            result.ProcessingError = "Perspective reference PNG export failed.";
-        }
-        FinalizeWorkerTimings(job, result, workerStart);
-    }
-#endif
 
     /** Processes only owned CPU pixels and constructs the provider-selected immutable image. */
     std::shared_ptr<const TerrainImage> TerrainImageProcessing::CreateImage(
@@ -906,13 +878,11 @@ namespace Services::Map::Terrain::Processing
         }
     }
 
-    /** Converts and exports owned HDR samples, optionally bypassing the terrain mask for one reference view. */
+    /** Converts and exports owned HDR samples using the same floor inclusion mask as terrain processing. */
     void TerrainImageProcessing::ExportCaptureResolution(Job& job, Result& result)
     {
         try
         {
-            if (job.IsPerspectiveReference)
-                std::filesystem::create_directories(job.DiagnosticsDirectory);
             const auto width = job.Definition.CaptureWidthPixels;
             const auto height = job.Definition.CaptureHeightPixels;
             if (!job.CapturePixels || !TerrainImage::IsValidSourceDimensions(width, height))
@@ -928,7 +898,7 @@ namespace Services::Map::Terrain::Processing
                 return;
             }
             std::vector<std::uint8_t> rgb;
-            if (job.IsPerspectiveReference || job.Definition.InclusionBoxes.empty())
+            if (job.Definition.InclusionBoxes.empty())
             {
                 rgb.resize(pixelCount * 3u);
                 ConvertEqualResolutionPixels(std::span<const std::uint16_t>(
@@ -949,8 +919,7 @@ namespace Services::Map::Terrain::Processing
                     job.CapturePixels.get(), job.CapturePixelCount), width,
                     job.Definition.SRgb, 3u, spans, rgb);
             }
-            const auto path = job.DiagnosticsDirectory / (job.DiagnosticBaseName +
-                (job.IsPerspectiveReference ? L".png" : L"_CaptureResolution.png"));
+            const auto path = job.DiagnosticsDirectory / (job.DiagnosticBaseName + L"_CaptureResolution.png");
             if (!WriteRgbPng(path, rgb, width, height))
                 RecordDiagnosticError(result, "capture-resolution PNG export failed");
         }

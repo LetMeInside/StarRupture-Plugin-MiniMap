@@ -89,7 +89,6 @@ namespace MiniMapFingerprints
         uintptr_t rendererAddDrawTexturePass = 0;
         uintptr_t rendererCreateRenderTarget = 0;
         uintptr_t rendererRegisterExternalTexture = 0;
-        uintptr_t rendererNearClippingGlobal = 0;
         uintptr_t rendererEngineExtensionsAccess = 0;
         uintptr_t rendererViewInitOptionsConstruct = 0;
         uintptr_t rendererViewInitOptionsDestroy = 0;

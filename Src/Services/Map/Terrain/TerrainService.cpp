@@ -93,11 +93,6 @@ namespace Services::Map::Terrain
         SDK::UWorld* gameplayWorld, MiniMap::Services::INativeHooks& hooks, std::string* rejectionReason)
     {
         privateStreaming_ = std::make_unique<Capture::PrivateStreamingSession>();
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        privateStreaming_->SetDevelopmentWorldObserver(
-            privateCaptureBatch_.Status == CaptureBatchStatus::Running
-                ? privateCaptureBatch_._worldObserver : nullptr);
-#endif
         const char* submitRejection = nullptr;
         const bool accepted = privateStreaming_->Submit(std::move(definition), gameplayWorld, session_->Generation,
             residencyDefinition, hooks, &submitRejection);
@@ -286,10 +281,6 @@ namespace Services::Map::Terrain
                 return false;
             baseName.resize(baseName.size() - originSuffix.size());
         }
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (definition.IsPerspectiveReference)
-            baseName += L"_PerspectiveReference";
-#endif
         directory = terrainCacheRoot / L"Diagnostics";
         return true;
     }
@@ -298,11 +289,7 @@ namespace Services::Map::Terrain
     /** Admits a validated finite collection, probes every page, then creates one shared resident world if needed. */
     bool TerrainService::RequestPrivateCaptureBatch(
         const std::vector<ITerrainDataProvider::CaptureDefinition>& definitions,
-        SDK::UWorld* gameplayWorld, MiniMap::Services::INativeHooks& hooks
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        , Capture::DevelopmentWorldObserver worldObserver
-#endif
-    )
+        SDK::UWorld* gameplayWorld, MiniMap::Services::INativeHooks& hooks)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         MiniMapTerrainProfile::CaptureAdvancementDiagnostics::Scope timing(
@@ -340,14 +327,9 @@ namespace Services::Map::Terrain
         privateCaptureBatch_ = {};
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         privateCaptureBatch_.AdmissionStart = admissionStart;
-        privateCaptureBatch_._worldObserver = worldObserver;
 #endif
         privateCaptureBatch_.Status = CaptureBatchStatus::Running;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        privateCaptureBatch_.TotalImages = 0;
-#else
         privateCaptureBatch_.TotalImages = definitions.size();
-#endif
         try
         {
             privateCaptureBatch_.Definitions = definitions;
@@ -405,10 +387,6 @@ namespace Services::Map::Terrain
     {
         if (!session_ || !session_->IsValid())
             return CaptureOutputState::Unavailable;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (definition.IsPerspectiveReference)
-            return CaptureOutputState::Unavailable;
-#endif
         if (privateCaptureBatch_.Status == CaptureBatchStatus::Idle ||
             privateCaptureBatch_.Context != *session_)
             return CaptureOutputState::AwaitingBatchAdmission;
@@ -530,25 +508,11 @@ namespace Services::Map::Terrain
             {
                 if (definitions[previous].Source.SourceId == definitions[index].Source.SourceId)
                 {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                    const bool perspectiveReferencePair =
-                        definitions[previous].IsPerspectiveReference != definitions[index].IsPerspectiveReference &&
-                        HasSameCaptureOutput(definitions[previous], definitions[index]);
-                    if (perspectiveReferencePair)
-                        continue;
-#endif
                     error = "Capture batch output identities must be independent.";
                     return false;
                 }
                 if (SameCaptureCacheFilename(filenames[previous], filename))
                 {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                    const bool perspectiveReferencePair =
-                        definitions[previous].IsPerspectiveReference != definitions[index].IsPerspectiveReference &&
-                        HasSameCaptureOutput(definitions[previous], definitions[index]);
-                    if (perspectiveReferencePair)
-                        continue;
-#endif
                     error = "Capture batch page identities must name distinct cache records.";
                     return false;
                 }
@@ -649,16 +613,6 @@ namespace Services::Map::Terrain
     {
         for (std::size_t index = 0; index < privateCaptureBatch_.Definitions.size(); ++index)
         {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            if (privateCaptureBatch_.Definitions[index].IsPerspectiveReference)
-            {
-                privateCaptureBatch_.MissingDefinitionIndices.push_back(index);
-                continue;
-            }
-#endif
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            ++privateCaptureBatch_.TotalImages;
-#endif
             Cache::TerrainCacheIdentity identity;
             CreateCaptureCacheIdentity(privateCaptureBatch_.Definitions[index], identity);
             bool complete = false;
@@ -821,10 +775,6 @@ namespace Services::Map::Terrain
     void TerrainService::AdvanceCaptureBatchImage()
     {
         const auto status = privateStreaming_->GetCaptureResultStatus();
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (AdvancePerspectiveReferenceExport())
-            return;
-#endif
         if (status == Capture::PrivateStreamingSession::CaptureResultStatus::Pending ||
             status == Capture::PrivateStreamingSession::CaptureResultStatus::Processing) return;
         if (status == Capture::PrivateStreamingSession::CaptureResultStatus::ImageAvailable)
@@ -837,45 +787,6 @@ namespace Services::Map::Terrain
             ? "Private capture failed before producing a completed image."
             : reason);
     }
-
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    /** Completes one export-only perspective result without changing its ordinary page definition. */
-    bool TerrainService::AdvancePerspectiveReferenceExport()
-    {
-        const auto status = privateStreaming_->GetCaptureResultStatus();
-        if (privateCaptureBatch_.NextMissingIndex >= privateCaptureBatch_.MissingDefinitionIndices.size())
-            return false;
-        const auto definitionIndex = privateCaptureBatch_.MissingDefinitionIndices[
-            privateCaptureBatch_.NextMissingIndex];
-        if (definitionIndex >= privateCaptureBatch_.Definitions.size() ||
-            !privateCaptureBatch_.Definitions[definitionIndex].IsPerspectiveReference ||
-            (status != Capture::PrivateStreamingSession::CaptureResultStatus::PerspectiveReferenceExported &&
-                status != Capture::PrivateStreamingSession::CaptureResultStatus::PerspectiveReferenceFailed))
-            return false;
-        if (!privateCaptureDefinition_)
-        {
-            FailPrivateCaptureBatch("Perspective reference result lost its active capture definition.");
-            return true;
-        }
-        const auto& reason = GetPrivateCaptureResultReason();
-        const bool exported = status ==
-            Capture::PrivateStreamingSession::CaptureResultStatus::PerspectiveReferenceExported;
-        if (auto* log = MiniMap::Services::TryLog())
-            MiniMap::Services::Logf(*log, exported ? MiniMap::Services::Level::Info : MiniMap::Services::Level::Warn,
-                "MiniMap: perspective reference capture reached terminal state result=%s reason=%s",
-                exported ? "exported" : "failed", reason.c_str());
-        if (!exported)
-        {
-            FailPrivateCaptureBatch(reason.empty()
-                ? "Perspective reference diagnostic export failed."
-                : reason);
-            return true;
-        }
-        ++privateCaptureBatch_.NextMissingIndex;
-        privateCaptureBatch_.Phase = CaptureBatchPhase::AwaitingCaptureRetirement;
-        return true;
-    }
-#endif
 
     /** Submits one missing definition only after the preceding native capture has retired. */
     bool TerrainService::SubmitNextPrivateCapture()
@@ -1236,25 +1147,15 @@ namespace Services::Map::Terrain
             job.WorldId = session_->WorldId;
             job.Generation = session_->Generation;
             job.Definition = *privateCaptureDefinition_;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            job.IsPerspectiveReference = job.Definition.IsPerspectiveReference;
-            if (!job.IsPerspectiveReference)
-                CreateCaptureCacheIdentity(job.Definition, job.CacheIdentity);
-#else
             CreateCaptureCacheIdentity(job.Definition, job.CacheIdentity);
-#endif
             job.CapturePixels = std::move(pixels);
             job.CapturePixelCount = pixelCount;
             job.SceneDepthPixels = std::move(sceneDepthPixels);
             job.SceneDepthPixelCount = sceneDepthPixelCount;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            job.FileCache = job.IsPerspectiveReference ? nullptr : fileCache_.get();
-#else
             job.FileCache = fileCache_.get();
-#endif
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             job.CaptureAdmissionAt = privateCaptureStart_;
-            job.ExportDiagnostics = job.IsPerspectiveReference || exportCaptureDiagnostics_;
+            job.ExportDiagnostics = exportCaptureDiagnostics_;
             job.RetainPreCompressionPixels = job.ExportDiagnostics &&
                 HasDistinctPreCompressionDiagnostic(job.Definition);
             if (job.ExportDiagnostics && !GetCaptureDiagnosticPath(job.Definition,
@@ -1303,19 +1204,6 @@ namespace Services::Map::Terrain
         if (!IsCurrentImageProcessing(result.WorldId, result.Generation))
             return;
         const auto& definition = *privateCaptureDefinition_;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (definition.IsPerspectiveReference)
-        {
-            const bool exported = result.IsPerspectiveReference &&
-                result.PerspectiveReferenceExported && !result.ProcessingFailed;
-            const auto failureReason = result.ProcessingError.empty()
-                ? std::string("Perspective reference export did not complete.")
-                : result.ProcessingError;
-            CompletePerspectiveReferenceProcessing(definition.Source.SourceId, exported,
-                failureReason, result.DiagnosticErrors);
-            return;
-        }
-#endif
         const bool imageMatches = result.Image && MatchesCaptureDefinition(*result.Image, definition);
         const bool cacheIdentityMatches = MatchesCaptureCacheIdentity(result.CacheIdentity, definition);
         if (!cacheIdentityMatches || (result.Image && !imageMatches))
@@ -1348,26 +1236,6 @@ namespace Services::Map::Terrain
 #endif
     }
 
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
-    /** Records a terminal export-only result through existing game-thread logging and capture ownership. */
-    void TerrainService::CompletePerspectiveReferenceProcessing(const std::string& sourceId, bool exported,
-        const std::string& failureReason, const std::vector<std::string>& diagnosticErrors)
-    {
-        privateStreaming_->CompletePerspectiveReference(exported,
-            exported ? std::string{} : failureReason);
-        if (auto* log = MiniMap::Services::TryLog())
-        {
-            MiniMap::Services::Logf(*log,
-                exported ? MiniMap::Services::Level::Info : MiniMap::Services::Level::Warn,
-                "MiniMap: perspective reference PNG source=%s result=%s reason=%s diagnosticErrors=%zu",
-                sourceId.c_str(), exported ? "exported" : "failed",
-                exported ? "" : failureReason.c_str(), diagnosticErrors.size());
-            for (const auto& error : diagnosticErrors)
-                MiniMap::Services::Logf(*log, MiniMap::Services::Level::Warn,
-                    "MiniMap: perspective reference diagnostic error: %s", error.c_str());
-        }
-    }
-#endif
 
     /** Rejects obsolete or already-retired session work before examining its image/cache payload. */
     bool TerrainService::IsCurrentImageProcessing(const std::string& worldId,

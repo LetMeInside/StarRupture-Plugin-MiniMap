@@ -177,18 +177,6 @@ namespace Services::Map::Terrain
                 bool EnableEyeAdaptation = false;
             };
 
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            /** Selects one temporary perspective reference capture without extending release definitions. */
-            struct PerspectiveReferenceView
-            {
-                Position CameraPosition;
-                double PitchDegrees = 0.0;
-                double YawDegrees = 0.0;
-                double RollDegrees = 0.0;
-                double FieldOfViewDegrees = 90.0;
-            };
-#endif
-
             // Stable output identity is independent of coverage, shared cells and private instance names.
             // Revision must change with cooked content or any capture/output configuration affecting pixels.
             TerrainImage::Identity Source;
@@ -223,11 +211,6 @@ namespace Services::Map::Terrain
             bool IsolateFloorBySceneDepth = false;
             // Empty preserves the current unmasked capture; otherwise pixels use the boxes' world-space union.
             std::vector<InclusionBox> InclusionBoxes;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            // Development-only export bypasses terrain publication and the inclusion mask.
-            bool IsPerspectiveReference = false;
-            PerspectiveReferenceView PerspectiveReference;
-#endif
         };
 
         /** Owns copied source metadata and exactly one acquisition kind; monostate means unavailable. */

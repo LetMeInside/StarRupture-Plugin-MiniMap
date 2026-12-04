@@ -5,9 +5,6 @@
 #include "../ITerrainDataProvider.h"
 #include "PrivateWorldNative.h"
 #include "TerrainImageReadback.h"
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-#include "Native/PixTerrainCapture.h"
-#endif
 #include <chrono>
 #include <atomic>
 #include <cstddef>
@@ -93,10 +90,6 @@ namespace Services::Map::Terrain::Capture
         static bool IsGeometrySupported(const ITerrainDataProvider::CaptureDefinition& definition);
         /** Creates and retains a scene component, renderer view state and native render targets. */
         bool CreateResources();
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        /** Applies the development-only perspective reference pose to the retained capture component. */
-        bool ConfigurePerspectiveReferenceTransform();
-#endif
         /** Creates native capture objects and records the existing resource-creation duration. */
         bool PrepareCaptureResources();
         /** Configures color and optional float-depth targets without changing global rendering state. */
@@ -137,9 +130,6 @@ namespace Services::Map::Terrain::Capture
         ITerrainDataProvider::CaptureDefinition definition_;
         PrivateWorldNative native_;
         TerrainImageReadback readback_;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapNative::PixTerrainCapture pixCapture_;
-#endif
         std::unique_ptr<std::uint16_t[]> processingPixels_;
         std::size_t processingPixelCount_ = 0;
         std::unique_ptr<float[]> processingDepthPixels_;

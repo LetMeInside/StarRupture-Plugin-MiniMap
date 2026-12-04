@@ -218,9 +218,7 @@
     <ClInclude Include="Services\Map\Terrain\Capture\PrivateWorldNiagara.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\TerrainImageCapture.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\TerrainImageReadback.h" />
-    <ClInclude Include="Native\PixTerrainCapture.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\PrivateStreamingSession.h" />
-    <ClInclude Include="Map\Terrain\ForgottenEngineInfectionDiagnostics.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\PrivateStreamingDefinition.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\WorldPartitionAdmissionHook.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\WorldPartitionUnregistration.h" />
@@ -383,12 +381,8 @@
     </ClCompile>
     <ClCompile Include="Services\Map\Terrain\Capture\PrivateWorldNiagara.cpp" />
     <ClCompile Include="Services\Map\Terrain\Capture\PrivateStreamingSession.cpp" />
-    <ClCompile Include="Map\Terrain\ForgottenEngineInfectionDiagnostics.cpp" />
     <ClCompile Include="Services\Map\Terrain\Capture\PrivateStreamingDefinition.cpp" />
     <ClCompile Include="Services\Map\Terrain\Capture\TerrainImageCapture.cpp" />
-    <ClCompile Include="Native\PixTerrainCapture.cpp">
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRoot)Engine\Source\ThirdParty\Windows\PIX\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
     <ClCompile Include="Services\Map\Terrain\Capture\TerrainImageReadback.cpp">
       <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>

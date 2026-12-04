@@ -4,7 +4,6 @@
 
 #include "TerrainDiagnostics.h"
 #include "ForgottenEngineDiagnostics.h"
-#include "ForgottenEngineInfectionDiagnostics.h"
 #include "Map/Map.h"
 #include "Map/RuntimeFieldAccess.h"
 #include "TerrainChunks.h"
@@ -1107,11 +1106,9 @@ namespace
 
 
     void OnTick(
-        float deltaSeconds)
+        float)
     {
         if(!MiniMapMap::GameplayReady())return;
-        MiniMapTerrainSource::ForgottenEngineInfectionDiagnostics::ObserveGameplayTick(
-            MiniMapMap::GetWorld(), MiniMapMap::GetWorldGeneration(), deltaSeconds);
         MiniMapForgottenEngineDiagnostics::ConsumePendingSample();
 
         const bool diagnosticRequested =
