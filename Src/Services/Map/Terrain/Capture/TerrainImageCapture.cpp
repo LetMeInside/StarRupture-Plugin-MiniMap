@@ -232,6 +232,7 @@ namespace Services::Map::Terrain::Capture
             {
                 MiniMapNative::Get()->captureAdmission.sendEndOfFrame(world_);
                 native_.BeginFence();
+                _niagaraPreparationFenceStarted = std::chrono::steady_clock::now();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
                 preparationEnd_ = std::chrono::steady_clock::now();
 #endif
@@ -247,6 +248,37 @@ namespace Services::Map::Terrain::Capture
         RequestRetirement();
         advancing_ = false;
         return false;
+    }
+
+    /** Polls this capture's native RHI ordering boundary and reports elapsed asynchronous wait time. */
+    bool TerrainImageCapture::PollNiagaraPreparationFence(double& elapsedMilliseconds)
+    {
+        elapsedMilliseconds = 0.0;
+        if (!native_.HasFence())
+            return true;
+        if (!PollFenceWithTiming())
+            return false;
+        elapsedMilliseconds = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - _niagaraPreparationFenceStarted).count();
+        return true;
+    }
+
+    /** Uses this capture's normal non-capture renderer submission and RHI-thread ordering fence. */
+    bool TerrainImageCapture::SubmitNiagaraPreparationView()
+    {
+        if (status_ != Status::Preparing || native_.HasFence())
+            return false;
+        if (!TerrainImageReadback::InitializeNativeCapture())
+        {
+            reason_ = "Native capture GPU configuration is unavailable for Niagara preparation.";
+            RequestRetirement();
+            return false;
+        }
+        SubmitRendererView();
+        if (status_ == Status::Retiring)
+            return false;
+        _niagaraPreparationFenceStarted = std::chrono::steady_clock::now();
+        return true;
     }
 
     /** Retains the spawned actor and constructs its capture root without actor reflection. */

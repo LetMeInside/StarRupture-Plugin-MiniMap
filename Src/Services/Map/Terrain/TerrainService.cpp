@@ -800,7 +800,8 @@ namespace Services::Map::Terrain
     void TerrainService::AdvanceCaptureBatchResidency()
     {
         const auto status = privateStreaming_->GetStatus();
-        if (status == Capture::PrivateStreamingSession::Status::Ready)
+        if (status == Capture::PrivateStreamingSession::Status::Ready ||
+            status == Capture::PrivateStreamingSession::Status::PreparationReady)
         {
             SubmitNextPrivateCapture();
             return;

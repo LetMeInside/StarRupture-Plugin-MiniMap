@@ -264,7 +264,7 @@ namespace Services::Map::Terrain::Capture
             return RejectAdmission(rejectionReason, "private-session-retirement-requested");
         if (generation != generation_)
             return RejectAdmission(rejectionReason, "capture-gameplay-generation-mismatch");
-        if (status_ != Status::Ready)
+        if (status_ != Status::Ready && status_ != Status::PreparationReady)
             return RejectAdmission(rejectionReason, "private-residency-not-ready");
         if (capture_ || completedImage_)
             return RejectAdmission(rejectionReason, "capture-slot-not-retired");
@@ -336,6 +336,8 @@ namespace Services::Map::Terrain::Capture
         {
             captureResultStatus_ = CaptureResultStatus::Pending;
             captureResultReason_.clear();
+            if (status_ == Status::PreparationReady && niagara_.HasPendingGpuSteps())
+                status_ = Status::PreparingNiagaraRendering;
         }
         return accepted;
     }
@@ -405,11 +407,21 @@ namespace Services::Map::Terrain::Capture
     }
 #endif
 
-    /** Advances one capture operation without progressing private residency while the world is borrowed. */
+    /** Advances the borrowed capture only after its existing deferred-work gates have completed. */
     void PrivateStreamingSession::AdvanceCapture()
     {
         if (!capture_)
             return;
+        if (status_ == Status::SubmittingDeferredWork)
+        {
+            AdvanceDeferredWorldWork();
+            return;
+        }
+        if (status_ == Status::PreparingNiagaraRendering)
+        {
+            AdvanceGpuNiagaraPreparation();
+            return;
+        }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         ObserveDevelopmentWorld(DevelopmentWorldObservation::Boundary::CaptureAdvance);
 #endif
@@ -1616,19 +1628,25 @@ namespace Services::Map::Terrain::Capture
         if (auto* log = MiniMap::Services::TryLog())
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
                 "MiniMap: private terrain Niagara preparation complete discovered=%u registered=%u active=%u "
-                "scriptReady=%u eligibleCpuSystems=%u cpu=%u gpu=%u mixed=%u "
-                "controllerVisibility=not_exposed advanceCalls=%u submittedSteps=%u "
+                "scriptReady=%u classified[cpu=%u gpu=%u mixed=%u] "
+                "eligible[cpu=%u gpu=%u mixed=%u] "
+                "plannedSteps[cpu=%u gpu=%u mixed=%u] requestedSteps[cpu=%u gpu=%u mixed=%u] "
+                "advanceCalls[cpu=%u gpu=%u mixed=%u] progressionRounds=%u nativePreparationViews=%u "
                 "skipped[inactive=%u unregistered=%u "
-                "renderState=%u asset=%u missingScriptData=%u gpu=%u mixed=%u stateless=%u unsupported=%u noTimebase=%u] "
-                "preparationMs=%.2f advancementMs=%.2f",
+                "componentNotReady=%u asset=%u missingScriptData=%u stateless=%u unsupported=%u noTimebase=%u] "
+                "preparationMs=%.2f advancementMs=%.2f orderingWaitMs=%.2f",
                 summary.Discovered, summary.Registered, summary.Active, summary.ScriptReady,
-                summary.EligibleSystems,
-                summary.Cpu, summary.Gpu, summary.Mixed, summary.AdvanceCalls, summary.Steps,
-                summary.SkippedInactive, summary.SkippedUnregistered, summary.SkippedRenderState,
-                summary.SkippedAsset,
-                summary.SkippedMissingScriptData, summary.SkippedGpu, summary.SkippedMixed,
-                summary.SkippedStateless, summary.SkippedUnsupported, summary.SkippedNoTimebase,
-                summary.PreparationMilliseconds, summary.AdvancementMilliseconds);
+                summary.Cpu, summary.Gpu, summary.Mixed,
+                summary.EligibleCpuSystems, summary.EligibleGpuSystems, summary.EligibleMixedSystems,
+                summary.PlannedCpuSteps, summary.PlannedGpuSteps, summary.PlannedMixedSteps,
+                summary.RequestedCpuSteps, summary.RequestedGpuSteps, summary.RequestedMixedSteps,
+                summary.CpuAdvanceCalls, summary.GpuAdvanceCalls, summary.MixedAdvanceCalls,
+                summary.ProgressionRounds, summary.ProgressionRounds,
+                summary.SkippedInactive, summary.SkippedUnregistered, summary.SkippedComponentNotReady,
+                summary.SkippedAsset, summary.SkippedMissingScriptData, summary.SkippedStateless,
+                summary.SkippedUnsupported, summary.SkippedNoTimebase,
+                summary.PreparationMilliseconds, summary.AdvancementMilliseconds,
+                summary.AsynchronousOrderingWaitMilliseconds);
     }
 
     /** Logs one concise census summary when the session enters Niagara preparation. */
@@ -1638,9 +1656,24 @@ namespace Services::Map::Terrain::Capture
         if (auto* log = MiniMap::Services::TryLog())
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
                 "MiniMap: private terrain Niagara preparation started generation=%llu discovered=%u "
-                "registered=%u active=%u eligibleCpuSystems=%u gpu=%u mixed=%u",
+                "registered=%u active=%u classified[cpu=%u gpu=%u mixed=%u]",
                 static_cast<unsigned long long>(generation_), summary.Discovered, summary.Registered,
-                summary.Active, summary.EligibleSystems, summary.Gpu, summary.Mixed);
+                summary.Active, summary.Cpu, summary.Gpu, summary.Mixed);
+    }
+
+    /** Logs one aggregate cancellation record without per-system or per-round detail. */
+    void PrivateStreamingSession::LogNiagaraPreparationCancellation(const char* reason) const
+    {
+        const auto& summary = niagara_.GetSummary();
+        if (auto* log = MiniMap::Services::TryLog())
+            MiniMap::Services::Logf(*log, MiniMap::Services::Level::Warn,
+                "MiniMap: private terrain Niagara preparation cancelled generation=%llu reason=%s "
+                "requestedSteps[cpu=%u gpu=%u mixed=%u] advanceCalls[cpu=%u gpu=%u mixed=%u] "
+                "progressionRounds=%u nativePreparationViews=%u",
+                static_cast<unsigned long long>(generation_), reason,
+                summary.RequestedCpuSteps, summary.RequestedGpuSteps, summary.RequestedMixedSteps,
+                summary.CpuAdvanceCalls, summary.GpuAdvanceCalls, summary.MixedAdvanceCalls,
+                summary.ProgressionRounds, summary.ProgressionRounds);
     }
 
     /** Identifies an actual residency loss that returns a prepared phase to streaming. */
@@ -1707,13 +1740,13 @@ namespace Services::Map::Terrain::Capture
     {
         if (!HasRequiredCellResidency())
         {
-            if (niagaraPreparationCompleted_)
+            if (_niagaraCpuPreparationCompleted)
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
                 LogNiagaraPhaseFallback("streaming", "required_cell_residency_lost");
 #endif
                 niagara_.Clear();
-                niagaraPreparationCompleted_ = false;
+                _niagaraCpuPreparationCompleted = false;
             }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             ReportProgress("waiting_for_remaining_residency");
@@ -1739,7 +1772,7 @@ namespace Services::Map::Terrain::Capture
         MiniMapNative::Get()->captureAdmission.sendEndOfFrame(world_);
         if (status_ == Status::Retiring)
             return;
-        if (niagaraPreparationCompleted_)
+        if (_niagaraCpuPreparationCompleted)
         {
             SubmitDeferredWorldWork();
             return;
@@ -1748,6 +1781,7 @@ namespace Services::Map::Terrain::Capture
         auto candidates = PrivateWorldNative::FindResidentNiagaraComponents(world_, residentLevels,
             source_ ? source_->GetOwner() : nullptr);
         niagara_.Begin(std::move(candidates));
+        _niagaraCpuPreparationCompleted = false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         LogNiagaraPreparationStart();
 #endif
@@ -1755,46 +1789,97 @@ namespace Services::Map::Terrain::Capture
             status_ = Status::PreparingNiagara;
     }
 
-    /** Advances one eligible system's full native horizon before final deferred-work submission. */
+    /** Advances CPU-only systems once each before native GPU progression is admitted. */
     void PrivateStreamingSession::AdvanceNiagaraPreparation()
     {
         if (status_ != Status::PreparingNiagara || retirementRequested_ || !world_)
         {
             niagara_.Clear();
-            niagaraPreparationCompleted_ = false;
+            _niagaraCpuPreparationCompleted = false;
             if (status_ != Status::Retiring)
                 status_ = Status::Streaming;
             return;
         }
-        if (!HasRequiredCellResidency())
-        {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            LogNiagaraPhaseFallback("preparing_niagara", "required_cell_residency_lost");
-#endif
-            niagara_.Clear();
-            niagaraPreparationCompleted_ = false;
-            status_ = Status::Streaming;
-            return;
-        }
-        niagaraPreparationCompleted_ = false;
-        auto* component = niagara_.GetNextComponent();
+        auto* component = niagara_.GetNextCpuComponent();
         if (component)
         {
-            auto residentLevels = GetResidentLevels();
-            if (!PrivateWorldNative::IsResidentNiagaraComponent(world_,
-                source_ ? source_->GetOwner() : nullptr, residentLevels,
-                reinterpret_cast<SDK::UActorComponent*>(component)))
-                niagara_.SkipNextSystem(false);
-            else if (!niagara_.AdvanceNextSystem())
-                niagara_.SkipNextSystem(true);
+            if (retirementRequested_ || status_ == Status::Retiring)
+                return;
+            const auto* actorComponent = reinterpret_cast<const SDK::UActorComponent*>(component);
+            if (!PrivateWorldNative::IsComponentReady(actorComponent))
+                niagara_.SkipNextCpuSystem(false);
+            else if (!niagara_.AdvanceNextCpuSystem())
+                niagara_.SkipNextCpuSystem(true);
+            if (retirementRequested_ || status_ == Status::Retiring)
+                return;
         }
-        if (!niagara_.IsComplete())
+        if (!niagara_.IsCpuComplete())
             return;
-        niagaraPreparationCompleted_ = true;
+        _niagaraCpuPreparationCompleted = true;
+        if (!niagara_.HasPendingGpuSteps())
+        {
+            niagara_.CompletePreparation();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        LogNiagaraPreparationSummary();
+            LogNiagaraPreparationSummary();
 #endif
+        }
         SubmitDeferredWorldWork();
+    }
+
+    /** Polls the capture's ordering fence and completes preparation after all planned rounds. */
+    void PrivateStreamingSession::AdvanceGpuNiagaraPreparation()
+    {
+        if (retirementRequested_ || !world_ || !capture_ || status_ != Status::PreparingNiagaraRendering)
+            return;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        ObserveDevelopmentWorld(DevelopmentWorldObservation::Boundary::CaptureAdvance);
+#endif
+        double orderingWaitMilliseconds = 0.0;
+        if (!capture_->PollNiagaraPreparationFence(orderingWaitMilliseconds))
+            return;
+        niagara_.RecordOrderingWait(orderingWaitMilliseconds);
+        if (niagara_.HasPendingGpuSteps())
+        {
+            AdvanceGpuNiagaraRound();
+            return;
+        }
+        niagara_.CompletePreparation();
+        SubmitDeferredWorldWork();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (status_ != Status::Retiring)
+            LogNiagaraPreparationSummary();
+#endif
+    }
+
+    /** Advances every eligible GPU-containing system once and submits one common render view. */
+    void PrivateStreamingSession::AdvanceGpuNiagaraRound()
+    {
+        niagara_.BeginGpuRound();
+        bool advancedAnySystem = false;
+        SDK::UNiagaraComponent* component = nullptr;
+        while (!retirementRequested_ && (component = niagara_.GetNextGpuComponent()))
+        {
+            const auto* actorComponent = reinterpret_cast<const SDK::UActorComponent*>(component);
+            if (!PrivateWorldNative::IsComponentReady(actorComponent))
+                niagara_.SkipNextGpuSystem(false);
+            else if (!niagara_.AdvanceNextGpuSystem())
+                niagara_.SkipNextGpuSystem(true);
+            else
+                advancedAnySystem = true;
+            if (retirementRequested_ || status_ == Status::Retiring)
+                return;
+        }
+        if (!advancedAnySystem)
+            return;
+        MiniMapNative::Get()->captureAdmission.sendEndOfFrame(world_);
+        if (retirementRequested_ || status_ == Status::Retiring)
+            return;
+        if (!capture_->SubmitNiagaraPreparationView())
+        {
+            Fail("Native Niagara preparation renderer view submission failed.");
+            return;
+        }
+        niagara_.RecordGpuProgressionRound();
     }
 
     /** Submits the native deferred-work boundary and fences the resulting render commands. */
@@ -1819,6 +1904,8 @@ namespace Services::Map::Terrain::Capture
         case Status::Streaming: return "streaming";
         case Status::PreparingNiagara: return "preparing_niagara";
         case Status::SubmittingDeferredWork: return "deferred_work";
+        case Status::PreparationReady: return "preparation_ready";
+        case Status::PreparingNiagaraRendering: return "preparing_niagara_rendering";
         case Status::Ready: return "ready";
         case Status::Retiring: return "retiring";
         case Status::Retired: return "retired";
@@ -1887,8 +1974,13 @@ namespace Services::Map::Terrain::Capture
             throw;
         }
         advancing_ = false;
-        if (status_ == Status::Retiring && rootLoad_)
-            rootLoad_->Cancel();
+        if (status_ == Status::Retiring)
+        {
+            niagara_.Clear();
+            _niagaraCpuPreparationCompleted = false;
+            if (rootLoad_)
+                rootLoad_->Cancel();
+        }
     }
 
     /** Preserves the one-phase-per-advance state machine without changing its admission or wait behavior. */
@@ -1906,7 +1998,8 @@ namespace Services::Map::Terrain::Capture
             AdvanceNiagaraPreparation();
         else if (status_ == Status::SubmittingDeferredWork)
             AdvanceDeferredWorldWork();
-        else if (status_ == Status::Ready && status_ != Status::Retiring)
+        else if ((status_ == Status::Ready || status_ == Status::PreparationReady) &&
+            status_ != Status::Retiring)
             AdvanceReadyPhase();
     }
 
@@ -1926,18 +2019,28 @@ namespace Services::Map::Terrain::Capture
             return;
         if (!HasRequiredCellResidency())
         {
+            if (capture_)
+            {
+                Fail("Private required-cell residency was lost after Niagara preparation.");
+                return;
+            }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             LogNiagaraPhaseFallback("deferred_work", "required_cell_residency_lost");
 #endif
             niagara_.Clear();
-            niagaraPreparationCompleted_ = false;
+            _niagaraCpuPreparationCompleted = false;
             status_ = Status::Streaming;
             return;
         }
-        if (!HasRequiredCells())
+        if (HasPendingDeferredWorldWork())
         {
             if (HasPendingWorldPartitionVisibility())
             {
+                if (capture_)
+                {
+                    Fail("World Partition visibility remained pending while capture resources were owned.");
+                    return;
+                }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
                 LogNiagaraPhaseFallback("deferred_work", "visibility_pending_requires_streaming_advance");
 #endif
@@ -1971,9 +2074,10 @@ namespace Services::Map::Terrain::Capture
             Fail("Private atmospheric sunlight changed before capture readiness.");
             return;
         }
-        status_ = Status::Ready;
+        status_ = niagara_.HasPendingGpuSteps() ? Status::PreparationReady : Status::Ready;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        ReportProgress("capture_ready_residency");
+        ReportProgress(status_ == Status::PreparationReady
+            ? "niagara_renderer_preparation_ready" : "capture_ready_residency");
 #endif
         if (auto* log = MiniMap::Services::TryLog())
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
@@ -1990,7 +2094,7 @@ namespace Services::Map::Terrain::Capture
             LogNiagaraPhaseFallback("ready", "required_cell_residency_lost");
 #endif
             niagara_.Clear();
-            niagaraPreparationCompleted_ = false;
+            _niagaraCpuPreparationCompleted = false;
             status_ = Status::Streaming;
             return;
         }
@@ -2011,9 +2115,18 @@ namespace Services::Map::Terrain::Capture
     {
         if (retirementRequested_ || status_ == Status::Inactive || status_ == Status::Retired)
             return;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (status_ == Status::PreparingNiagara || status_ == Status::PreparationReady ||
+            status_ == Status::PreparingNiagaraRendering)
+            LogNiagaraPreparationCancellation(reason_.empty()
+                ? "private_session_retirement_requested" : reason_.c_str());
+#endif
         retirementRequested_ = true;
-        niagara_.Clear();
-        niagaraPreparationCompleted_ = false;
+        if (!advancing_)
+        {
+            niagara_.Clear();
+            _niagaraCpuPreparationCompleted = false;
+        }
         if (captureResultStatus_ == CaptureResultStatus::ImageAvailable)
             captureResultStatus_ = CaptureResultStatus::Completed;
         completedImage_.reset();

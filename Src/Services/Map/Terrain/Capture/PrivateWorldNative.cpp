@@ -247,7 +247,7 @@ namespace Services::Map::Terrain::Capture
         return nativeWorld && !nativeWorld->bIsTearingDown;
     }
 
-    /** Reads the genuine component registration state through the isolated Engine-header boundary. */
+    /** Reads genuine component registration through the isolated Engine-header boundary. */
     bool PrivateWorldNative::IsComponentRegistered(const SDK::UActorComponent* component)
     {
         const auto* nativeComponent = reinterpret_cast<const UActorComponent*>(component);
@@ -284,52 +284,6 @@ namespace Services::Map::Terrain::Capture
                 ownedComponents, candidates);
         }
         return candidates;
-    }
-
-    /** Revalidates one borrowed component's class and ownership chain immediately before SDK calls. */
-    bool PrivateWorldNative::IsResidentNiagaraComponent(const SDK::UWorld* world,
-        const SDK::AActor* excludedActor, const std::vector<SDK::ULevel*>& residentLevels,
-        const SDK::UActorComponent* component)
-    {
-        const auto* nativeWorld = reinterpret_cast<const UWorld*>(world);
-        const auto* nativeExcludedActor = reinterpret_cast<const AActor*>(excludedActor);
-        const auto* nativeComponent = reinterpret_cast<const UActorComponent*>(component);
-        const SDK::UClass* niagaraClass = ResolveNiagaraComponentClass();
-        if (!nativeWorld || !nativeComponent || !niagaraClass || !nativeComponent->IsRegistered() ||
-            !nativeComponent->IsRenderStateCreated() ||
-            !nativeComponent->IsA(reinterpret_cast<const UClass*>(niagaraClass)))
-            return false;
-        const AActor* actor = nativeComponent->GetOwner();
-        if (!actor || actor == nativeExcludedActor || nativeComponent->GetOuter() != actor ||
-            actor->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject))
-            return false;
-        const UObject* actorOuter = actor->GetOuter();
-        const ULevel* level = nullptr;
-        for (const SDK::ULevel* residentLevel : residentLevels)
-        {
-            if (reinterpret_cast<const UObject*>(residentLevel) == actorOuter)
-            {
-                level = reinterpret_cast<const ULevel*>(residentLevel);
-                break;
-            }
-        }
-        if (!level || actor->GetOuter() != level || level->OwningWorld != nativeWorld)
-            return false;
-        if (!IsComponentInOwnerSet(actor, nativeComponent))
-            return false;
-        return IsLevelReady(reinterpret_cast<const SDK::ULevel*>(level)) &&
-            IsActorInitializationComplete(reinterpret_cast<const SDK::ULevel*>(level));
-    }
-
-    /** Searches only the validated owning actor's native component set. */
-    bool PrivateWorldNative::IsComponentInOwnerSet(const AActor* actor, const UActorComponent* component)
-    {
-        for (const UActorComponent* ownedComponent : const_cast<AActor*>(actor)->GetComponents())
-        {
-            if (ownedComponent == component)
-                return true;
-        }
-        return false;
     }
 
     /** Adds one private level's matching component candidates using native actor-owned enumeration. */

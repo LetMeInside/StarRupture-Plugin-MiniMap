@@ -45,6 +45,10 @@ namespace Services::Map::Terrain::Capture
          */
         bool Submit(SDK::UWorld* residentWorld, const ITerrainDataProvider::CaptureDefinition& definition,
             const char** rejectionReason = nullptr);
+        /** Polls the existing RHI-thread ordering fence for Niagara preparation without blocking. */
+        bool PollNiagaraPreparationFence(double& elapsedMilliseconds);
+        /** Submits one renderer view through this capture's retained scene, target and view state. */
+        bool SubmitNiagaraPreparationView();
         /** Advances native capture, GPU readback and cleanup without native waits/world ticks. */
         void Advance();
         /** Withdraws image/target eligibility immediately; Advance drains readback and ordered cleanup. */
@@ -157,6 +161,7 @@ namespace Services::Map::Terrain::Capture
         bool cleanupSubmitted_ = false;
         bool sceneRenderAttempted_ = false;
         bool advancing_ = false;
+        std::chrono::steady_clock::time_point _niagaraPreparationFenceStarted{};
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         std::chrono::steady_clock::time_point preparationStart_;
         std::chrono::steady_clock::time_point preparationEnd_;

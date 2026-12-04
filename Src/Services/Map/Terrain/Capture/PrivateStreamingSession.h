@@ -46,7 +46,8 @@ namespace Services::Map::Terrain::Capture
     {
     public:
         /** Describes native progression; logical cancellation/failure is reported separately in the reason. */
-        enum class Status { Inactive, LoadingRoot, Streaming, PreparingNiagara, SubmittingDeferredWork, Ready, Retiring, Retired };
+        enum class Status { Inactive, LoadingRoot, Streaming, PreparingNiagara, SubmittingDeferredWork,
+            PreparationReady, PreparingNiagaraRendering, Ready, Retiring, Retired };
         /** Reports the last admitted capture's outcome independently from its native retirement state. */
         enum class CaptureResultStatus
         {
@@ -223,6 +224,10 @@ namespace Services::Map::Terrain::Capture
             float requestedIntensity, float observedIntensity, bool visible, const char* result) const;
         /** Advances eligible Niagara systems and submits render updates when complete. */
         void AdvanceNiagaraPreparation();
+        /** Advances one GPU/mixed simulation round through the active capture's native view and ordering fence. */
+        void AdvanceGpuNiagaraPreparation();
+        /** Revalidates and advances all pending GPU-containing systems before submitting one shared view. */
+        void AdvanceGpuNiagaraRound();
         /** Submits private-world end-of-frame work and begins the existing render fence. */
         void SubmitDeferredWorldWork();
         /** Polls deferred render work and establishes final capture readiness after the fence. */
@@ -241,6 +246,8 @@ namespace Services::Map::Terrain::Capture
         void LogNiagaraPreparationSummary() const;
         /** Logs the discovered and eligible Niagara inventory when preparation starts. */
         void LogNiagaraPreparationStart() const;
+        /** Records one aggregate cancellation reason and work totals for an interrupted Niagara pass. */
+        void LogNiagaraPreparationCancellation(const char* reason) const;
         /** Logs why a Niagara/readiness phase returned to streaming. */
         void LogNiagaraPhaseFallback(const char* phase, const char* reason);
         /** Reports phase changes promptly and throttles repeated observations of the same phase. */
@@ -339,7 +346,7 @@ namespace Services::Map::Terrain::Capture
         bool cleaned_ = false;
         bool advancing_ = false;
         bool retirementRequested_ = false;
-        bool niagaraPreparationCompleted_ = false;
+        bool _niagaraCpuPreparationCompleted = false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         DevelopmentWorldObserver _developmentWorldObserver = nullptr;
         std::chrono::steady_clock::time_point cellStreamingStart_{};

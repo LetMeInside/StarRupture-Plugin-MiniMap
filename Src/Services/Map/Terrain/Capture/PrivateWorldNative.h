@@ -120,9 +120,6 @@ namespace Services::Map::Terrain::Capture
         static std::vector<NiagaraComponentCandidate> FindResidentNiagaraComponents(
             const SDK::UWorld* world, const std::vector<SDK::ULevel*>& residentLevels,
             const SDK::AActor* excludedActor);
-        /** Revalidates one borrowed Niagara component against the retained private resident graph. */
-        static bool IsResidentNiagaraComponent(const SDK::UWorld* world, const SDK::AActor* excludedActor,
-            const std::vector<SDK::ULevel*>& residentLevels, const SDK::UActorComponent* component);
         /** Writes genuine source arrays before registration; failureReason receives static rejection text on false. */
         static bool ConfigureSource(SDK::UWorldPartitionStreamingSourceComponent* source,
             const PrivateStreamingDefinition& definition, const char** failureReason);
@@ -144,8 +141,6 @@ namespace Services::Map::Terrain::Capture
     private:
         /** Resolves Niagara's SDK component class in the SDK-only session translation unit. */
         static const SDK::UClass* ResolveNiagaraComponentClass();
-        /** Confirms a borrowed component still appears in its owner's native component set. */
-        static bool IsComponentInOwnerSet(const AActor* actor, const UActorComponent* component);
         /** Appends an actor's native-owned components as opaque SDK identities. */
         static void AppendOwnedComponents(const AActor* actor,
             std::vector<SDK::UActorComponent*>& components);

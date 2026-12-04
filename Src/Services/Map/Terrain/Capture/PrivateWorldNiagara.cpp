@@ -1,8 +1,7 @@
-// Performs SDK-only Niagara eligibility inspection and deterministic CPU simulation advancement.
+// Performs SDK-only Niagara eligibility inspection and native CPU/GPU simulation progression.
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "PrivateWorldNiagara.h"
 #include "SDK/Niagara_classes.hpp"
-#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <limits>
@@ -13,82 +12,153 @@ namespace Services::Map::Terrain::Capture
     void PrivateWorldNiagara::Begin(std::vector<PrivateWorldNative::NiagaraComponentCandidate> candidates)
     {
         Clear();
-        summary_.Discovered = static_cast<std::uint32_t>(candidates.size());
-        preparationStartedNanoseconds_ = std::chrono::duration_cast<std::chrono::nanoseconds>(
+        _summary.Discovered = static_cast<std::uint32_t>(candidates.size());
+        _preparationStartedNanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
         for (const auto& candidate : candidates)
             AddCandidate(candidate);
-        summary_.EligibleSystems = static_cast<std::uint32_t>(systems_.size());
-        if (systems_.empty())
+        if (_cpuSystems.empty() && _gpuSystems.empty())
             FinishPreparationTiming();
     }
 
-    /** Returns the component whose planned native simulation has not yet been submitted. */
-    SDK::UNiagaraComponent* PrivateWorldNiagara::GetNextComponent() const noexcept
+    /** Returns the next planned CPU component until the CPU-only pass is exhausted. */
+    SDK::UNiagaraComponent* PrivateWorldNiagara::GetNextCpuComponent() noexcept
     {
-        if (IsComplete())
+        if (IsCpuComplete())
             return nullptr;
-        return systems_[nextSystemIndex_].Component;
+        return _cpuSystems[_nextCpuSystemIndex].Component;
     }
 
-    /** Submits the planned native multi-step horizon without interpreting the void API as particle success. */
-    bool PrivateWorldNiagara::AdvanceNextSystem()
+    /** Submits the planned CPU-only horizon without interpreting the void API as particle success. */
+    bool PrivateWorldNiagara::AdvanceNextCpuSystem()
     {
-        if (IsComplete())
+        if (IsCpuComplete())
             return false;
-        auto& progress = systems_[nextSystemIndex_];
+        auto& progress = _cpuSystems[_nextCpuSystemIndex];
         if (!progress.Component->IsActive() || progress.Component->Asset != progress.Asset)
             return false;
+        const auto plannedSteps = progress.PlannedSteps;
+        const auto tickDeltaSeconds = progress.TickDeltaSeconds;
+        ++_nextCpuSystemIndex;
+        ++_summary.CpuAdvanceCalls;
+        _summary.RequestedCpuSteps += plannedSteps;
         const auto start = std::chrono::steady_clock::now();
-        progress.Component->AdvanceSimulation(static_cast<std::int32_t>(progress.PlannedSteps),
-            progress.TickDeltaSeconds);
-        summary_.AdvancementMilliseconds += std::chrono::duration<double, std::milli>(
+        progress.Component->AdvanceSimulation(static_cast<std::int32_t>(plannedSteps), tickDeltaSeconds);
+        _summary.AdvancementMilliseconds += std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - start).count();
-        ++summary_.AdvanceCalls;
-        summary_.Steps += progress.PlannedSteps;
-        SelectNextSystem();
-        if (IsComplete())
-            FinishPreparationTiming();
         return true;
     }
 
-    /** Removes the current system after the caller detects changed ownership or eligibility. */
-    void PrivateWorldNiagara::SkipNextSystem(bool ownershipValid)
+    /** Skips a CPU system whose ownership, activation or asset changed after discovery. */
+    void PrivateWorldNiagara::SkipNextCpuSystem(bool renderStateReady)
     {
-        if (IsComplete())
+        if (IsCpuComplete())
             return;
-        auto& progress = systems_[nextSystemIndex_];
-        if (!ownershipValid)
-            ++summary_.SkippedUnregistered;
-        else if (!progress.Component->IsActive())
-            ++summary_.SkippedInactive;
-        else if (progress.Component->Asset != progress.Asset)
-            ++summary_.SkippedAsset;
-        SelectNextSystem();
-        if (IsComplete())
-            FinishPreparationTiming();
+        CountSkippedSystem(_cpuSystems[_nextCpuSystemIndex], renderStateReady);
+        ++_nextCpuSystemIndex;
     }
 
-    /** Reports completion after each eligible system was submitted or skipped. */
-    bool PrivateWorldNiagara::IsComplete() const noexcept
+    /** Reports whether every eligible CPU-only system was submitted or skipped. */
+    bool PrivateWorldNiagara::IsCpuComplete() const noexcept
     {
-        return systems_.empty() || nextSystemIndex_ >= systems_.size();
+        return _nextCpuSystemIndex >= _cpuSystems.size();
+    }
+
+    /** Starts an aggregate round and resets the cursor across all pending GPU-containing systems. */
+    void PrivateWorldNiagara::BeginGpuRound() noexcept
+    {
+        _nextGpuSystemIndex = 0;
+    }
+
+    /** Counts one round containing at least one requested native GPU-containing timestep. */
+    void PrivateWorldNiagara::RecordGpuProgressionRound() noexcept
+    {
+        ++_summary.ProgressionRounds;
+    }
+
+    /** Returns the next GPU-containing component that still has planned steps in this round. */
+    SDK::UNiagaraComponent* PrivateWorldNiagara::GetNextGpuComponent() noexcept
+    {
+        while (_nextGpuSystemIndex < _gpuSystems.size() &&
+            _gpuSystems[_nextGpuSystemIndex].RemainingSteps == 0)
+            ++_nextGpuSystemIndex;
+        if (_nextGpuSystemIndex >= _gpuSystems.size())
+            return nullptr;
+        return _gpuSystems[_nextGpuSystemIndex].Component;
+    }
+
+    /** Requests one authored timestep and consumes its plan before entering reentrant native code. */
+    bool PrivateWorldNiagara::AdvanceNextGpuSystem()
+    {
+        auto* component = GetNextGpuComponent();
+        if (!component)
+            return false;
+        auto& progress = _gpuSystems[_nextGpuSystemIndex];
+        if (!component->IsActive() || component->Asset != progress.Asset)
+            return false;
+        const auto target = progress.Target;
+        const auto tickDeltaSeconds = progress.TickDeltaSeconds;
+        --progress.RemainingSteps;
+        ++_nextGpuSystemIndex;
+        CountRequestedStep(target);
+        const auto start = std::chrono::steady_clock::now();
+        component->AdvanceSimulation(1, tickDeltaSeconds);
+        _summary.AdvancementMilliseconds += std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - start).count();
+        return true;
+    }
+
+    /** Skips a GPU-containing system that became invalid before this round's native call. */
+    void PrivateWorldNiagara::SkipNextGpuSystem(bool renderStateReady)
+    {
+        if (!GetNextGpuComponent())
+            return;
+        auto& progress = _gpuSystems[_nextGpuSystemIndex];
+        CountSkippedSystem(progress, renderStateReady);
+        progress.RemainingSteps = 0;
+        ++_nextGpuSystemIndex;
+    }
+
+    /** Reports whether any planned GPU-only or mixed timestep remains. */
+    bool PrivateWorldNiagara::HasPendingGpuSteps() const noexcept
+    {
+        for (const auto& progress : _gpuSystems)
+        {
+            if (progress.RemainingSteps > 0)
+                return true;
+        }
+        return false;
+    }
+
+    /** Adds the nonblocking elapsed time from a round view submission to its RHI ordering acknowledgement. */
+    void PrivateWorldNiagara::RecordOrderingWait(double elapsedMilliseconds) noexcept
+    {
+        if (std::isfinite(elapsedMilliseconds) && elapsedMilliseconds > 0.0)
+            _summary.AsynchronousOrderingWaitMilliseconds += elapsedMilliseconds;
+    }
+
+    /** Finalizes the full preparation wall duration after no planned GPU steps remain. */
+    void PrivateWorldNiagara::CompletePreparation()
+    {
+        FinishPreparationTiming();
     }
 
     /** Releases borrowed candidates and resets pass-local counters during cancellation or reuse. */
     void PrivateWorldNiagara::Clear() noexcept
     {
-        systems_.clear();
-        nextSystemIndex_ = 0;
-        summary_ = {};
-        preparationStartedNanoseconds_ = 0;
-        preparationTimingFinished_ = false;
+        _cpuSystems.clear();
+        _gpuSystems.clear();
+        _nextCpuSystemIndex = 0;
+        _nextGpuSystemIndex = 0;
+        _summary = {};
+        _preparationStartedNanoseconds = 0;
+        _preparationTimingFinished = false;
     }
 
     /** Exposes only copied aggregate values to diagnostics. */
     const PrivateWorldNiagara::Summary& PrivateWorldNiagara::GetSummary() const noexcept
     {
-        return summary_;
+        return _summary;
     }
 
     /** Counts readiness and targets, preserving authored inactive and unsupported systems. */
@@ -96,83 +166,127 @@ namespace Services::Map::Terrain::Capture
     {
         if (!candidate.Component || !candidate.Registered)
         {
-            ++summary_.SkippedUnregistered;
+            ++_summary.SkippedUnregistered;
             return;
         }
-        ++summary_.Registered;
+        ++_summary.Registered;
         if (!candidate.RenderStateCreated)
         {
-            ++summary_.SkippedRenderState;
+            ++_summary.SkippedComponentNotReady;
             return;
         }
         auto* component = reinterpret_cast<SDK::UNiagaraComponent*>(candidate.Component);
         if (!component->IsActive())
         {
-            ++summary_.SkippedInactive;
+            ++_summary.SkippedInactive;
             return;
         }
-        ++summary_.Active;
+        ++_summary.Active;
         SDK::UNiagaraSystem* asset = component->Asset;
         if (!asset)
         {
-            ++summary_.SkippedAsset;
+            ++_summary.SkippedAsset;
             return;
         }
         AddReadyAsset(component, asset);
     }
 
-    /** Classifies script-ready assets and creates one-second CPU progress where supported. */
+    /** Classifies script-ready assets and creates a one-second native simulation plan. */
     void PrivateWorldNiagara::AddReadyAsset(SDK::UNiagaraComponent* component, SDK::UNiagaraSystem* asset)
     {
         const TargetKind target = ClassifyTarget(asset);
         CountTarget(target);
         if (!HasScriptReferences(asset))
         {
-            ++summary_.SkippedMissingScriptData;
+            ++_summary.SkippedMissingScriptData;
             return;
         }
-        ++summary_.ScriptReady;
-        if (target == TargetKind::Gpu)
-        {
-            ++summary_.SkippedGpu;
+        ++_summary.ScriptReady;
+        if (target != TargetKind::Cpu && target != TargetKind::Gpu && target != TargetKind::Mixed)
             return;
-        }
-        if (target == TargetKind::Mixed)
-        {
-            ++summary_.SkippedMixed;
-            return;
-        }
-        if (target != TargetKind::Cpu)
-            return;
-        AddCpuProgress(component, asset);
+        AddSystemProgress(component, asset, target);
     }
 
-    /** Adds a CPU plan while rejecting invalid authored fixed deltas and unrepresentable counts. */
-    void PrivateWorldNiagara::AddCpuProgress(SDK::UNiagaraComponent* component, SDK::UNiagaraSystem* asset)
+    /** Adds a supported system plan while rejecting invalid deltas and unrepresentable counts. */
+    void PrivateWorldNiagara::AddSystemProgress(SDK::UNiagaraComponent* component,
+        SDK::UNiagaraSystem* asset, TargetKind target)
     {
         const float deltaSeconds = ResolveTickDelta(asset);
         const std::uint32_t stepCount = ResolveStepCount(deltaSeconds);
         if (stepCount == 0)
         {
-            ++summary_.SkippedNoTimebase;
+            ++_summary.SkippedNoTimebase;
             return;
         }
-        systems_.push_back({component, asset, deltaSeconds, stepCount});
+        SystemProgress progress{component, asset, target, deltaSeconds, stepCount, stepCount};
+        CountPlannedSystem(target, stepCount);
+        if (target == TargetKind::Cpu)
+            _cpuSystems.push_back(progress);
+        else
+            _gpuSystems.push_back(progress);
+    }
+
+    /** Counts one supported system and its one-second planned steps by simulation classification. */
+    void PrivateWorldNiagara::CountPlannedSystem(TargetKind target, std::uint32_t steps)
+    {
+        if (target == TargetKind::Cpu)
+        {
+            ++_summary.EligibleCpuSystems;
+            _summary.PlannedCpuSteps += steps;
+        }
+        else if (target == TargetKind::Gpu)
+        {
+            ++_summary.EligibleGpuSystems;
+            _summary.PlannedGpuSteps += steps;
+        }
+        else if (target == TargetKind::Mixed)
+        {
+            ++_summary.EligibleMixedSystems;
+            _summary.PlannedMixedSteps += steps;
+        }
+    }
+
+    /** Accumulates one API-requested timestep by its native system classification. */
+    void PrivateWorldNiagara::CountRequestedStep(TargetKind target)
+    {
+        if (target == TargetKind::Gpu)
+        {
+            ++_summary.GpuAdvanceCalls;
+            ++_summary.RequestedGpuSteps;
+        }
+        else if (target == TargetKind::Mixed)
+        {
+            ++_summary.MixedAdvanceCalls;
+            ++_summary.RequestedMixedSteps;
+        }
+    }
+
+    /** Counts a bounded skip reason without retaining or logging a component identity. */
+    void PrivateWorldNiagara::CountSkippedSystem(const SystemProgress& progress, bool renderStateReady)
+    {
+        if (!renderStateReady)
+            ++_summary.SkippedComponentNotReady;
+        else if (!progress.Component->IsActive())
+            ++_summary.SkippedInactive;
+        else if (progress.Component->Asset != progress.Asset)
+            ++_summary.SkippedAsset;
+        else
+            ++_summary.SkippedUnregistered;
     }
 
     /** Adds one aggregate target classification count. */
     void PrivateWorldNiagara::CountTarget(TargetKind target)
     {
         if (target == TargetKind::Cpu)
-            ++summary_.Cpu;
+            ++_summary.Cpu;
         else if (target == TargetKind::Gpu)
-            ++summary_.Gpu;
+            ++_summary.Gpu;
         else if (target == TargetKind::Mixed)
-            ++summary_.Mixed;
+            ++_summary.Mixed;
         else if (target == TargetKind::Stateless)
-            ++summary_.SkippedStateless;
+            ++_summary.SkippedStateless;
         else
-            ++summary_.SkippedUnsupported;
+            ++_summary.SkippedUnsupported;
     }
 
     /** Requires cooked system scripts and enabled standard emitter script references. */
@@ -269,23 +383,15 @@ namespace Services::Map::Terrain::Capture
         return nullptr;
     }
 
-    /** Advances to the next planned system and marks one-pass timings complete when exhausted. */
-    void PrivateWorldNiagara::SelectNextSystem() noexcept
-    {
-        ++nextSystemIndex_;
-        if (IsComplete())
-            FinishPreparationTiming();
-    }
-
     /** Stores elapsed wall time only as a diagnostic; it does not limit simulated work. */
     void PrivateWorldNiagara::FinishPreparationTiming()
     {
-        if (preparationTimingFinished_ || preparationStartedNanoseconds_ == 0)
+        if (_preparationTimingFinished || _preparationStartedNanoseconds == 0)
             return;
         const auto now = std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
-        summary_.PreparationMilliseconds = static_cast<double>(now - preparationStartedNanoseconds_) / 1000000.0;
-        preparationTimingFinished_ = true;
+        _summary.PreparationMilliseconds = static_cast<double>(now - _preparationStartedNanoseconds) / 1000000.0;
+        _preparationTimingFinished = true;
     }
 }
 #endif
