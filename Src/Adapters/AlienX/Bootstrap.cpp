@@ -2179,7 +2179,7 @@ namespace
         MINIMAP_VERSION_STRING,
         "Kian369",
         "A configurable on-screen minimap for StarRupture",
-        PLUGIN_INTERFACE_VERSION,
+        PLUGIN_DECLARED_INTERFACE,
         MINIMAP_EXPORTS_TARGET,
         PLUGIN_GAME_BUILT_CL,
 #if defined(MODLOADER_CLIENT_BUILD)
