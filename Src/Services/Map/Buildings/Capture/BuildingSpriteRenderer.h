@@ -210,8 +210,12 @@ namespace Services::Map::Buildings::Capture
 		void RequestExit() noexcept;
 		/** Processes the requested lifecycle command on the Unreal game thread. */
 		void ProcessLifecycle();
-		/** Reports completed cleanup and requires the same game thread as lifecycle advancement. */
+		/** Synchronously advances the already-requested Stop or Exit through native completion receipts. */
+		bool RetireLifecycleSynchronously();
+		/** Reports completed restartable Stop cleanup. */
 		bool IsStopComplete() const noexcept;
+		/** Reports permanent Exit cleanup only after ExitReady and all native owners are released. */
+		bool IsExitComplete() const noexcept;
 
 		/** Capturer lifecycle command requested by its plugin/service owner. */
 		enum class CapturerLifecycleState : std::uint8_t
@@ -362,15 +366,15 @@ namespace Services::Map::Buildings::Capture
 		/** Advances at most one admitted game-thread operation or readback poll. */
 		void Advance();
 		/** Retries safe cleanup after a pre-submission cancellation or failure. */
-		void AdvanceRetirement();
+		bool AdvanceRetirement(bool synchronous = false);
 		/** Runs the phase-specific world, subject, warm-up, or capture step. */
 		void AdvanceCurrentPhase();
 		/** Revokes result eligibility; submitted scene work remains owned until BM-07 retires it. */
 		void Cancel(CaptureRequest::Correlation correlation);
 		/** Advances Stop or Exit cleanup while keeping request feedback correlated. */
-		void AdvanceLifecycleRetirement();
+		bool AdvanceLifecycleRetirement(bool synchronous = false);
 		/** Releases shared lights and private-world roots after request work is retired. */
-		bool CleanupPersistentWorld();
+		bool CleanupPersistentWorld(bool synchronous = false);
 		/** Releases retained light roots and cleans the private-world root in dependency order. */
 		bool ReleasePersistentWorldRoots();
 		/** Releases each light root after component destruction has completed. */
@@ -421,7 +425,9 @@ namespace Services::Map::Buildings::Capture
 		/** Processes both packed captures into the immutable BM-02 payload. */
 		void ProcessFinalCapture();
 		/** Retires submitted scene work behind the renderer's nonblocking request fence. */
-		bool RetireSubmittedSceneBehindFence();
+		bool RetireSubmittedSceneBehindFence(bool synchronous = false);
+		/** Drains the selected readback, its GPU copy and its render callable owner. */
+		bool RetireSubmittedReadback(bool synchronous);
 		/** Marks a failed request terminal only after safe pre-submission cleanup. */
 		void FailRequest(CaptureResult::Completion::Failure failure);
 		/** Creates and registers one configured directional light. */
@@ -441,13 +447,15 @@ namespace Services::Map::Buildings::Capture
 		/** Unregisters and destroys request-specific capture and actor resources. */
 		bool DestroyRequestContents();
 		/** Retires request owners behind their render fence while preserving the shared world and rig. */
-		bool RetireRequestResources();
+		bool RetireRequestResources(bool synchronous = false);
 		/** Releases actor, capture-component, target, and class roots after request retirement. */
 		bool ReleaseRequestRoots();
 		/** Constructs, inserts, and polls a NativeApi render fence without blocking. */
 		bool StartFence(FencePurpose purpose);
 		/** Polls and destroys the expected render fence once its queued work completes. */
 		bool PollFence(FencePurpose purpose);
+		/** Waits on the existing render-command fence at a lifecycle boundary. */
+		bool WaitFence(FencePurpose purpose);
 		/** Releases one retained UObject after its component/actor/world role is retired. */
 		bool ReleaseObject(SDK::UObject* object);
 		/** Checks NativeApi availability and confirms this is the Unreal game thread. */
@@ -461,13 +469,13 @@ namespace Services::Map::Buildings::Capture
 		/** Submits one capture scene and records the outstanding GPU-work boundary. */
 		bool SubmitCaptureScene();
 		/** Executes one lifecycle step after the engine callback confirms game-thread ownership. */
-		void AdvanceLifecycleState(CapturerLifecycleState requestedState);
+		bool AdvanceLifecycleState(CapturerLifecycleState requestedState, bool synchronous = false);
 		/** Activates the persistent renderer after its one-time initialization state. */
 		void AdvanceStartLifecycle();
 		/** Retires session request ownership and acknowledges completed Stop. */
-		void AdvanceStopLifecycle();
+		bool AdvanceStopLifecycle(bool synchronous = false);
 		/** Retires request ownership and releases persistent native objects for Exit. */
-		void AdvanceExitLifecycle();
+		bool AdvanceExitLifecycle(bool synchronous = false);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 		/** Reports bounded lifecycle state without dereferencing retained UObject pointers. */
 		void ReportLifecycleDiagnostic(const char* event) const noexcept;

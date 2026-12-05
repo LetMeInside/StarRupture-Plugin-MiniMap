@@ -226,6 +226,7 @@ namespace
         uint8_t Type = 0;
         double WorldX = 0.0;
         double WorldY = 0.0;
+        double WorldZ = 0.0;
         MiniMap::Services::Texture Icon{};
     };
 
@@ -274,6 +275,7 @@ namespace
     {
         double WorldX = 0.0;
         double WorldY = 0.0;
+        double WorldZ = 0.0;
         ContainerContents Classification = ContainerContents::Empty;
     };
     std::vector<ContainerDotRecord> g_massContainerDots;
@@ -875,7 +877,8 @@ namespace
     bool ReadWorldPosition(
         const void* transformFragment,
         double& worldX,
-        double& worldY)
+        double& worldY,
+        double& worldZ)
     {
         if (transformFragment == nullptr)
         {
@@ -898,6 +901,7 @@ namespace
 
         const auto* x = Field<decltype(SDK::FVector::X)>(translation, g_vectorXOffset);
         const auto* y = Field<decltype(SDK::FVector::Y)>(translation, g_vectorYOffset);
+        const auto* z = Field<decltype(SDK::FVector::Z)>(translation, g_vectorZOffset);
         if (x == nullptr || y == nullptr)
         {
             return false;
@@ -905,6 +909,7 @@ namespace
 
         worldX = *x;
         worldY = *y;
+        worldZ = z != nullptr ? *z : std::numeric_limits<double>::quiet_NaN();
 
         return true;
     }
@@ -1340,7 +1345,9 @@ namespace
                         : Field<SDK::FGuid>(actor, g_datapadGuidOffset)));
                     if (guid != currentGuid) continue;
                     Candidate candidate{{*Field<decltype(SDK::FVector::X)>(&location, g_vectorXOffset),
-                        *Field<decltype(SDK::FVector::Y)>(&location, g_vectorYOffset), ContainerContents::Ordinary}};
+                        *Field<decltype(SDK::FVector::Y)>(&location, g_vectorYOffset),
+                        *Field<decltype(SDK::FVector::Z)>(&location, g_vectorZOffset),
+                        ContainerContents::Ordinary}};
                     const auto inserted = candidates.emplace(guid, candidate);
                     // Conflicting actor ownership of one story is UNKNOWN, not a guessed position.
                     if (!inserted.second) inserted.first->second.Ambiguous = true;
@@ -1435,7 +1442,8 @@ namespace
             const void* transform = native->mass.getFragmentDataPtr(g_massManager, id, transformStruct);
             double worldX = 0.0;
             double worldY = 0.0;
-            if (!ReadWorldPosition(transform, worldX, worldY)) continue;
+            double worldZ = std::numeric_limits<double>::quiet_NaN();
+            if (!ReadWorldPosition(transform, worldX, worldY, worldZ)) continue;
 
             if (foundableType == kUndefinedType)
             {
@@ -1444,7 +1452,7 @@ namespace
                     const ContainerContents contents = ClassifyContainerContents(*inventory);
                     if (contents != ContainerContents::Empty)
                     {
-                        nextContainerDots.push_back({worldX, worldY, contents});
+                        nextContainerDots.push_back({worldX, worldY, worldZ, contents});
                     }
                 }
                 continue;
@@ -1465,6 +1473,7 @@ namespace
             record.Type = foundableType;
             record.WorldX = worldX;
             record.WorldY = worldY;
+            record.WorldZ = worldZ;
             record.Icon = typeState->Icon;
             nextRecords.push_back(record);
         }
@@ -1714,9 +1723,11 @@ namespace MiniMapFoundables
         MiniMap::Services::ICanvas& ui,
         const MiniMapMap::Transform& transform,
         const MiniMapConfig::FoundableRenderSettings& settings,
-        const MiniMapConfig::FogOfWarSettings& fog)
+        const MiniMapConfig::FogOfWarSettings& fog,
+        const Services::Map::Terrain::TerrainService::SelectionCoverage* selection)
     {
-        if (!transform.Valid)
+        if (!transform.Valid || !selection ||
+            selection->Current.Context.Generation != MiniMapMap::GetWorldGeneration())
         {
             return;
         }
@@ -1751,6 +1762,7 @@ namespace MiniMapFoundables
         // Submit the existing icon snapshot first; container dots follow below.
         for (const FoundableRecord& record : records)
         {
+            if (!selection->ContainsMarker({record.WorldX, record.WorldY, record.WorldZ})) continue;
             if (record.Icon.id == 0)
             {
                 continue;
@@ -1789,6 +1801,7 @@ namespace MiniMapFoundables
         {
             for (const ContainerDotRecord& dot : containerDots)
             {
+                if (!selection->ContainsMarker({dot.WorldX, dot.WorldY, dot.WorldZ})) continue;
                 if (dot.Classification != contents)
                 {
                     continue;

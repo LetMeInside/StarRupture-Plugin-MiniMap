@@ -1,4 +1,9 @@
+// Publishes typed native interfaces; common and capture prerequisites have separate admission.
 #pragma once
+
+#include "CaptureAdmissionApi.h"
+#include "NativeOrthographicRenderer.h"
+#include "PackageLoadApi.h"
 
 #if defined(MODLOADER_CLIENT_BUILD)
 
@@ -38,7 +43,6 @@ namespace SDK
     class UActorComponent;
     class UTextureRenderTarget2D;
     class UStaticMesh;
-    class USceneCaptureComponent2D;
     struct FTransform;
     enum class EMassFragmentAccess : uint8_t;
     enum class EMassFragmentPresence : uint8_t;
@@ -377,6 +381,10 @@ namespace MiniMapNative
         ReadbackLockFn readbackLock = nullptr;
         using ReadbackUnlockFn = void (*)(FRHIGPUTextureReadback*);
         ReadbackUnlockFn readbackUnlock = nullptr;
+        static constexpr int32_t FlushRhiThreadArgument = 2;
+        static constexpr int32_t NoSubmitFlagsArgument = 0;
+        using ImmediateFlushFn = void (__cdecl*)(FRHICommandListImmediate*, int32_t, int32_t);
+        ImmediateFlushFn immediateFlush = nullptr;
         using MarkRHIResourceForDeleteFn = void (*)(const FRHIResource*);
         MarkRHIResourceForDeleteFn markRHIResourceForDelete = nullptr;
         void* renderCommandPipe = nullptr;
@@ -499,6 +507,18 @@ namespace MiniMapNative
             memoryFree = nullptr;
     };
 
+    /** Exposes only the opaque normal-view submission to generic service consumers. */
+    struct RendererApi
+    {
+        using SubmitOrthographicFn = bool (*)(void*, void*, void*,
+            const NativeOrthographicRenderRequest&);
+        using AllocateViewStateFn = void* (*)(void*) noexcept;
+        using DestroyViewStateFn = void (*)(void*) noexcept;
+        SubmitOrthographicFn submitOrthographic = nullptr;
+        AllocateViewStateFn allocateViewState = nullptr;
+        DestroyViewStateFn destroyViewState = nullptr;
+    };
+
 
     // Existing private-world native argument layout, moved here solely to type its binding.
     // Win64 passes the 16-byte InitWorld value indirectly; CreateWorld takes a pointer.
@@ -551,8 +571,23 @@ namespace MiniMapNative
         SDK::UScriptStruct* payloadType = nullptr; // Engine static metadata, warmed only at initialization.
     };
 
+    /** Owns typed binding publication only; consumers independently own native resources and hooks. */
     struct NativeApi
     {
+        /** Publishes capture, renderer, and package-load contracts as one required NativeApi transaction.
+         * Called only from Initialize before NativeApi becomes visible to consumers.
+         */
+        static bool PublishCaptureAdmission(
+            const MiniMapFingerprints::ResolvedAddresses& addresses,
+            const char** failureReason = nullptr) noexcept;
+
+        /** Publishes checked-delegate dependencies inside the plugin-wide native binding transaction. */
+        static bool PublishPackageLoad(
+            const MiniMapFingerprints::ResolvedAddresses& addresses,
+            const char** failureReason = nullptr) noexcept;
+
+        CaptureAdmissionApi captureAdmission;
+        PackageLoadApi packageLoad;
         CommonUIApi commonUI;
         MassLifecycleApi massLifecycle;
         AssetApi asset;
@@ -562,6 +597,7 @@ namespace MiniMapNative
         MassApi mass;
         SplinePayloadApi splinePayload;
         TextureApi texture;
+        RendererApi renderer;
     };
 
 

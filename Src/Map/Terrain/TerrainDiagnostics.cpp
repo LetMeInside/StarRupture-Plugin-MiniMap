@@ -1,7 +1,9 @@
+// Preserves the existing F8 native terrain diagnostic.
 #include "DiagnosticExports.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
 
 #include "TerrainDiagnostics.h"
+#include "ForgottenEngineDiagnostics.h"
 #include "Map/Map.h"
 #include "Map/RuntimeFieldAccess.h"
 #include "TerrainChunks.h"
@@ -1104,10 +1106,10 @@ namespace
 
 
     void OnTick(
-        float deltaSeconds)
+        float)
     {
         if(!MiniMapMap::GameplayReady())return;
-        (void)deltaSeconds;
+        MiniMapForgottenEngineDiagnostics::ConsumePendingSample();
 
         const bool diagnosticRequested =
             g_diagnosticPending.exchange(

@@ -186,7 +186,7 @@ The precise negative result is: one logged Nanite primitive-filter assertion occ
 
 ## MiniMap implementation boundaries
 
-These findings describe boundaries present in the current implementation.
+The current terrain path uses private World Partition streaming, native orthographic rendering and same-view color/depth readback. It advances supported Niagara preparation before final capture warm-up. Ordinary retirement is asynchronous. Gameplay termination and application shutdown use synchronous native retirement, including the RHI submission prerequisite and subsequent GPU completion checks. The research cases above retain their original scope. [Terrain Capture](Terrain-Capture.md)
 
 - UObject lookup/retention does not establish StaticMesh CPU buffers, renderer readiness or a capture completion contract. The renderer-readiness investigation notes its query candidates are native/game-specific and require correct thread, receiver, identity and build validation.
 - MiniMap keeps owned CPU images, AlienX opaque handles and engine UTexture2D/RHI resources as distinct resource types. The documented LoadFromUTexture2D copy direction is Unreal-to-loader. The texture-publication reference documents interface-70 ownership/release; it does not expose a native capture/readback bridge.

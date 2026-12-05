@@ -2,8 +2,7 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <MiniMapUnrealEngineRoot Condition="'$(MiniMapUnrealEngineRoot)' == ''">$(ProgramW6432)\Epic Games\UE_5.6\</MiniMapUnrealEngineRoot>
-    <StarRupturePluginSDKRoot Condition="'$(Configuration)' != 'Client Debug Experimental'">$(SolutionDir)..\..\StarRupture-Plugin-SDK\</StarRupturePluginSDKRoot>
-    <StarRupturePluginSDKRoot Condition="'$(Configuration)' == 'Client Debug Experimental'">C:\Modding\StarRupture\AlienX\StarRupture-Plugin-SDK\</StarRupturePluginSDKRoot>
+    <StarRupturePluginSDKRoot Condition="'$(StarRupturePluginSDKRoot)' == ''">$(SolutionDir)..\..\StarRupture-Plugin-SDK\</StarRupturePluginSDKRoot>
     <GameSDKRoot Condition="'$(GameSDKRoot)' == ''">$(StarRupturePluginSDKRoot)StarRupture SDK</GameSDKRoot>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Debug' Or '$(Configuration)' == 'Release'">
@@ -38,6 +37,9 @@
   <Target Name="ValidateMiniMapGameBuildIdentity" BeforeTargets="PrepareForBuild">
     <Error Condition="'$(MiniMapGameBuildCLIsValid)' != 'True'" Text="MiniMap requires a positive decimal StarRupture game-build CL. Provide PluginGameBuiltCL or valid SDK.hpp/build_cl.txt metadata for the selected Game-SDK." />
   </Target>
+  <ItemDefinitionGroup>
+    <ClCompile><PreprocessorDefinitions>PLUGIN_NEEDS_INTERFACE=78;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+  </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">
     <ClCompile><PreprocessorDefinitions>MODLOADER_CLIENT_BUILD;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
   </ItemDefinitionGroup>

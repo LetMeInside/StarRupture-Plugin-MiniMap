@@ -1,3 +1,4 @@
+// Publishes every required native binding contract before exposing NativeApi to plugin consumers.
 #if defined(MODLOADER_CLIENT_BUILD)
 
 #include "NativeApi.h"
@@ -240,6 +241,7 @@ namespace MiniMapNative
         if (!addresses.readbackCopy) return false;
         if (!addresses.readbackLock) return false;
         if (!addresses.readbackUnlock) return false;
+        if (!addresses.readbackImmediateFlush) return false;
         if (!addresses.readbackMarkForDelete) return false;
         if (!addresses.readbackMalloc) return false;
         if (!addresses.readbackPipe) return false;
@@ -481,6 +483,7 @@ namespace MiniMapNative
         g_nativeApi.texture.readbackCopy = reinterpret_cast<decltype(g_nativeApi.texture.readbackCopy)>(addresses.readbackCopy);
         g_nativeApi.texture.readbackLock = reinterpret_cast<decltype(g_nativeApi.texture.readbackLock)>(addresses.readbackLock);
         g_nativeApi.texture.readbackUnlock = reinterpret_cast<decltype(g_nativeApi.texture.readbackUnlock)>(addresses.readbackUnlock);
+        g_nativeApi.texture.immediateFlush = reinterpret_cast<decltype(g_nativeApi.texture.immediateFlush)>(addresses.readbackImmediateFlush);
         g_nativeApi.texture.markRHIResourceForDelete = reinterpret_cast<decltype(g_nativeApi.texture.markRHIResourceForDelete)>(addresses.readbackMarkForDelete);
         g_nativeApi.asset.memoryMalloc = reinterpret_cast<decltype(g_nativeApi.asset.memoryMalloc)>(addresses.readbackMalloc);
         g_nativeApi.texture.renderCommandPipe = reinterpret_cast<decltype(g_nativeApi.texture.renderCommandPipe)>(addresses.readbackPipe);
@@ -524,19 +527,166 @@ namespace MiniMapNative
         // No script-struct discovery belongs in the gameplay numerical adapter.
         g_nativeApi.splinePayload.payloadType =
             reinterpret_cast<MassApi::StaticStructFn>(addresses.splineActorPayloadStaticStruct)();
-        if (!g_nativeApi.splinePayload.payloadType) return false;
+        if (!g_nativeApi.splinePayload.payloadType)
+        {
+            Shutdown();
+            return false;
+        }
 
         g_bindingsInitialized = true;
 
+        const char* failureReason = nullptr;
+        if (!NativeApi::PublishCaptureAdmission(addresses, &failureReason))
+        {
+            LOG_ERROR("MiniMap: required native binding publication failed: %s",
+                failureReason ? failureReason : "unspecified capture, renderer, or package-load contract failure");
+            Shutdown();
+            return false;
+        }
+
         LOG_INFO(
-            "MiniMap: native API initialized");
+            "MiniMap: all required native API bindings initialized");
 
         return true;
     }
 
 
+    /** Publishes the complete required capture, renderer, and package-load binding contracts. */
+    bool NativeApi::PublishCaptureAdmission(
+        const MiniMapFingerprints::ResolvedAddresses& addresses,
+        const char** failureReason) noexcept
+    {
+        if (failureReason)
+            *failureReason = nullptr;
+        if (!g_bindingsInitialized)
+        {
+            if (failureReason) *failureReason = "native-api-common-bindings-not-initialized";
+            return false;
+        }
+        if (g_nativeApi.captureAdmission.IsComplete())
+        {
+            if (failureReason) *failureReason = "capture-admission-already-published";
+            return false;
+        }
+        CaptureAdmissionApi candidate;
+        candidate.shouldCreateSubsystem = reinterpret_cast<CaptureAdmissionApi::ShouldCreateSubsystem*>(
+            addresses.captureShouldCreateSubsystem);
+        candidate.isGameWorld = reinterpret_cast<CaptureAdmissionApi::WorldPredicate*>(
+            addresses.captureIsGameWorld);
+        candidate.isPreviewWorld = reinterpret_cast<CaptureAdmissionApi::WorldPredicate*>(
+            addresses.captureIsPreviewWorld);
+        candidate.findWorldInPackage = reinterpret_cast<CaptureAdmissionApi::FindWorldInPackage*>(
+            addresses.captureFindWorldInPackage);
+        candidate.isPartitionInitialized = reinterpret_cast<CaptureAdmissionApi::PartitionPredicate*>(
+            addresses.captureIsPartitionInitialized);
+        candidate.uninitializePartition = reinterpret_cast<CaptureAdmissionApi::UninitializePartition*>(
+            addresses.captureUninitializePartition);
+        candidate.enumeratePartitions = reinterpret_cast<CaptureAdmissionApi::EnumeratePartitions*>(
+            addresses.captureEnumeratePartitions);
+        candidate.forceUnload = reinterpret_cast<CaptureAdmissionApi::ForceUnload*>(addresses.captureForceUnload);
+        candidate.updatePartition = reinterpret_cast<CaptureAdmissionApi::UpdatePartition*>(addresses.captureUpdatePartition);
+        candidate.updateLevels = reinterpret_cast<CaptureAdmissionApi::UpdateLevels*>(addresses.captureUpdateLevels);
+        candidate.sendEndOfFrame = reinterpret_cast<CaptureAdmissionApi::WorldAction*>(addresses.captureSendEndOfFrame);
+        candidate.routeActorInitialize = reinterpret_cast<CaptureAdmissionApi::RouteActorInitialize*>(
+            addresses.captureRouteActorInitialize);
+        candidate.flushVisibility = reinterpret_cast<CaptureAdmissionApi::FlushVisibility*>(addresses.captureFlushVisibility);
+        candidate.waitRenderFence = reinterpret_cast<CaptureAdmissionApi::WaitRenderFence*>(addresses.captureWaitRenderFence);
+        candidate.visibilityPending = reinterpret_cast<CaptureAdmissionApi::WorldPredicate*>(addresses.captureVisibilityPending);
+        candidate.hasEndOfFrameUpdates = reinterpret_cast<CaptureAdmissionApi::WorldPredicate*>(
+            addresses.captureHasEndOfFrameUpdates);
+        candidate.worldPartitionQuery = addresses.captureWorldPartitionQuery;
+        candidate.querySourceConstructor = reinterpret_cast<CaptureAdmissionApi::QuerySourceConstructor*>(
+            addresses.captureQuerySourceConstructor);
+        candidate.querySourceDestructor = reinterpret_cast<CaptureAdmissionApi::QuerySourceDestructor*>(
+            addresses.captureQuerySourceDestructor);
+        candidate.streamingPolicyOffset = static_cast<std::uint32_t>(
+            addresses.captureStreamingPolicyOffset);
+        candidate.runtimeCellDataOffset = static_cast<std::uint32_t>(
+            addresses.captureRuntimeCellDataOffset);
+        candidate.isHLODEnabled = reinterpret_cast<CaptureAdmissionApi::HLODEnabled*>(
+            addresses.captureIsHLODEnabled);
+        candidate.createStreamingContext = addresses.captureCreateStreamingContext;
+        candidate.effectiveCellState = addresses.captureEffectiveCellState;
+        candidate.canStream = reinterpret_cast<CaptureAdmissionApi::PartitionPredicate*>(addresses.captureCanStream);
+        candidate.serverStreamingEnabled = reinterpret_cast<CaptureAdmissionApi::PartitionPredicate*>(addresses.captureServerStreamingEnabled);
+        candidate.serverStreamingOutEnabled = reinterpret_cast<CaptureAdmissionApi::PartitionPredicate*>(addresses.captureServerStreamingOutEnabled);
+        if (!candidate.IsComplete())
+        {
+            if (failureReason) *failureReason = candidate.FirstMissingBindingName();
+            return false;
+        }
+        const char* rendererFailureReason = nullptr;
+        if (!NativeOrthographicRenderer::Initialize(addresses, &rendererFailureReason))
+        {
+            if (failureReason) *failureReason = rendererFailureReason
+                ? rendererFailureReason : "renderer-initialization-rejected";
+            return false;
+        }
+        const char* packageLoadFailureReason = nullptr;
+        if (!PublishPackageLoad(addresses, &packageLoadFailureReason))
+        {
+            NativeOrthographicRenderer::Shutdown();
+            if (failureReason) *failureReason = packageLoadFailureReason
+                ? packageLoadFailureReason : "package-load-publication-rejected";
+            return false;
+        }
+        g_nativeApi.renderer.submitOrthographic = &NativeOrthographicRenderer::Submit;
+        g_nativeApi.renderer.allocateViewState = &NativeOrthographicRenderer::AllocateViewState;
+        g_nativeApi.renderer.destroyViewState = &NativeOrthographicRenderer::DestroyViewState;
+        g_nativeApi.captureAdmission = candidate;
+        return true;
+    }
+
+    /** Builds the complete package-load contract before plugin-wide NativeApi publication. */
+    bool NativeApi::PublishPackageLoad(
+        const MiniMapFingerprints::ResolvedAddresses& addresses,
+        const char** failureReason) noexcept
+    {
+        if (failureReason)
+            *failureReason = nullptr;
+        if (!g_bindingsInitialized)
+        {
+            if (failureReason) *failureReason = "native-api-common-bindings-not-initialized";
+            return false;
+        }
+        if (g_nativeApi.packageLoad.IsComplete())
+        {
+            if (failureReason) *failureReason = "package-load-already-published";
+            return false;
+        }
+        PackageLoadApi candidate;
+        candidate.allocate = reinterpret_cast<PackageLoadApi::Allocate*>(addresses.captureDelegateAllocate);
+        candidate.generateHandle = reinterpret_cast<PackageLoadApi::GenerateHandle*>(addresses.captureGenerateHandle);
+        candidate.readersTls = reinterpret_cast<PackageLoadApi::NativeTls*>(addresses.captureReadersTls);
+        candidate.destructionTls = reinterpret_cast<PackageLoadApi::NativeTls*>(addresses.captureDestructionTls);
+        candidate.reallocate = reinterpret_cast<PackageLoadApi::Reallocate*>(addresses.captureReallocate);
+        candidate.quantizeSize = reinterpret_cast<PackageLoadApi::QuantizeSize*>(addresses.captureQuantizeSize);
+        candidate.resizeHeapAllocation = reinterpret_cast<PackageLoadApi::ResizeHeapAllocation*>(
+            addresses.captureResizeHeapAllocation);
+        candidate.resizeAlignedHeapAllocation = reinterpret_cast<PackageLoadApi::ResizeAlignedHeapAllocation*>(
+            addresses.captureResizeAlignedHeapAllocation);
+        candidate.checkFailure = reinterpret_cast<PackageLoadApi::CheckFailure*>(addresses.captureCheckFailure);
+        candidate.invalidArrayCount = reinterpret_cast<PackageLoadApi::InvalidArrayCount*>(addresses.captureInvalidArrayCount);
+        candidate.invalidSetCount = reinterpret_cast<PackageLoadApi::InvalidArrayCount*>(addresses.captureInvalidSetCount);
+        candidate.hashNameEntry = reinterpret_cast<PackageLoadApi::HashNameEntry*>(addresses.captureHashNameEntry);
+        candidate.worldTypePreloadMap = reinterpret_cast<void*>(addresses.captureWorldTypePreloadMap);
+        candidate.makePath = reinterpret_cast<PackageLoadApi::MakePath*>(addresses.captureMakePackagePath);
+        candidate.load = addresses.captureLoadPackage;
+        candidate.flushRequest = reinterpret_cast<PackageLoadApi::FlushRequest*>(addresses.captureFlushRequest);
+        candidate.loadingSuspended = reinterpret_cast<PackageLoadApi::LoadingSuspended* const*>(
+            addresses.captureLoadingSuspended);
+        if (!candidate.IsComplete())
+        {
+            if (failureReason) *failureReason = candidate.FirstMissingBindingName();
+            return false;
+        }
+        g_nativeApi.packageLoad = candidate;
+        return true;
+    }
+
     void Shutdown()
     {
+        NativeOrthographicRenderer::Shutdown();
         g_nativeApi = {};
         g_bindingsInitialized = false;
         g_initialized = false;

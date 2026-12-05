@@ -1,3 +1,4 @@
+// Adapts the borrowed loader scan session as one plugin-wide required scan transaction.
 #pragma once
 
 #include "Services/RequiredScanner.h"

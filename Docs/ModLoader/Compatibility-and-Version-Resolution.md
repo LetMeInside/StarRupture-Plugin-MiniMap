@@ -2,9 +2,17 @@
 
 ## Requirements and evidence
 
-MiniMap requires **AlienX ModLoader 1.25.0 or newer**, providing **plugin interface 78 or newer**. It cannot load with an older plugin interface.
+MiniMap requires **StarRupture ModLoader 1.25.0 or newer**, providing **plugin interface 78 or newer**. It cannot load with an older plugin interface. The canonical upstream repositories are [StarRupture-ModLoader](https://github.com/StarRupture-ModLoader/StarRupture-ModLoader) and [StarRupture-Plugin-SDK](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK).
 
-The current client renderer uses AlienX ModLoader's `DL_AddTexturedTriangles`, introduced in **ModLoader 1.25.0 / plugin interface 78**. [Bootstrap](../../Src/Adapters/AlienX/Bootstrap.cpp) declares `PLUGIN_INTERFACE_VERSION` from the selected Plugin SDK. The [viewport adapter](../../Src/Adapters/AlienX/Viewport.cpp) requires the bulk callback; rejected submissions fail that draw rather than selecting a fallback renderer. Interface 70 is the historical texture-API baseline, not the current MiniMap requirement.
+The current client renderer calls `DL_AddTexturedTriangles`, introduced in **ModLoader 1.25.0 / plugin interface 78**. The updated SDK hides this required member when `PLUGIN_NEEDS_INTERFACE` is below 78. Focused source inspection found no MiniMap ModLoader API use above interface 78, so 78 is the minimum supported requirement. [MiniMap.props](../../Src/MiniMap.props) sets `PLUGIN_NEEDS_INTERFACE=78` for all configurations and translation units; [Bootstrap](../../Src/Adapters/AlienX/Bootstrap.cpp) declares `PLUGIN_DECLARED_INTERFACE`. The [viewport adapter](../../Src/Adapters/AlienX/Viewport.cpp) requires the callback; rejected submissions fail that draw rather than selecting a fallback renderer. Interface 70 is historical texture-API context, not the current MiniMap requirement.
+
+The SDK's `PLUGIN_INTERFACE_VERSION` is its current interface value (83 in the inspected local SDK), not MiniMap's required minimum. Its `PLUGIN_INTERFACE_VERSION_MAX` is the highest interface level supported by that SDK. Update manifests use `interface_version_min` for the plugin build's declared requirement (78 here) and `interface_version_max` for the highest level this build supports (83 here). ModLoader admits manifest ranges that overlap the loader's supported interface range; a loader below the plugin minimum cannot load the plugin.
+
+### Workflow manifest generation
+
+[The MiniMap build workflow](../../.github/workflows/build.yml) checks out the SDK from the canonical `StarRupture-ModLoader/StarRupture-Plugin-SDK` repository. It reads `PLUGIN_NEEDS_INTERFACE` from the single definition in `Src/MiniMap.props`; that project property remains the source of truth for MiniMap's minimum. Missing, duplicate, malformed, or SDK-out-of-range requirements fail the workflow. The maximum continues to come from the checked-out SDK's `PLUGIN_INTERFACE_VERSION_MAX`.
+
+This follows the manifest semantics in the SDK's [plugin-release.yml](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/.github/workflows/plugin-release.yml): `interface_version_min` is the variant's declared need, while `interface_version_max` is the highest interface level supported by the SDK/build. The loader uses the manifest's supported interval when deciding whether it can update/install the plugin. With the inspected SDK, MiniMap advertises `interface_version_min = 78` and `interface_version_max = 83`. The existing MiniMap workflow retains its custom manifest validation, release conditions, build configuration, and artifact generation.
 
 The original Game SDK targets **CL-127004**. StarRupture **Update 3 is CL-130045**. A compiled SDK type and the corresponding runtime reflected type can have different field offsets or sizes. Build-specific RVAs, offsets and PDB observations in the engine references remain historical evidence for their identified executable.
 
@@ -25,9 +33,13 @@ Bootstrap resolves consumed reflected fields and class/element extents, checks t
 
 Resolution allows supported fields to move; it does not relax every native ABI requirement. Fixed query storage, required native layouts and other explicitly checked contracts still gate admission. Missing functions, rejected fields or incompatible extents cause initialization/admission failure. A successful pattern match alone is not proof that a native call's full ABI is compatible.
 
+Terrain capture and Building capture use typed NativeApi interfaces, including the required native RHI flush binding used before synchronous GPU readback waits. Capture readiness, RHI ordering and GPU completion have distinct checks. [Terrain Capture](../Engine/Terrain-Capture.md)
+
+MiniMap builds outside UnrealBuildTool. Introducing any additional Unreal Engine header dependency requires prior architecture review and explicit owner approval, including added includes in existing translation units and dependencies introduced by moving code into a new translation unit.
+
 ## Updating the Client SDK and generated map
 
-MiniMap tracks the latest upstream Plugin SDK, its current Game-SDK submodule, and the latest default-branch `msantoro12/starrupture-ci` generator. None is pinned by this version-map procedure. After updating the SDK checkout and its submodule, regenerate from `Tools` using PowerShell 7 and Node.js:
+MiniMap tracks the latest upstream [StarRupture Plugin SDK](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK), its current Game-SDK submodule, and the latest default-branch `msantoro12/starrupture-ci` generator. None is pinned by this version-map procedure. After updating the SDK checkout and its submodule, regenerate from `Tools` using PowerShell 7 and Node.js:
 
 ```powershell
 Unblock-File .\Update-VersionMap.ps1

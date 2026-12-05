@@ -2,7 +2,7 @@
 
 ## Scope and data flow
 
-MiniMap's building Map service is implemented in `Src/Services/Map/Buildings`. It manages a sparse grid of Sections, acquisition demand, sprite resources, incremental preparation, and building presentation. Terrain, fog, foundables and POIs retain their separate game-specific implementations under `Src/Map`; this service does not own the whole minimap.
+MiniMap's building Map service is implemented in `Src/Services/Map/Buildings`. It manages a sparse grid of Sections, acquisition demand, sprite resources, incremental preparation, and building presentation. Terrain has a separate [Terrain Service](Terrain-Service-Architecture.md) with StarRupture integration under `Src/Map/Terrain`. Fog, foundables and POIs have their own game integration.
 
 The HUD building layer is [BuildingLayer](../../Src/UI/BuildingLayer.h). Its data flow is:
 
@@ -29,7 +29,7 @@ These internal C++ contracts separate MiniMap's acquisition, preparation and dra
 
 `StartGameSession` establishes active map dimensions and scheduling. Collector native resources have explicit initialization and shutdown; `Update` does not own session creation or teardown. World replacement closes admission and stops the building session before a new session starts. Service destruction invalidates outstanding viewport associations.
 
-Stopping gameplay requests capture cancellation and clears gameplay state; it does not synchronously prove native retirement. The persistent [BuildingSpriteRenderer](../../Src/Services/Map/Buildings/Capture/BuildingSpriteRenderer.h) owns its private capture world and request resources. Plugin shutdown retains service resources when callback removal, capture teardown or texture receipt retirement is incomplete. Native dependencies remain available for dependent cleanup. See [Loading and World Transitions](../Lifecycle/Loading-and-World-Transitions.md) and [Rendering and Asset Capture](../Engine/Rendering-and-Asset-Capture.md).
+At matching gameplay EndPlay, the plugin closes Building consumers and synchronously retires gameplay capture work, with incomplete retirement retried after EndPlay. The renderer can serve a later gameplay session. Building owns its sprite cache and supplies its clear operation to the plugin coordinator. [CacheRoot Architecture](CacheRoot-Architecture.md) The persistent [BuildingSpriteRenderer](../../Src/Services/Map/Buildings/Capture/BuildingSpriteRenderer.h) owns its private capture world and request resources. Plugin shutdown retains service resources when callback removal, capture teardown or texture receipt retirement is incomplete. Native dependencies remain available for dependent cleanup. See [Loading and World Transitions](../Lifecycle/Loading-and-World-Transitions.md) and [Rendering and Asset Capture](../Engine/Rendering-and-Asset-Capture.md).
 
 ## Acquisition and immutable publication
 
@@ -51,7 +51,7 @@ The service is unit-agnostic. MiniMap supplies native centimetres directly: the 
 
 ## Scheduling and Section state
 
-[SectionSchedulingCoordinator](../../Src/Services/Map/Buildings/Scheduling/SectionSchedulingCoordinator.h) owns the Section scheduler and sprite acquisition scheduler. The shared [FrameBudgetController](../../Src/Services/Map/Buildings/Coordination/FrameBudgetController.h) establishes one tick allowance capped at 2 ms. Section preparation and GPU assembly share an absolute deadline and retain cursors across yields. Repeated advancements do not replenish that tick's allowance. The deadline is cooperative: indivisible operations can exceed it, and native acquisition, publication construction and atlas upload have separate synchronous costs.
+[SectionSchedulingCoordinator](../../Src/Services/Map/Buildings/Scheduling/SectionSchedulingCoordinator.h) owns the Section scheduler and sprite acquisition scheduler. The shared [FrameBudgetController](../../Src/Services/Map/Buildings/Coordination/FrameBudgetController.h) establishes an adaptive tick allowance capped at 10 ms ordinarily and 15 ms during interactive work. Section preparation and GPU assembly share an absolute deadline and retain cursors across yields. Repeated advancements do not replenish that tick's allowance. The deadline is cooperative: indivisible operations can exceed it, and native acquisition, publication construction and atlas upload have separate synchronous costs.
 
 [SectionScheduler](../../Src/Services/Map/Buildings/Scheduling/SectionScheduler.h) establishes sprite painter order once per stable source generation: valid placement in ascending world Z/Y/X, then publication ordinal; unresolved placements retain source order after valid placements. Ready occurrences append into storage with direct ordinal lookup. Late sprite readiness fills its existing painter position; it does not cause a new sort. Required ordinary occluder evidence precedes dependent spline preparation.
 

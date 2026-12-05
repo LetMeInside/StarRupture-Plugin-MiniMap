@@ -1,3 +1,4 @@
+// Uses only the existing loader's mandatory required-scan and failure-reporting operations.
 #include "RequiredScanner.h"
 #include "Compatibility.h"
 

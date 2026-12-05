@@ -95,8 +95,8 @@ namespace Services::Map::Buildings
 		BuildingMapService& operator=(BuildingMapService&&) = delete;
 		/** Invalidates outstanding viewports when the plugin-lifetime owner is destroyed. */
 		~BuildingMapService();
-		/** Clears only this service's configured Buildings cache subtree.
-		 * CacheIdentity remains responsible for deciding when this operation is requested.
+        /** Clears only this service's configured Buildings cache subtree.
+         * CacheRoot coordinates compatibility and requests clearing only at an admitted lifecycle boundary.
 		 * @return True when the cache subtree was cleared without a filesystem error.
 		 */
 		bool ClearCache();

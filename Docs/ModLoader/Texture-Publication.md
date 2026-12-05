@@ -2,9 +2,9 @@
 
 ## Scope and version basis
 
-This reference documents the interface-70 texture contract, bounded historical observations, and MiniMap's current use of that interface. AlienX Mod Loader is MiniMap's active supported backend. Historical findings are version-bound; the current MiniMap comparison below comes from focused, read-only source inspection.
+This reference documents the interface-70 texture contract, bounded historical observations, and MiniMap's current use of those texture operations. The plugin's current minimum is interface 78. [Compatibility and Version Resolution](Compatibility-and-Version-Resolution.md) AlienX Mod Loader is MiniMap's active supported backend. Historical findings are version-bound; the current MiniMap comparison below comes from focused, read-only source inspection.
 
-The preferred atlas investigation records **StarRupture CL-127004, AlienX Mod Loader v1.22.0, interface 70**, dated 2026-10-19. Its loader implementation evidence came from a local source checkout whose exact identity with the installed DLL was not proven. Public API signatures and interface-70 behavior are attributed to the [AlienX StarRupture Plugin SDK interface header](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/blob/main/include/plugin_interface.h). The main URL is mutable and does not identify the historical local checkout or installed DLL; implementation observations remain separately qualified below. A separate terrain upload observation dated 2026-10-26 does not record a game build or loader version; its local loader checkout was not proven identical to the installed DLL and it lists a supplied GTX 1650 SUPER without measured device/driver characterization. The cold-capture observation records a 2026-10-19 log interval but does not identify game build or loader version. Do not transfer the preferred investigation’s version tags to those observations.
+The preferred atlas investigation records **StarRupture CL-127004, ModLoader v1.22.0, interface 70**, dated 2026-10-19. Its loader implementation evidence came from a local source checkout whose exact identity with the installed DLL was not proven. Public API signatures and interface-70 behavior are attributed to the [StarRupture Plugin SDK interface header](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/include/plugin_interface.h). The canonical repository is now under the `StarRupture-ModLoader` organization. The main URL is mutable and does not identify the historical local checkout or installed DLL; implementation observations remain separately qualified below. A separate terrain upload observation dated 2026-10-26 does not record a game build or loader version; its local loader checkout was not proven identical to the installed DLL and it lists a supplied GTX 1650 SUPER without measured device/driver characterization. The cold-capture observation records a 2026-10-19 log interval but does not identify game build or loader version. Do not transfer the preferred investigation’s version tags to those observations.
 
 The texture contract below originated at interface 70. Current MiniMap requires ModLoader 1.25.0 or newer, providing plugin interface 78 or newer, because it uses bulk textured triangles introduced at interface 78. See [Compatibility and Version Resolution](Compatibility-and-Version-Resolution.md). No installed loader binary was inspected for this update.
 
@@ -18,7 +18,7 @@ The texture contract below originated at interface 70. Current MiniMap requires 
 
 ## Verified AlienX texture APIs
 
-The signatures below are attributed to the [public AlienX SDK interface header](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/blob/main/include/plugin_interface.h). `PluginTextureHandle` is declared `void*` and documented as opaque; `nullptr` means invalid/failed. `IPluginImGuiTextures` is client-only and unavailable on server/generic interfaces.
+The signatures below are attributed to the [public StarRupture Plugin SDK interface header](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/include/plugin_interface.h). `PluginTextureHandle` is declared `void*` and documented as opaque; `nullptr` means invalid/failed. `IPluginImGuiTextures` is client-only and unavailable on server/generic interfaces.
 
 | API | Signature | Established behavior |
 |---|---|---|
@@ -64,6 +64,8 @@ MiniMap uses **consumer-managed replacement**. [SpriteSourceManager](../../Src/S
 | **UNKNOWN** | The SDK does not specify plugin DLL-unload safety, whether all callbacks are quiescent before physical unload, or a complete shutdown handshake for outstanding callbacks/loads. It does not make a freed handle valid for later drawing; stop using it once released. |
 
 V70 retirement is the loader's resource-lifetime contract. It does not transfer ownership of the loader fence or let a plugin retire arbitrary resources through it. There is no public release-completion callback or retirement token. A one-time successful cleanup observation would not extend the documented contract.
+
+Terrain presentation stages occupied chunks through ITextures. BC1 chunks are decoded for upload and RGBA8 chunks can be uploaded directly. An empty Ready delivery can replace the prior presentation without a texture upload. Retired terrain receipts are released after the viewport's draw detachment or render-frame eligibility check. The adapter tracks uncertain receipt ownership separately. These CPU publication and draw boundaries are distinct from backend GPU retirement and private capture readback retirement. [TerrainViewport](../../Src/Services/Map/Terrain/TerrainViewport.cpp), [Terrain Capture](../Engine/Terrain-Capture.md)
 
 ## Shutdown and retirement
 
@@ -119,7 +121,7 @@ The public SDK header supports the interface declarations and documented v70 con
 
 | Reference | Use and boundary |
 |---|---|
-| [AlienX StarRupture Plugin SDK interface header](https://github.com/AlienXAXS/StarRupture-Plugin-SDK/blob/main/include/plugin_interface.h) | Public declarations and interface-70 contract; mutable branch, not installed-binary identity or licensing evidence. |
+| [StarRupture Plugin SDK interface header](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/include/plugin_interface.h) | Public declarations and interface-70 contract; mutable branch, not installed-binary identity or licensing evidence. |
 | [AlienX Textures](../../Src/Adapters/AlienX/Textures.cpp), [ITextures](../../Src/Services/Textures.h) | Adapter loads/releases, receipt ledger and ownership outcomes. |
 | [SpriteSourceManager](../../Src/Services/Map/Buildings/Cache/SpriteSourceManager.cpp), [BuildingMapGpuViewport](../../Src/Services/Map/Buildings/BuildingMapGpuViewport.cpp) | Atlas packing, replacement, leases and revision-matched bindings. |
 | [Rendering and Asset Capture](../Engine/Rendering-and-Asset-Capture.md) | Separate capture/readback resource ownership; not an AlienX texture bridge. |

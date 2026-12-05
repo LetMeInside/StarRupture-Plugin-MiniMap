@@ -15,6 +15,7 @@
 #include "Map/AlienActors/AlienActors.h"
 #include "Map/PointsOfInterest/PointsOfInterest.h"
 #include "Map/Terrain/Terrain.h"
+#include "Map/Terrain/NativeTerrainPresentation.h"
 #include "BuildingLayer.h"
 #include "Services/Map/Buildings/BuildingMapService.h"
 
@@ -175,7 +176,8 @@ namespace
                 std::lock_guard<std::mutex> lock(g_buildingLayerMutex);
                 buildingLayer = g_buildingLayer;
             }
-            if (buildingLayer != nullptr)
+            // BuildingMap sprites carry no FE floor selection and otherwise project surface buildings indoors.
+            if (buildingLayer != nullptr && !transform.InForgottenEngine)
             {
                 buildingLayer->Render(ui, transform, settings.Buildings.ShowLayer
 #if defined(_DEBUG)
@@ -189,11 +191,13 @@ namespace
 
             MiniMapAlienActors::SetViewport(transform);
 
+            MiniMapTerrainSource::NativeTerrainPresentation::SelectionObservation selectionObservation;
+
             if (settings.Foundables.ShowLayer)
             {
                 MiniMapFoundables::Render(
                     ui,
-                    transform, settings.Foundables, settings.Fog);
+                    transform, settings.Foundables, settings.Fog, selectionObservation.GetCoverage());
             }
 
             if (settings.POI.ShowLayer)
@@ -205,12 +209,17 @@ namespace
 
             if (settings.ShowAlienActors)
             {
-                MiniMapAlienActors::Render(ui, transform, settings.Fog);
+                MiniMapAlienActors::Render(ui, transform, settings.Fog, selectionObservation.GetCoverage());
             }
 
             MiniMapOverlays::Render(
                 ui,
-                transform, settings.ShowCoordinates, settings.CoordsInUEUnits, settings.ShowCompass, settings.Fog);
+                transform, false, settings.CoordsInUEUnits, settings.ShowCompass, settings.Fog);
+        }
+
+        if (settings.ShowCoordinates)
+        {
+            MiniMapOverlays::RenderCoordinates(ui, transform, settings.CoordsInUEUnits);
         }
 
         ui.Rect(drawList, {windowX, windowY}, {windowX + windowWidth, windowY + windowHeight}, borderColor, rounding, 1.0f);
@@ -501,16 +510,12 @@ namespace MiniMapUI
     /** Hides and removes the overlay before releasing its render-owned layer state. */
     bool Shutdown()
     {
-        StopInput();
         g_userVisible.store(false, std::memory_order_release);
         if (g_widget.id) if (auto* viewport = S::TryViewport())
             viewport->SetVisible(g_widget, false);
-        if (!RemoveWidget())
-        {
-            return false;
-        }
-        EndBuildingLayerSession();
-        return true;
+        const bool widgetRemoved = RemoveWidget();
+        const bool layerRetired = EndBuildingLayerSession();
+        return widgetRemoved && layerRetired;
     }
 
     void Show()

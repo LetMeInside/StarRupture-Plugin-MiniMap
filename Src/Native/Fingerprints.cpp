@@ -1,11 +1,14 @@
+// Resolves mandatory native dependencies into the shared address contract, including capture allocator overloads.
 #include "Fingerprints.h"
 
 #include "../plugin_helpers.h"
 #include "NativeApi.h"
 #include <array>
 #include <cstring>
+#include <iterator>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 // ---------------------------------------------------------------------------
 // Native pattern resolution.
@@ -2072,6 +2075,17 @@ namespace MiniMapFingerprints
             addresses.readbackMalloc = resolveRequired(request);
             if (!addresses.readbackMalloc) return false;
         }
+        {
+            RequiredScan request{};
+            request.name = "MiniMap::Readback::ImmediateFlush";
+            request.versionMapKey = "FRHICommandListImmediate::ImmediateFlush";
+            request.idaPattern = "48 83 EC 48 85 D2 75 ?? 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 48 83 C4 48 E9 ?? ?? ?? ?? 41 8B C0 83 C8 04 83 FA 02";
+            request.kind = AddressKind::FunctionEntry;
+
+            request.resultOffset = 0;
+            addresses.readbackImmediateFlush = resolveRequired(request);
+            if (!addresses.readbackImmediateFlush) return false;
+        }
         const uintptr_t readbackImage = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         IMAGE_DOS_HEADER readbackDos{};
         IMAGE_NT_HEADERS64 readbackNt{};
@@ -2156,6 +2170,7 @@ namespace MiniMapFingerprints
             "48 8D 0D ?? ?? ?? ?? 48 89 45 E7 48 8D 45 E7 48 89 44 24 20 E8 ?? ?? ?? ?? 48 39 7D E7 0F 84 ?? ?? ?? ?? 48 8B 45 0F 48 8D 4D F7 48 85 C0 48 0F 45 C8 48 8B 01 FF 50 10", 3, 7, {0x48,0x8d,0x0d}, addresses.readbackPipe, "GRenderCommandPipe (anchor)")) return false;
         if (!resolveReadbackGlobal("MiniMap::Readback::GpuCount",
             "8B 0D ?? ?? ?? ?? D3 E2 48 8B C8 FF CA E9 ?? ?? ?? ?? CC CC CC CC CC CC 40 55 53 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 88 FB FF FF 48 81 EC 78 05 00 00 48 8B 05 ?? ?? ?? ??", 2, 6, {0x8b,0x0d,0}, addresses.readbackGpuCount, "GNumExplicitGPUsForRendering (anchor)")) return false;
+
 #endif
 
 #if defined(MODLOADER_CLIENT_BUILD)
@@ -2323,7 +2338,718 @@ namespace MiniMapFingerprints
             "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 84 C0 75 4A E8 ?? ?? ?? ?? 84 C0 74 1B 48 8B CB E8 ?? ?? ?? ??",
             addresses.textureGetResource, AddressKind::FunctionEntry, 0x1E,
             "UTexture::GetResource")) return false;
+
+        if (!Fingerprints::ResolveCaptureBindings(scanner, addresses))
+        {
+            scanFailed = true;
+            return false;
+        }
 #endif
         return !scanFailed;
+    }
+
+    /** Supplies stable keys for required capture and renderer dependencies. */
+    std::span<const char* const> Fingerprints::CaptureBindingKeys()
+    {
+        static constexpr const char* captureKeys[] = {
+            "MiniMap::PrivateWorld::ShouldCreateSubsystem",
+            "MiniMap::PrivateWorld::IsGameWorld",
+            "MiniMap::PrivateWorld::IsPreviewWorld",
+            "MiniMap::PrivateWorld::FindWorldInPackage",
+            "MiniMap::PrivateWorld::DelegateAllocate",
+            "MiniMap::PrivateWorld::GenerateHandle",
+            "MiniMap::PrivateWorld::ReadersTls",
+            "MiniMap::PrivateWorld::DestructionTls",
+            "MiniMap::PrivateWorld::Reallocate",
+            "MiniMap::PrivateWorld::CheckFailure",
+            "MiniMap::PrivateWorld::InvalidArrayCount",
+            "MiniMap::PrivateWorld::MakePackagePath",
+            "MiniMap::PrivateWorld::LoadPackage",
+            "MiniMap::PrivateWorld::FlushRequest",
+            "MiniMap::PrivateWorld::LoadingSuspended",
+            "MiniMap::PrivateWorld::IsPartitionInitialized",
+            "MiniMap::PrivateWorld::UninitializePartition",
+            "MiniMap::PrivateWorld::EnumeratePartitions",
+            "MiniMap::PrivateWorld::ForceUnload",
+            "MiniMap::PrivateWorld::QuantizeSize",
+            "MiniMap::PrivateWorld::ResizeHeapAllocation",
+            "MiniMap::PrivateWorld::ResizeAlignedHeapAllocation",
+            "MiniMap::PrivateWorld::WorldTypePreloadMap",
+            "MiniMap::PrivateWorld::HashNameEntry",
+            "MiniMap::PrivateWorld::InvalidSetCount",
+            "MiniMap::PrivateWorld::UpdatePartition",
+            "MiniMap::PrivateWorld::UpdateLevels",
+            "MiniMap::PrivateWorld::SendEndOfFrame",
+            "MiniMap::PrivateWorld::routeActorInitialize",
+            "MiniMap::PrivateWorld::VisibilityPending",
+            "MiniMap::PrivateWorld::CanStream",
+            "MiniMap::PrivateWorld::ServerStreamingEnabled",
+            "MiniMap::PrivateWorld::ServerStreamingOutEnabled",
+            "MiniMap::PrivateWorld::FlushVisibility",
+            "MiniMap::PrivateWorld::WaitRenderFence",
+            "MiniMap::PrivateWorld::HasEndOfFrameUpdates",
+            "MiniMap::PrivateWorld::WorldPartitionGetIntersectingCells",
+            "MiniMap::PrivateWorld::QuerySourceConstructor",
+            "MiniMap::PrivateWorld::QuerySourceDestructor",
+            "MiniMap::PrivateWorld::WorldPartitionStreamingPolicyOffset",
+            "MiniMap::PrivateWorld::WorldPartitionRuntimeCellDataOffset",
+            "MiniMap::PrivateWorld::IsHLODEnabled",
+            "MiniMap::PrivateWorld::CreateStreamingContext",
+            "MiniMap::PrivateWorld::EffectiveCellState"
+        };
+        static const std::vector<const char*> keys = []
+        {
+            std::vector<const char*> completeKeys;
+            const auto rendererBindings = RendererBindings();
+            completeKeys.reserve(std::size(captureKeys) + rendererBindings.size());
+            completeKeys.insert(completeKeys.end(), std::begin(captureKeys), std::end(captureKeys));
+            for (const RendererBinding& binding : rendererBindings)
+                completeKeys.push_back(binding.Name);
+            return completeKeys;
+        }();
+        return keys;
+    }
+
+    /** Supplies patterns paired with the plugin-wide required capture keys. */
+    std::span<const char* const> Fingerprints::CaptureBindingPatterns() noexcept
+    {
+        static constexpr const char* patterns[] = {
+            "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 48 8B F9 48 85 D2 74 24 E8 ?? ?? ?? ?? 4C 8B 43 10 4C 8D 48 30 48 63 40 38 41 3B 40 38 7F 0D 48 8B D0 49 8B 40 30 4C 39 0C D0 74 26 33 DB 4C 8D 0D ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 44 8D 43 24 E8 ?? ?? ?? ?? 84 C0 74 02 90 CC 48 8B 07 48 8B CF 0F B6 93 8A 01 00 00 48 8B 5C 24 30 48 83 C4 20 5F 48 FF A0 E8 02 00 00",
+            "0F B6 81 8A 01 00 00 3C 06 77 0D B9 6A 00 00 00 0F A3 C1 73 03 B0 01 C3 32 C0",
+            "0F B6 81 8A 01 00 00 2C 04 3C 01 0F 96 C0 C3",
+            "4C 8B DC 48 83 EC 48 33 D2 49 8D 43 10 49 89 43 18 45 33 C9 49 8D 43 18 49 89 53 10 49 89 43 F0 45 33 C0 48 8D 05 ?? ?? ?? ?? 89 54 24 20 49 8D 53 E8 49 89 43 E8 E8 ?? ?? ?? ?? 48 8B 44 24 58 48 83 C4 48 C3",
+            "48 89 5C 24 08 57 48 83 EC 20 48 8B DA 8D 41 0F 99 83 E2 0F 03 C2 C1 F8 04 8B F8 39 43 08 74 16 41 B9 10 00 00 00 44 8B C0 33 D2 48 8B CB E8 ?? ?? ?? ?? 89 7B 08 48 8B 03 48 8B 5C 24 30 48 83 C4 20 5F C3",
+            "B9 01 00 00 00 8B C1 F0 48 0F C1 05 ?? ?? ?? ?? 48 03 C1 75 0D F0 48 0F C1 0D ?? ?? ?? ?? 48 8D 41 01 C3",
+            "48 83 EC 28 8B 0D ?? ?? ?? ?? 65 48 8B 04 25 58 00 00 00 41 B8 58 0A 00 00 48 8B 14 C8 B9 A8 0A 00 00 8B 04 11 A8 01 75 38 83 C8 01 48 89 5C 24 20 4A 8D 1C 02 89 04 11 33 C0 C7 43 4C 04 00 00 00 48 8D 0D ?? ?? ?? ?? 48 89 43 40 89 43 48 E8 ?? ?? ?? ?? 48 8B C3 48 8B 5C 24 20 48 83 C4 28 C3",
+            "48 83 EC 28 8B 0D ?? ?? ?? ?? 65 48 8B 04 25 58 00 00 00 41 B8 B0 0A 00 00 48 8B 14 C8 B9 E0 0A 00 00 8B 04 11 A8 01 75 38 83 C8 01 48 89 5C 24 20 4A 8D 1C 02 89 04 11 33 C0 C7 43 2C 04 00 00 00 48 8D 0D ?? ?? ?? ?? 48 89 43 20 89 43 28 E8 ?? ?? ?? ?? 48 8B C3 48 8B 5C 24 20 48 83 C4 28 C3",
+            "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B F1 41 8B D8 48 8B 0D ?? ?? ?? ?? 48 8B FA 48 85 C9 75 0C E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 48 8B 01 44 8B CB 4C 8B C7 48 8B D6 48 8B 5C 24 30 48 8B 74 24 38 48 83 C4 20 5F 48 FF 60 38",
+            "4C 8B DC 49 89 5B 08 49 89 6B 10 49 89 73 18 49 89 7B 20 41 56 48 83 EC 50 80 3D ?? ?? ?? ?? 00 49 8B D9 4C 8B B4 24 80 00 00 00 41 8B F8 48 8B F2 48 8B E9 75 33 48 8B 44 24 58 45 8B C8 4D 89 73 E8 4C 8B C2 49 89 5B E0 48 8B D1 49 C7 43 D8 00 00 00 00 48 8D 0D ?? ?? ?? ?? 49 89 43 D0 C6 44 24 20 00",
+            "48 83 EC 28 4C 8B C1 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 66 0F 1F 44 00 00 EB FE CC CC CC CC CC CC CC CC CC CC CC CC CC CC 48 83 EC 28 4C 8B CA 44 8B C1 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 0F 1F 00 EB FE CC CC CC CC CC CC CC CC CC CC CC CC CC CC 48 83 EC 28",
+            "4C 8B DC 49 89 4B 08 53 48 81 EC 60 02 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 50 02 00 00 48 8D 44 24 50 C6 44 24 48 00 48 89 44 24 30 49 8D 4B 08 48 8D 44 24 50 48 8B DA 48 89 44 24 38 48 8D 54 24 30 49 8D 43 E8 48 89 44 24 40 E8 ?? ?? ?? ?? 48 8B 44 24 30 33 D2 48 8B 4C 24 38 48 2B C8 48 89 44 24 20",
+            "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 81 EC 80 00 00 00 80 3D ?? ?? ?? ?? 00 45 8B F9 4D 8B F0 48 8B DA 48 8B E9 75 4B FF 15 ?? ?? ?? ?? 84 C0 75 41 48 8D 54 24 50 48 8B CD E8 ?? ?? ?? ?? 83 78 08 00 74 05 4C 8B 00 EB 07 4C 8D 05 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ??",
+            "48 83 EC 38 83 F9 FF 75 08 33 C0 89 44 24 28 EB 11 89 4C 24 40 48 8D 44 24 40 C7 44 24 28 01 00 00 00 48 89 44 24 20 48 8D 4C 24 20 0F 28 44 24 20 66 0F 7F 44 24 20 E8 ?? ?? ?? ?? 48 83 C4 38 C3",
+            "48 89 05 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8D 15 ?? ?? ?? ?? B9",
+            "83 B9 98 00 00 00 02 0F 94 C0 C3",
+            "40 53 48 83 EC 30 83 B9 98 00 00 00 02 48 8B D9 0F 85 00 02 00 00 48 83 79 40 00 48 89 7C 24 40 75 26 4C 8D 0D ?? ?? ?? ?? 41 B8 5B 03 00 00 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 74 02 90 CC 80 3D ?? ?? ?? ?? 05 72 54 E8 ?? ?? ?? ?? 48 8B D0 48 8B CB E8 ?? ?? ?? ?? 45 33 C0",
+            "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B 59 48 48 8B F2 48 63 41 50 48 8D 3C C3 48 3B DF 74 23 48 8B 03 48 8D 54 24 30 48 8B 4E 08 48 89 44 24 30 48 8B 06 FF D0 84 C0 74 09 48 83 C3 08 48 3B DF 75 DD 48 8B 5C 24 38 48 8B 74 24 40 48 83 C4 20 5F C3",
+            "44 0F B6 81 8E 01 00 00 41 0F B6 C0 C0 E8 06 24 01 3A D0 74 1C 41 80 E0 BF 0F B6 C2 C0 E0 06 44 0A C0 44 88 81 8E 01 00 00 84 D2 0F 85 5F 22 FF FF C3",
+            "44 8B C2 48 8B D1 48 8B 0D ?? ?? ?? ?? 48 85 C9 75 04 48 8B C2 C3 48 8B 01 48 FF 60 60",
+            "40 53 48 83 EC 20 48 8B D9 48 8B 09 48 85 C9 75 05 45 85 C0 74 23 45 85 C0 78 24 49 8D 41 FF 48 3D FE FF FF 7F 77 18 49 63 D0 45 33 C0 49 0F AF D1 E8 ?? ?? ?? ?? 48 89 03 48 83 C4 20 5B C3",
+            "40 53 48 83 EC 20 48 8B D9 48 8B 09 48 85 C9 75 05 45 85 C0 74 25 45 85 C0 78 26 49 8D 41 FF 48 3D FE FF FF 7F 77 1A 49 63 D0 44 8B 44 24 50 49 0F AF D1 E8 ?? ?? ?? ?? 48 89 03 48 83 C4 20 5B C3",
+            "48 8B 15 ?? ?? ?? ?? 0F 1F 40 00 48 98 48 8D 0C 80 48 39 1C 8A",
+            "0F B7 C1 8B D1 8B C8 C1 EA 10 44 69 C2 01 00 08 00 C1 E1 10 44 03 C0 C1 E8 04 44 03 C1 41 03 C0 C3",
+            "48 83 EC 28 4C 8B C1 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 66 0F 1F 44 00 00 EB FE CC CC CC CC CC CC CC CC CC CC CC CC CC CC 48 83 EC 38 4C 89 44 24 20 4C 8B CA 44 8B C1 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? EB FE CC CC CC CC CC CC CC CC CC CC CC",
+            "48 83 EC 28 48 83 C1 C0 E8 ?? ?? ?? ?? 48 8B C8 33 D2 48 83 C4 28 E9 ?? ?? ?? ?? CC CC CC CC CC 48 89 5C 24 08 57 48 83 EC 20 C6 81 00 03 00 00 01 48 8B 59 48 48 63 41 50 48 8D 3C C3 48 3B DF 74 11 48 8B 0B E8 ?? ?? ?? ?? 48 83 C3 08 48 3B DF 75 EF 48 8B 5C 24 30 48 83 C4 20 5F C3 CC CC 48 8B C4 55",
+            "40 55 41 55 48 83 EC 68 0F B6 05 ?? ?? ?? ?? 4C 8B EA 88 84 24 80 00 00 00 48 8B E9 84 C0 74 21 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ?? 88 84 24 80 00 00 00 0F 57 C0 C6 05 ?? ?? ?? ?? 01 80 BD 8B 01 00 00 00 F2 0F 11 05 ?? ?? ?? ?? F2 0F 11 05 ?? ?? ?? ??",
+            "48 89 5C 24 20 55 56 57 41 56 41 57 48 8D 6C 24 C0 48 81 EC 40 01 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 45 30 48 8B F1 48 8D 15 ?? ?? ?? ?? 48 8D 4D B0 E8 ?? ?? ?? ?? 8B 0D ?? ?? ?? ?? 45 32 FF 8B 1D ?? ?? ?? ?? FF C1 83 EB 01 89 0D ?? ?? ?? ?? 78 7F 4C 63 F3 49 8B FE 48 C1 E7 04 90",
+            "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 40 48 8D B1 E0 03 00 00 48 8B D9 0F B6 0E 8B EA 44 8B F2 85 C9 74 ??",
+            "40 57 48 83 EC 20 48 8B F9 E8 ?? ?? ?? ?? 84 C0 75 74 48 89 5C 24 30 48 8D 9F 18 01 00 00 48 85 DB 75 35 4C 8D 0D ?? ?? ?? ?? 44 8D 43 1C 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 74 13 90 CC 48 8B CB FF 15 ?? ?? ?? ?? 8B BF 38 01 00 00 EB 1D 48 8B CB FF 15 ?? ?? ?? ??",
+            "40 53 48 83 EC 20 83 B9 98 00 00 00 02 48 8B D9 75 60 E8 ?? ?? ?? ?? 48 8B D0 48 8B CB E8 ?? ?? ?? ?? 48 8B 58 30 48 8B CB E8 ?? ?? ?? ?? 48 85 C0 74 3F 48 8B CB E8 ?? ?? ?? ?? F6 80 8E 01 00 00 40 75 2E 48 8B CB E8 ?? ?? ?? ?? 48 85 C0 74 19 F6 80 F8 00 00 00 01 75 18 48 8B 10 48 8B C8",
+            "40 53 48 83 EC 30 80 B9 16 01 00 00 00 48 8B D9 0F 85 94 00 00 00 48 89 74 24 40 48 8B 71 40 48 89 7C 24 48 40 32 FF 48 85 F6 75 0D E8 ?? ?? ?? ?? 48 8B F0 48 85 C0 74 4F 48 8B CE E8 ?? ?? ?? ?? 84 C0 74 43 0F B6 43 39 84 C0 75 2D 48 8B CE E8 ?? ?? ?? ?? 48 85 C0 74 12 48 3B D8 74 0D 48 8B C8",
+            "40 53 48 83 EC 30 80 B9 18 01 00 00 00 48 8B D9 0F 85 96 00 00 00 48 89 74 24 40 48 8B 71 40 48 89 7C 24 48 48 85 F6 75 10 E8 ?? ?? ?? ?? 40 32 FF 48 8B F0 48 85 C0 74 51 48 8B CE 40 32 FF E8 ?? ?? ?? ?? 84 C0 74 42 48 8B CB E8 ?? ?? ?? ?? 84 C0 74 36 40 38 7B 39 75 28 48 8B CE E8 ?? ?? ?? ??",
+            "48 89 5C 24 18 57 48 83 EC 50 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 44 24 40 0F B6 81 B0 08 00 00 0F B6 DA 48 8B F9 3A D0 0F 84 1B 01 00 00 3C 01 0F 84 13 01 00 00 84 D2 0F 84 0B 01 00 00 80 FA 01 75 0F 3C 02 75 0B 88 91 B0 08 00 00 E9 ?? ?? ?? ?? 48 8B 49 30 48 89 74 24 68 48 85 C9 74 07",
+            "48 89 5C 24 08 57 48 83 EC 30 80 3D ?? ?? ?? ?? 00 0F B6 FA 48 8B D9 0F 84 9C 00 00 00 E8 ?? ?? ?? ?? 84 C0 75 30 FF 15 ?? ?? ?? ?? 84 C0 75 26 4C 8D 0D ?? ?? ?? ?? 41 B8 5C 04 00 00 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 74 02 90 CC E8 ?? ?? ?? ?? 48 8B 03",
+            "83 B9 38 03 00 00 00 7F 15 83 B9 28 03 00 00 00 7F 0C F6 81 8F 01 00 00 01 75 03 32 C0 C3 B0 01 C3",
+            "4C 8B DC 55 53 41 56 49 8D 6B 88",
+            "0F 10 05 ?? ?? ?? ?? 33 C0 0F 11 01 F2 0F 10 05 ?? ?? ?? ?? F2 0F 11 41 10 48 89 41",
+            "48 89 5C 24 08 57 48 83 EC 20 48 8B F9 48 8B 89 ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? C7 87 ?? ?? ?? ?? 00 00 00 00 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? 33 D2 48 8D 8F ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? C7 87 ?? ?? ?? ?? 00 00 00 00 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? 48 8D 4F ?? E8 ?? ?? ??",
+            "48 8B 8B ?? ?? ?? ?? 48 85 C9 74 ?? FF 83 38 01 00 00 48 8B D7 48 8B 01 48 8B 5C 24 30 48 83 C4 20 5F",
+            "48 8D 95 ?? ?? ?? ?? 48 8B 8F ?? ?? ?? ?? 48 8B 01 FF 90 ?? ?? ?? ?? 44 38 25 ?? ?? ?? ?? 0F 10 85 ?? ?? ?? ?? 48 89 7D 50",
+            "49 8B 4E 28 E8 ?? ?? ?? ?? 4C 8B E8 E8 ?? ?? ?? ?? 48 8B 1F 48 63 4F 08 48 69 E9 08 01 00 00 88 44 24 21",
+            "48 89 74 24 18 57 48 83 EC 20 48 8B F2 48 8B F9 48 85 D2 0F 84 ?? ?? ?? ?? 48 8B CA E8 ?? ?? ?? ??",
+            "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 20 83 79 50 00 48"
+        };
+        return patterns;
+    }
+
+    /** Pairs every feature key with one destination in the existing resolved-address contract. */
+    std::span<const Fingerprints::AddressField> Fingerprints::CaptureBindingFields() noexcept
+    {
+        static constexpr AddressField fields[] = {
+            &ResolvedAddresses::captureShouldCreateSubsystem,
+            &ResolvedAddresses::captureIsGameWorld,
+            &ResolvedAddresses::captureIsPreviewWorld,
+            &ResolvedAddresses::captureFindWorldInPackage,
+            &ResolvedAddresses::captureDelegateAllocate,
+            &ResolvedAddresses::captureGenerateHandle,
+            &ResolvedAddresses::captureReadersTls,
+            &ResolvedAddresses::captureDestructionTls,
+            &ResolvedAddresses::captureReallocate,
+            &ResolvedAddresses::captureCheckFailure,
+            &ResolvedAddresses::captureInvalidArrayCount,
+            &ResolvedAddresses::captureMakePackagePath,
+            &ResolvedAddresses::captureLoadPackage,
+            &ResolvedAddresses::captureFlushRequest,
+            &ResolvedAddresses::captureLoadingSuspended,
+            &ResolvedAddresses::captureIsPartitionInitialized,
+            &ResolvedAddresses::captureUninitializePartition,
+            &ResolvedAddresses::captureEnumeratePartitions,
+            &ResolvedAddresses::captureForceUnload,
+            &ResolvedAddresses::captureQuantizeSize,
+            &ResolvedAddresses::captureResizeHeapAllocation,
+            &ResolvedAddresses::captureResizeAlignedHeapAllocation,
+            &ResolvedAddresses::captureWorldTypePreloadMap,
+            &ResolvedAddresses::captureHashNameEntry,
+            &ResolvedAddresses::captureInvalidSetCount,
+            &ResolvedAddresses::captureUpdatePartition,
+            &ResolvedAddresses::captureUpdateLevels,
+            &ResolvedAddresses::captureSendEndOfFrame,
+            &ResolvedAddresses::captureRouteActorInitialize,
+            &ResolvedAddresses::captureVisibilityPending,
+            &ResolvedAddresses::captureCanStream,
+            &ResolvedAddresses::captureServerStreamingEnabled,
+            &ResolvedAddresses::captureServerStreamingOutEnabled,
+            &ResolvedAddresses::captureFlushVisibility,
+            &ResolvedAddresses::captureWaitRenderFence,
+            &ResolvedAddresses::captureHasEndOfFrameUpdates,
+            &ResolvedAddresses::captureWorldPartitionQuery,
+            &ResolvedAddresses::captureQuerySourceConstructor,
+            &ResolvedAddresses::captureQuerySourceDestructor,
+            &ResolvedAddresses::captureStreamingPolicyOffset,
+            &ResolvedAddresses::captureRuntimeCellDataOffset,
+            &ResolvedAddresses::captureIsHLODEnabled,
+            &ResolvedAddresses::captureCreateStreamingContext,
+            &ResolvedAddresses::captureEffectiveCellState
+        };
+        return fields;
+    }
+
+    /** Resolves the complete implemented capture prerequisite set before publishing any address. */
+    bool Fingerprints::ResolveCaptureBindings(MiniMap::Services::IRequiredScanner& scanner,
+        ResolvedAddresses& addresses)
+    {
+        const auto fields = CaptureBindingFields();
+        for (const auto field : fields)
+            addresses.*field = 0;
+        const auto keys = CaptureBindingKeys();
+        const auto patterns = CaptureBindingPatterns();
+        const auto rendererBindings = RendererBindings();
+        if (keys.size() != fields.size() + rendererBindings.size() ||
+            patterns.size() != fields.size())
+        {
+            scanner.Fail("MiniMap::CaptureAdmission::BindingInventory",
+                "required keys, capture fields, and renderer binding inventory do not agree");
+            return false;
+        }
+        std::vector<uintptr_t> resolved(fields.size());
+        for (std::size_t index = 0; index < resolved.size(); ++index)
+        {
+            MiniMap::Services::RequiredScan request{};
+            const auto field = fields[index];
+            request.name = keys[index];
+            request.idaPattern = patterns[index];
+            // These callable leaves have exact PDB entries but no primary .pdata
+            // entry. ShouldCreateSubsystem keeps function-start validation for its hook target.
+            const bool codeAddress = field == &ResolvedAddresses::captureIsGameWorld ||
+                field == &ResolvedAddresses::captureIsPreviewWorld ||
+                field == &ResolvedAddresses::captureIsHLODEnabled ||
+                field == &ResolvedAddresses::captureGenerateHandle ||
+                field == &ResolvedAddresses::captureIsPartitionInitialized ||
+                field == &ResolvedAddresses::captureForceUnload ||
+                field == &ResolvedAddresses::captureQuantizeSize ||
+                field == &ResolvedAddresses::captureHashNameEntry ||
+                field == &ResolvedAddresses::captureHasEndOfFrameUpdates ||
+                field == &ResolvedAddresses::captureQuerySourceConstructor ||
+                field == &ResolvedAddresses::captureStreamingPolicyOffset ||
+                field == &ResolvedAddresses::captureRuntimeCellDataOffset ||
+                field == &ResolvedAddresses::captureLoadingSuspended ||
+                field == &ResolvedAddresses::captureWorldTypePreloadMap;
+            // RouteActorInitialize is deliberately resolved as a function entry, not a code address.
+            request.kind = codeAddress
+                ? MiniMap::Services::AddressKind::Code : MiniMap::Services::AddressKind::FunctionEntry;
+            if (field == &ResolvedAddresses::captureIsHLODEnabled)
+                request.followRel32At = 12;
+            const auto result = scanner.Resolve(request);
+            if (result.status.error != MiniMap::Services::Error::None ||
+                !result.value || !*result.value)
+                return false;
+            if (field == &ResolvedAddresses::captureLoadingSuspended)
+                resolved[index] = DecodeLoadingSuspendedGlobal(*result.value);
+            else if (field == &ResolvedAddresses::captureWorldTypePreloadMap)
+                resolved[index] = DecodeWorldTypePreloadMap(*result.value);
+            else if (field == &ResolvedAddresses::captureStreamingPolicyOffset)
+                resolved[index] = DecodeStreamingPolicyOffset(*result.value);
+            else if (field == &ResolvedAddresses::captureRuntimeCellDataOffset)
+                resolved[index] = DecodeRuntimeCellDataOffset(*result.value);
+            else
+                resolved[index] = *result.value;
+            if (!resolved[index])
+            {
+                const char* reason = fields[index] == &ResolvedAddresses::captureLoadingSuspended
+                    ? "native loading-suspended storage reference could not be decoded"
+                    : fields[index] == &ResolvedAddresses::captureWorldTypePreloadMap
+                        ? "native preload-map reference could not be decoded"
+                        : fields[index] == &ResolvedAddresses::captureStreamingPolicyOffset
+                            ? "native StreamingPolicy displacement could not be decoded"
+                            : "native runtime-cell data displacement could not be decoded";
+                scanner.Fail(keys[index], reason);
+                return false;
+            }
+        }
+        ResolvedAddresses rendererAddresses{};
+        if (!ResolveRendererBindings(scanner, rendererAddresses))
+            return false;
+        for (std::size_t index = 0; index < resolved.size(); ++index)
+            addresses.*fields[index] = resolved[index];
+        CopyRendererBindings(addresses, rendererAddresses);
+        return true;
+    }
+
+    /** Copies only renderer addresses so unrelated resolved state is not overwritten. */
+    void Fingerprints::CopyRendererBindings(ResolvedAddresses& destination,
+        const ResolvedAddresses& source)
+    {
+        destination.rendererGetRendererModule = source.rendererGetRendererModule;
+        destination.rendererFamilyValuesConstruct = source.rendererFamilyValuesConstruct;
+        destination.rendererFamilyConstruct = source.rendererFamilyConstruct;
+        destination.rendererFamilyDestroy = source.rendererFamilyDestroy;
+        destination.rendererViewConstruct = source.rendererViewConstruct;
+        destination.rendererCanvasConstruct = source.rendererCanvasConstruct;
+        destination.rendererCanvasDestroy = source.rendererCanvasDestroy;
+        destination.rendererFixedScreenPercentageConstruct = source.rendererFixedScreenPercentageConstruct;
+        destination.rendererShowFlagOverride = source.rendererShowFlagOverride;
+        destination.rendererGatherExtensions = source.rendererGatherExtensions;
+        destination.rendererGetComponentScene = source.rendererGetComponentScene;
+        destination.rendererGetWorldSettings = source.rendererGetWorldSettings;
+        destination.rendererStartPostProcess = source.rendererStartPostProcess;
+        destination.rendererEndPostProcess = source.rendererEndPostProcess;
+        destination.rendererEngineGlobal = source.rendererEngineGlobal;
+        destination.rendererAddDrawTexturePass = source.rendererAddDrawTexturePass;
+        destination.rendererCreateRenderTarget = source.rendererCreateRenderTarget;
+        destination.rendererRegisterExternalTexture = source.rendererRegisterExternalTexture;
+        destination.rendererEngineExtensionsAccess = source.rendererEngineExtensionsAccess;
+        destination.rendererViewInitOptionsConstruct = source.rendererViewInitOptionsConstruct;
+        destination.rendererViewInitOptionsDestroy = source.rendererViewInitOptionsDestroy;
+        destination.rendererShowFlagsConstruct = source.rendererShowFlagsConstruct;
+        destination.rendererWideNameConstruct = source.rendererWideNameConstruct;
+        destination.rendererAbi = source.rendererAbi;
+    }
+
+    /** Resolves all normal-renderer bindings as mandatory plugin dependencies. */
+    bool Fingerprints::ResolveRendererBindings(MiniMap::Services::IRequiredScanner& scanner,
+        ResolvedAddresses& addresses)
+    {
+        return ResolveRendererFunctionBindings(scanner, addresses) &&
+            ResolveRendererAbiLayout(scanner, addresses, addresses.rendererAbi);
+    }
+
+    /** Resolves every normal-renderer function through the existing required scanner. */
+    bool Fingerprints::ResolveRendererFunctionBindings(MiniMap::Services::IRequiredScanner& scanner,
+        ResolvedAddresses& addresses)
+    {
+        return ResolveRendererBindingGroup(scanner, addresses, RendererBindings());
+    }
+
+    /** Borrows all native renderer function fingerprints required by plugin initialization. */
+    std::span<const Fingerprints::RendererBinding> Fingerprints::RendererBindings() noexcept
+    {
+        using MiniMap::Services::AddressKind;
+        static constexpr RendererBinding bindings[] = {
+            {"MiniMap::Renderer::GetRendererModule", "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 75 ?? 44 8D 40 ?? 48 89 5C 24 ?? 48 8D 15 ?? ?? ?? ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererGetRendererModule},
+            {"MiniMap::Renderer::FamilyValuesConstruct", "48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC 20 48 89 11 48 8B D9 4C 89 41 ?? 33 F6 48 89 71 ?? 49", AddressKind::FunctionEntry, &ResolvedAddresses::rendererFamilyValuesConstruct},
+            {"MiniMap::Renderer::FamilyConstruct", "40 53 48 83 EC 20 48 8B D9 E8 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 89 03 48 8B C3 48 83 C4 20 5B C3 CC CC CC CC CC CC CC CC CC CC CC CC CC CC CC 48 85 D2 74 ?? 8B 42 ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererFamilyConstruct},
+            {"MiniMap::Renderer::FamilyDestroy", "48 89 5C 24 ?? 57 48 83 EC 30 33 DB 48 8D 05 ?? ?? ?? ?? 48 8B F9 48 89 01 39 59 ?? 0F 8E ?? ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererFamilyDestroy},
+            {"MiniMap::Renderer::ViewConstruct", "4C 8B DC 53 48 81 EC 40 04 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84 24 ?? ?? ?? ?? 49 89 6B", AddressKind::FunctionEntry, &ResolvedAddresses::rendererViewConstruct},
+            {"MiniMap::Renderer::CanvasConstruct", "40 53 48 83 EC 20 48 8B D9 8B 44 24 ?? 33 C9 48 89 4B ?? 48 89 4B ?? 48 89 4B ?? 48 89 4B ?? 48", AddressKind::FunctionEntry, &ResolvedAddresses::rendererCanvasConstruct},
+            {"MiniMap::Renderer::CanvasDestroy", "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 57 41 56 41 57 48 83 EC 30 4C 8D B1 ?? ?? ?? ?? 48", AddressKind::FunctionEntry, &ResolvedAddresses::rendererCanvasDestroy},
+            {"MiniMap::Renderer::FixedScreenPercentageConstruct", "40 53 48 83 EC 20 0F 2E 15 ?? ?? ?? ?? 48 8D 05 ?? ?? ?? ?? 48 8B D9 48 89 01 48 89 51 ?? F3 0F", AddressKind::FunctionEntry, &ResolvedAddresses::rendererFixedScreenPercentageConstruct},
+            {"MiniMap::Renderer::EngineShowFlagOverride", "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 48 89 7C 24 ?? 41 56 48 83 EC 20 33 F6 48 63 FA 40", AddressKind::FunctionEntry, &ResolvedAddresses::rendererShowFlagOverride},
+            {"MiniMap::Renderer::GatherActiveExtensions", "48 89 5C 24 ?? 48 89 74 24 ?? 57 48 83 EC 40 48 8B F9 48 8D 42 ?? 33 C9 49 8B F0 48 89 0A 48 8B DA 89 4A ?? 89 08 44 8B 47 ?? 45 85 C0 78 ?? 7E ?? 4C 8B CA 48 89 44 24 ?? 8D 51 ?? 89 4C 24 ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererGatherExtensions},
+            {"MiniMap::Renderer::EngineViewExtensionsAccess", "48 8B 8B ?? ?? ?? ?? 4C 8D 85 ?? ?? ?? ?? 48 8D 95 ?? ?? ?? ?? E8 ?? ?? ?? ??", AddressKind::Code, &ResolvedAddresses::rendererEngineExtensionsAccess},
+            {"MiniMap::Renderer::GetWorldSettings", "48 89 5C 24 ?? 48 89 6C 24 ?? 56 48 83 EC 30 48 8B D9 41 0F B6 E8 48 8B 49 30 0F B6 F2 48 85 C9 0F 84 ?? ?? ?? ?? 41 0F B6 D0 48 89 7C 24 ?? E8 ?? ?? ?? ?? 48 8B F8", AddressKind::FunctionEntry, &ResolvedAddresses::rendererGetWorldSettings},
+            {"MiniMap::Renderer::StartPostProcess", "48 89 5C 24 ?? 55 56 57 41 56 41 57 48 81 EC B0 07 00 00 48 8B 05 ?? ?? ?? ?? 48 33 C4 48 89 84", AddressKind::FunctionEntry, &ResolvedAddresses::rendererStartPostProcess},
+            {"MiniMap::Renderer::EndPostProcess", "48 89 5C 24 ?? 48 89 6C 24 ?? 48 89 74 24 ?? 48 89 7C 24 ?? 41 56 48 83 EC 40 8B 15 ?? ?? ?? ?? 33 ED 65 48 8B 04 25 ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererEndPostProcess},
+            {"MiniMap::Renderer::EngineGlobalAnchor", "4C 39 3D ?? ?? ?? ?? 75 26 4C 8D 0D ?? ?? ?? ?? 41 B8 87 05 00 00 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 84 C0 74 02 90 CC", AddressKind::Code, &ResolvedAddresses::rendererEngineGlobal},
+            {"MiniMap::Renderer::AddDrawTexturePass", "48 83 EC 58 0F 10 02 48 8B 84 24 90 00 00 00", AddressKind::FunctionEntry, &ResolvedAddresses::rendererAddDrawTexturePass},
+            {"MiniMap::Renderer::CreateRenderTarget", "48 8B C4 4C 89 40 18 55 41 56 48 81 EC A8 00 00 00", AddressKind::FunctionEntry, &ResolvedAddresses::rendererCreateRenderTarget},
+            {"MiniMap::Renderer::RegisterExternalTexture", "40 55 56 41 54 41 56 41 57 48 8D 6C 24 C9 48 81 EC A0 00 00 00 48 8B 05 ?? ?? ?? ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererRegisterExternalTexture},
+            {"MiniMap::Renderer::ViewInitOptionsConstruct", "48 89 5C 24 08 57 48 83 EC 20 0F 10 05 ?? ?? ?? ?? 33 FF 48 8B D9 33 D2 0F 11 01 F2 0F 10 05 ?? ?? ?? ?? F2 0F 11 41 10", AddressKind::FunctionEntry, &ResolvedAddresses::rendererViewInitOptionsConstruct},
+            {"MiniMap::Renderer::ViewInitOptionsDestroy", "40 53 48 83 EC 20 48 8B D9 48 81 C1 50 02 00 00 E8 ?? ?? ?? ?? C7 83 48 02 00 00 00 00 00 00", AddressKind::FunctionEntry, &ResolvedAddresses::rendererViewInitOptionsDestroy},
+            {"MiniMap::Renderer::ShowFlagsConstruct", "48 89 5C 24 10 48 89 74 24 18 48 89 4C 24 08 57 48 83 EC 20 8B F2 48 8B D9 33 FF 48 89 79 30 89 79 38", AddressKind::FunctionEntry, &ResolvedAddresses::rendererShowFlagsConstruct},
+            {"MiniMap::Renderer::WideNameConstruct", "40 53 48 83 EC 30 80 3A 00 4C 8D 42 02 4C 89 44 24", AddressKind::FunctionEntry, &ResolvedAddresses::rendererWideNameConstruct},
+            {"MiniMap::Renderer::GetComponentScene", "48 8B 81 A8 00 00 00 48 85 C0 74 08 48 8B 80 58 02 00 00 C3 C3", AddressKind::Code, &ResolvedAddresses::rendererGetComponentScene}
+        };
+        return bindings;
+    }
+
+    /** Resolves each function fingerprint and stores its address in the temporary renderer group. */
+    bool Fingerprints::ResolveRendererBindingGroup(MiniMap::Services::IRequiredScanner& scanner,
+        ResolvedAddresses& addresses, std::span<const RendererBinding> bindings)
+    {
+        using MiniMap::Services::RequiredScan;
+        for (const RendererBinding& binding : bindings)
+        {
+            RequiredScan request{};
+            request.name = binding.Name;
+            request.idaPattern = binding.Pattern;
+            request.kind = binding.Kind;
+            const auto result = scanner.Resolve(request);
+            if (result.status.error != MiniMap::Services::Error::None ||
+                !result.value || !*result.value)
+                return false;
+            uintptr_t value = *result.value;
+            if (binding.Field == &ResolvedAddresses::rendererEngineGlobal)
+                value = DecodeRendererGlobal(*result.value, {0x4c, 0x39, 0x3d, 0x00}, 3, 3, 7,
+                    sizeof(void*), alignof(void*));
+            if (!value)
+            {
+                scanner.Fail(binding.Name, "renderer binding failed executable or ABI storage validation");
+                return false;
+            }
+            addresses.*binding.Field = value;
+        }
+        return true;
+    }
+
+    /** Resolves capture ABI facts from matched native instructions. */
+    bool Fingerprints::ResolveRendererAbiLayout(MiniMap::Services::IRequiredScanner& scanner,
+        const ResolvedAddresses& addresses, RendererAbiLayout& layout)
+    {
+        layout = CreateRendererAbiLayout();
+        if (!DecodeViewOptionsMembers(addresses.rendererViewConstruct, layout))
+        {
+            scanner.Fail("MiniMap::Renderer::ViewConstruct",
+                "native FSceneView constructor option member displacements were not verified");
+            return false;
+        }
+        if (!DecodeEngineExtensionsMember(addresses.rendererEngineExtensionsAccess,
+            layout.EngineViewExtensions))
+        {
+            scanner.Fail("MiniMap::Renderer::EngineViewExtensionsAccess",
+                "native extension manager member displacement was not verified");
+            return false;
+        }
+        return true;
+    }
+
+    /** Extracts the option offsets read by FSceneView's native constructor prologue. */
+    bool Fingerprints::DecodeViewOptionsMembers(uintptr_t constructor,
+        RendererAbiLayout& layout) noexcept
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        constexpr std::size_t scanSize = 0x60;
+        std::array<uint8_t, scanSize> code{};
+        if (!constructor || !MiniMapNative::ReadMemory(constructor, code.data(), code.size()))
+            return false;
+        bool found = false;
+        for (std::size_t offset = 0; offset + 25 <= code.size(); ++offset)
+        {
+            if (code[offset] != 0x48 || code[offset + 1] != 0x8B || code[offset + 2] != 0x82 ||
+                code[offset + 7] != 0x48 || code[offset + 8] != 0x8B ||
+                code[offset + 9] != 0xD9 || code[offset + 10] != 0x48 ||
+                code[offset + 11] != 0x89 || code[offset + 12] != 0x41 ||
+                code[offset + 13] != 0x08 || code[offset + 14] != 0x48 ||
+                code[offset + 15] != 0x8B || code[offset + 16] != 0x82 ||
+                code[offset + 21] != 0x48 || code[offset + 22] != 0x89 ||
+                code[offset + 23] != 0x41 || code[offset + 24] != 0x10)
+                continue;
+            if (found)
+                return false;
+            uint32_t familyOffset = 0;
+            uint32_t stateOffset = 0;
+            std::memcpy(&familyOffset, code.data() + offset + 3, sizeof(familyOffset));
+            std::memcpy(&stateOffset, code.data() + offset + 17, sizeof(stateOffset));
+            if (familyOffset > UINT16_MAX || stateOffset > UINT16_MAX ||
+                familyOffset % alignof(void*) || stateOffset % alignof(void*))
+                return false;
+            layout.OptionsViewFamily.Offset = static_cast<uint16_t>(familyOffset);
+            layout.OptionsSceneViewState.Offset = static_cast<uint16_t>(stateOffset);
+            found = true;
+        }
+        return found;
+#else
+        (void)constructor;
+        (void)layout;
+        return false;
+#endif
+    }
+
+    /** Decodes the manager load embedded in a uniquely matched native gather call site. */
+    bool Fingerprints::DecodeEngineExtensionsMember(uintptr_t instruction,
+        RendererMemberLayout& member) noexcept
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        std::array<uint8_t, 7> bytes{};
+        if (!instruction || !MiniMapNative::ReadMemory(instruction, bytes.data(), bytes.size()) ||
+            bytes[0] != 0x48 || bytes[1] != 0x8B || bytes[2] != 0x8B)
+            return false;
+        uint32_t offset = 0;
+        std::memcpy(&offset, bytes.data() + 3, sizeof(offset));
+        if (offset > UINT16_MAX || offset % alignof(void*))
+            return false;
+        member = {static_cast<uint16_t>(offset), 0x10, 8};
+        return true;
+#else
+        (void)instruction;
+        (void)member;
+        return false;
+#endif
+    }
+
+    /** Decodes a verified RIP-relative load and validates the target's image section and storage alignment. */
+    uintptr_t Fingerprints::DecodeRendererGlobal(uintptr_t anchor, std::array<uint8_t, 4> opcode,
+        uint8_t opcodeSize, uint8_t displacementOffset, uint8_t instructionSize,
+        std::size_t storageSize, std::size_t alignment)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        const uintptr_t image = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        IMAGE_DOS_HEADER dos{};
+        if (!image || !MiniMapNative::ReadMemory(image, &dos, sizeof(dos)) ||
+            dos.e_magic != IMAGE_DOS_SIGNATURE || dos.e_lfanew <= 0)
+            return 0;
+        IMAGE_NT_HEADERS64 nt{};
+        const uintptr_t ntAddress = image + static_cast<uintptr_t>(dos.e_lfanew);
+        if (!MiniMapNative::ReadMemory(ntAddress, &nt, sizeof(nt)) ||
+            nt.Signature != IMAGE_NT_SIGNATURE || nt.OptionalHeader.Magic != IMAGE_NT_OPTIONAL_HDR64_MAGIC ||
+            !nt.OptionalHeader.SizeOfImage || nt.OptionalHeader.SizeOfImage > UINTPTR_MAX - image)
+            return 0;
+        const uintptr_t imageEnd = image + nt.OptionalHeader.SizeOfImage;
+        const uintptr_t target = DecodeRendererGlobalTarget(image, imageEnd, anchor,
+            opcode, opcodeSize, displacementOffset, instructionSize, storageSize, alignment);
+        if (!target)
+            return 0;
+        const size_t sectionOffset = static_cast<size_t>(dos.e_lfanew) +
+            offsetof(IMAGE_NT_HEADERS64, OptionalHeader) + nt.FileHeader.SizeOfOptionalHeader;
+        if (sectionOffset > nt.OptionalHeader.SizeOfImage ||
+            sectionOffset > UINTPTR_MAX - image)
+            return 0;
+        const uintptr_t sectionTable = image + sectionOffset;
+        return IsReadableImageDataRange(image, nt.OptionalHeader.SizeOfImage, sectionTable,
+            nt.FileHeader.NumberOfSections, target, storageSize) ? target : 0;
+#else
+        (void)anchor;
+        (void)opcode;
+        (void)opcodeSize;
+        (void)displacementOffset;
+        (void)instructionSize;
+        (void)storageSize;
+        (void)alignment;
+        return 0;
+#endif
+    }
+
+    /** Decodes a RIP displacement after checking the instruction bytes and storage bounds. */
+    uintptr_t Fingerprints::DecodeRendererGlobalTarget(uintptr_t image, uintptr_t imageEnd,
+        uintptr_t anchor, std::array<uint8_t, 4> opcode, uint8_t opcodeSize,
+        uint8_t displacementOffset, uint8_t instructionSize,
+        std::size_t storageSize, std::size_t alignment)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        if (instructionSize > 8 || anchor < image || anchor > imageEnd ||
+            instructionSize > imageEnd - anchor || opcodeSize > opcode.size() ||
+            displacementOffset != opcodeSize ||
+            displacementOffset + sizeof(int32_t) > instructionSize)
+            return 0;
+        std::array<uint8_t, 8> instruction{};
+        if (!MiniMapNative::ReadMemory(anchor, instruction.data(), instructionSize) ||
+            std::memcmp(instruction.data(), opcode.data(), opcodeSize) != 0)
+            return 0;
+        int32_t displacement{};
+        std::memcpy(&displacement, instruction.data() + displacementOffset, sizeof(displacement));
+        const uintptr_t next = anchor + instructionSize;
+        const uint64_t magnitude = displacement < 0
+            ? static_cast<uint64_t>(-int64_t(displacement))
+            : static_cast<uint64_t>(displacement);
+        if ((displacement < 0 && next < magnitude) ||
+            (displacement >= 0 && magnitude > UINTPTR_MAX - next))
+            return 0;
+        const uintptr_t target = displacement < 0
+            ? next - static_cast<uintptr_t>(magnitude)
+            : next + static_cast<uintptr_t>(magnitude);
+        if (target < image || target > imageEnd || storageSize > imageEnd - target ||
+            !MiniMapNative::IsMemoryRangeReadable(target, storageSize, alignment))
+            return 0;
+        return target;
+#else
+        (void)image;
+        (void)imageEnd;
+        (void)anchor;
+        (void)opcode;
+        (void)opcodeSize;
+        (void)displacementOffset;
+        (void)instructionSize;
+        (void)storageSize;
+        (void)alignment;
+        return 0;
+#endif
+    }
+
+    /** Builds the layout contract corroborated by the resolved renderer function fingerprints. */
+    RendererAbiLayout Fingerprints::CreateRendererAbiLayout() noexcept
+    {
+        RendererAbiLayout layout{};
+        layout.SceneViewInitOptionsSize = 0x310;
+        layout.SceneViewInitOptionsAlignment = 16;
+        layout.SceneViewSize = 0x1C00;
+        layout.SceneViewAlignment = 16;
+        layout.SceneViewFamilySize = 0x198;
+        layout.SceneViewFamilyAlignment = 8;
+        layout.SceneViewFamilyContextSize = 0x198;
+        layout.SceneViewFamilyContextAlignment = 8;
+        layout.ConstructionValuesSize = 0x88;
+        layout.ConstructionValuesAlignment = 8;
+        layout.EngineShowFlagsSize = 0x40;
+        // Shipping embeds CustomShowFlags as a TBitArray at +0x20; its allocator contains a pointer on Win64.
+        layout.EngineShowFlagsAlignment = 8;
+        layout.CanvasSize = 0x120;
+        layout.CanvasAlignment = 8;
+        layout.ScreenPercentageDriverSize = 0x18;
+        layout.ScreenPercentageDriverAlignment = 8;
+        layout.ViewExtensionContextSize = 0x20;
+        layout.ViewExtensionContextAlignment = 8;
+        layout.EngineSize = 0x12C0;
+        layout.EngineAlignment = 8;
+        layout.OptionsViewFamily = {0, 8, 8};
+        layout.OptionsSceneViewState = {0, 8, 8};
+        layout.OptionsExposureSceneViewState = {0x168, 8, 8};
+        layout.OptionsBackgroundColor = {0x190, 16, 4};
+        layout.OptionsWorldToMetersScale = {0x1C8, 4, 4};
+        layout.OptionsViewLocation = {0x1D0, 24, 8};
+        layout.OptionsViewRotation = {0x1E8, 24, 8};
+        layout.OptionsLodDistanceFactor = {0x2A8, 4, 4};
+        layout.OptionsFarClippingDistance = {0x2AC, 4, 4};
+        layout.OptionsIsSceneCapture = {0x2E0, 1, 1};
+        layout.OptionsPrimaryResolutionFraction = {0x2E8, 4, 4};
+        layout.OptionsOverscanResolutionFraction = {0x2EC, 4, 4};
+        layout.SceneViewOptions = {0x50, 0x310, 16};
+        layout.MainViewFamilyFlag = {0xBA, 1, 1};
+        layout.EngineViewExtensions = {};
+        layout.SharedPointerObject = {0, 8, 8};
+        layout.SharedPointerReferenceCount = {8, 8, 8};
+        layout.SharedPointerSize = 0x10;
+        layout.SharedPointerAlignment = 8;
+        return layout;
+    }
+
+    /** Validates each bounded PE section before accepting a global storage address. */
+    bool Fingerprints::IsReadableImageDataRange(uintptr_t image, uint32_t imageSize,
+        uintptr_t sectionTable, uint16_t sectionCount, uintptr_t target, std::size_t byteCount)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        if (!imageSize || imageSize > UINTPTR_MAX - image || target < image ||
+            target > image + imageSize || byteCount > image + imageSize - target)
+            return false;
+        const size_t sectionBytes = static_cast<size_t>(sectionCount) * sizeof(IMAGE_SECTION_HEADER);
+        if (sectionTable < image || sectionTable > image + imageSize ||
+            sectionBytes > image + imageSize - sectionTable ||
+            !MiniMapNative::IsMemoryRangeReadable(sectionTable, sectionBytes))
+            return false;
+        for (unsigned index = 0; index < sectionCount; ++index)
+        {
+            IMAGE_SECTION_HEADER section{};
+            const uintptr_t sectionAddress = sectionTable + index * sizeof(section);
+            if (!MiniMapNative::ReadMemory(sectionAddress, &section, sizeof(section)))
+                return false;
+            if (section.VirtualAddress > imageSize ||
+                section.Misc.VirtualSize > imageSize - section.VirtualAddress)
+                continue;
+            const uintptr_t sectionBegin = image + section.VirtualAddress;
+            const uintptr_t sectionEnd = sectionBegin + section.Misc.VirtualSize;
+            if (target >= sectionBegin && target <= sectionEnd && byteCount <= sectionEnd - target &&
+                (section.Characteristics & IMAGE_SCN_MEM_READ) &&
+                !(section.Characteristics & IMAGE_SCN_MEM_EXECUTE))
+                return true;
+        }
+        return false;
+#else
+        (void)image;
+        (void)imageSize;
+        (void)sectionTable;
+        (void)sectionCount;
+        (void)target;
+        (void)byteCount;
+        return false;
+#endif
+    }
+
+    /** Resolves the PostLoad RIP-relative map reference once during feature admission, never in ticks. */
+    uintptr_t Fingerprints::DecodeWorldTypePreloadMap(uintptr_t anchor)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        std::array<unsigned char, 7> instruction{};
+        if (!MiniMapNative::ReadMemory(anchor, instruction.data(), instruction.size()) ||
+            instruction[0] != 0x48 || instruction[1] != 0x8B || instruction[2] != 0x15)
+            return 0;
+        std::int32_t displacement = 0;
+        std::memcpy(&displacement, instruction.data() + 3, sizeof(displacement));
+        const auto map = static_cast<uintptr_t>(static_cast<std::intptr_t>(anchor + 7) + displacement);
+        return MiniMapNative::IsMemoryRangeReadable(map, 80, alignof(void*)) ? map : 0;
+#else
+        (void)anchor;
+        return 0;
+#endif
+    }
+
+    /** Decodes the aligned StreamingPolicy displacement from the matched completion instruction. */
+    uintptr_t Fingerprints::DecodeStreamingPolicyOffset(uintptr_t anchor)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        std::array<unsigned char, 7> instruction{};
+        if (!MiniMapNative::ReadMemory(anchor, instruction.data(), instruction.size()) ||
+            instruction[0] != 0x48 || instruction[1] != 0x8B || instruction[2] != 0x8B)
+            return 0;
+        std::int32_t displacement = 0;
+        std::memcpy(&displacement, instruction.data() + 3, sizeof(displacement));
+        if (displacement <= 0 || displacement % static_cast<std::int32_t>(alignof(void*)) != 0)
+            return 0;
+        return static_cast<uintptr_t>(displacement);
+#else
+        (void)anchor;
+        return 0;
+#endif
+    }
+
+    /** Decodes the runtime-cell data displacement and validates its virtual bounds-call context. */
+    uintptr_t Fingerprints::DecodeRuntimeCellDataOffset(uintptr_t anchor)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        std::array<unsigned char, 41> instructionContext{};
+        if (!MiniMapNative::ReadMemory(anchor, instructionContext.data(), instructionContext.size()) ||
+            instructionContext[0] != 0x48 || instructionContext[1] != 0x8D ||
+            instructionContext[2] != 0x95 || instructionContext[7] != 0x48 ||
+            instructionContext[8] != 0x8B || instructionContext[9] != 0x8F ||
+            instructionContext[14] != 0x48 || instructionContext[15] != 0x8B ||
+            instructionContext[16] != 0x01 || instructionContext[17] != 0xFF ||
+            instructionContext[18] != 0x90 || instructionContext[23] != 0x44 ||
+            instructionContext[24] != 0x38 || instructionContext[25] != 0x25 ||
+            instructionContext[30] != 0x0F || instructionContext[31] != 0x10 ||
+            instructionContext[32] != 0x85 || instructionContext[37] != 0x48 ||
+            instructionContext[38] != 0x89 || instructionContext[39] != 0x7D ||
+            instructionContext[40] != 0x50)
+            return 0;
+        std::int32_t displacement = 0;
+        std::memcpy(&displacement, instructionContext.data() + 10, sizeof(displacement));
+        std::int32_t virtualCallDisplacement = 0;
+        std::memcpy(&virtualCallDisplacement, instructionContext.data() + 19,
+            sizeof(virtualCallDisplacement));
+        if (displacement <= 0 || displacement % static_cast<std::int32_t>(alignof(void*)) != 0 ||
+            virtualCallDisplacement <= 0 ||
+            virtualCallDisplacement % static_cast<std::int32_t>(alignof(void*)) != 0)
+            return 0;
+        return static_cast<uintptr_t>(displacement);
+#else
+        (void)anchor;
+        return 0;
+#endif
+    }
+
+    /** Reads only the validated instruction displacement during initialization, never in gameplay ticks. */
+    uintptr_t Fingerprints::DecodeLoadingSuspendedGlobal(uintptr_t anchor)
+    {
+#if defined(MODLOADER_CLIENT_BUILD)
+        std::array<unsigned char, 7> instruction{};
+        if (!MiniMapNative::ReadMemory(anchor, instruction.data(), instruction.size()) ||
+            instruction[0] != 0x48 || instruction[1] != 0x89 || instruction[2] != 0x05)
+            return 0;
+        std::int32_t displacement = 0;
+        std::memcpy(&displacement, instruction.data() + 3, sizeof(displacement));
+        const auto target = static_cast<uintptr_t>(static_cast<std::intptr_t>(anchor + 7) + displacement);
+        if (!MiniMapNative::IsMemoryRangeReadable(target, sizeof(void*), alignof(void*)))
+            return 0;
+        return target;
+#else
+        (void)anchor;
+        return 0;
+#endif
     }
 }

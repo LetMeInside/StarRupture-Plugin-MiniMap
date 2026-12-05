@@ -2,6 +2,9 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 
 #include "TerrainSource.h"
+#include "RegisteredTerrainSource.h"
+#include "TerrainChunks.h"
+#include "Native/TextureAccess.h"
 #include "TerrainProfile.h"
 #include "Map/Map.h"
 #include "Map/RuntimeFieldAccess.h"
@@ -286,6 +289,7 @@ namespace MiniMapTerrainSource
 
     void Shutdown()
     {
+        RegisteredTerrainSource::Clear();
         g_devSettings = nullptr;
         g_pluginSelfAvailable = false;
     }
@@ -691,8 +695,16 @@ namespace MiniMapTerrainSource
         outSourceTile.Texture =
             sourceTexture;
 
+        outSourceTile.NativeWorldOrigin = {
+            static_cast<double>(pivot->X) + static_cast<double>(gridY) * worldTileWidth,
+            static_cast<double>(pivot->Y) + static_cast<double>(gridX) * worldTileHeight};
+        outSourceTile.NativeWorldSize = {worldTileWidth, worldTileHeight};
+
         return true;
     }
+
+
+
 }
 
 #endif

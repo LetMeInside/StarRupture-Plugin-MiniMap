@@ -12,6 +12,10 @@ MiniMap is a client-side, display-only plugin for StarRupture. It reads live gam
 
 ## What's New in MiniMap
 
+### Forgotten Engine Terrain
+
+MiniMap automatically generates interior terrain maps for all five Forgotten Engine levels, including intermediate staircase landings and entrance areas such as the elevator, respawn room and connecting passage. It selects the map level as you move through the interior. While you are airborne, it keeps the previous floor visible and updates the selection when you land. The usual outdoor terrain remains available when you leave the interior.
+
 ### Building Visualization
 
 See recognizable top-down representations of your buildings on the minimap. Factory layouts and production facilities appear as building imagery, helping you relate the map to what you have constructed.
@@ -35,14 +39,6 @@ Customize the show/hide keybinding, mouse-wheel zoom modifier, zoom step, and op
 ### Automatic Menu Hiding
 
 MiniMap hides automatically while certain full-screen menus are open, keeping it out of the way while you use those screens.
-
-### Cached Building Imagery
-
-Automatic building discovery and cached imagery help MiniMap display your surroundings without starting the same image preparation from scratch each time. Initial processing can take longer in large bases; see Building Cache below.
-
-### Performance and Stability Improvements
-
-MiniMap includes improvements to building-image processing, caching, and resource handling to support smoother operation and stability.
 
 ## Map and Marker Behavior
 
@@ -70,15 +66,17 @@ Move or resize MiniMap through the ModLoader UI as you would any other plugin wi
 
 No save conversion, setup process, or manual map initialization is required.
 
-## Building Cache
+## Building and Terrain Caches
 
-MiniMap discovers buildings automatically and caches building imagery for reuse. The first visit to a large base can take longer while its buildings are processed, so imagery may take time to appear. Subsequent loading benefits from compatible cached data instead of preparing the same building imagery again.
+MiniMap discovers buildings automatically and caches building imagery for reuse. The first visit to a large base can take longer while its buildings are processed, so imagery may take time to appear. On later visits, MiniMap reuses compatible building images.
+
+MiniMap prepares the Forgotten Engine maps automatically after gameplay loads. Allow several tens of seconds on the first load while it generates the floors and saves the terrain images. The delay varies by system. Compatible cached maps are reused on subsequent loads. Upgrading from an older terrain-cache format can trigger automatic regeneration on the first gameplay load. Outdoor terrain images are also cached for reuse. The **Clear Cache on Startup/Exit** setting is off by default and takes effect at startup and safe shutdown.
 
 ## Screenshots
 
-![Aerial transport network with MiniMap showing nearby buildings and connections](Docs/Images/MiniMap-Aerial-Transport.jpg)
+![Forgotten Engine interior with MiniMap showing mapped terrain and markers](Docs/Images/MiniMap-Forgotten-Engine.jpg)
 
-![Elevated production facilities with their layout visible on MiniMap](Docs/Images/MiniMap-Elevated-Production.jpg)
+![Aerial transport network with MiniMap showing nearby buildings and connections](Docs/Images/MiniMap-Aerial-Transport.jpg)
 
 ![Close-up production facility with detailed building imagery on MiniMap](Docs/Images/MiniMap-Production-Closeup.jpg)
 
@@ -87,7 +85,7 @@ MiniMap discovers buildings automatically and caches building imagery for reuse.
 ## Requirements
 
 - StarRupture.
-- [AlienX Mod Loader](https://www.nexusmods.com/starrupture/mods/89).
+- [AlienX Mod Loader](https://www.nexusmods.com/starrupture/mods/89) 1.25.0 or newer (plugin interface 78 or newer).
 
 Download compatible releases of MiniMap and AlienX Mod Loader. Technical compatibility details are available in the documentation linked below.
 
@@ -125,7 +123,7 @@ Contributions are welcome subject to review. External copyrightable contribution
 
 ## Technical Documentation
 
-Developers and players seeking technical details can read the [Technical Documentation](Docs/README.md), including [Compatibility and Version Resolution](Docs/ModLoader/Compatibility-and-Version-Resolution.md).
+Developers and players seeking technical details can read the [Technical Documentation](Docs/README.md), including [Compatibility and Version Resolution](Docs/ModLoader/Compatibility-and-Version-Resolution.md), [Terrain Service Architecture](Docs/Architecture/Terrain-Service-Architecture.md), [Native Terrain Capture](Docs/Engine/Terrain-Capture.md), and [CacheRoot Architecture](Docs/Architecture/CacheRoot-Architecture.md).
 
 ## Reporting Issues
 
