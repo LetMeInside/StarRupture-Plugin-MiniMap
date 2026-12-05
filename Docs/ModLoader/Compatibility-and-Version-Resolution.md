@@ -33,6 +33,10 @@ Bootstrap resolves consumed reflected fields and class/element extents, checks t
 
 Resolution allows supported fields to move; it does not relax every native ABI requirement. Fixed query storage, required native layouts and other explicitly checked contracts still gate admission. Missing functions, rejected fields or incompatible extents cause initialization/admission failure. A successful pattern match alone is not proof that a native call's full ABI is compatible.
 
+Terrain capture and Building capture use typed NativeApi interfaces, including the required native RHI flush binding used before synchronous GPU readback waits. Capture readiness, RHI ordering and GPU completion have distinct checks. [Terrain Capture](../Engine/Terrain-Capture.md)
+
+MiniMap builds outside UnrealBuildTool. Introducing any additional Unreal Engine header dependency requires prior architecture review and explicit owner approval, including added includes in existing translation units and dependencies introduced by moving code into a new translation unit.
+
 ## Updating the Client SDK and generated map
 
 MiniMap tracks the latest upstream [StarRupture Plugin SDK](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK), its current Game-SDK submodule, and the latest default-branch `msantoro12/starrupture-ci` generator. None is pinned by this version-map procedure. After updating the SDK checkout and its submodule, regenerate from `Tools` using PowerShell 7 and Node.js:

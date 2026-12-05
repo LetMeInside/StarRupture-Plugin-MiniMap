@@ -8,7 +8,8 @@ These references cover StarRupture engine interfaces, MiniMap rendering and reso
 2. [Rendering and Asset Capture](Engine/Rendering-and-Asset-Capture.md) — Asset readiness, StaticMesh CPU data, scene capture, GPU readback, and resource lifetime.
 3. [Spline Payloads, Geometry, and Occlusion](Engine/Spline-Payloads-Geometry-and-Occlusion.md) — Native spline payload ABI and ownership, geometry conversion, category limitations, clipping, and render ordering.
 4. [Story-Item Identity and Collection State](Engine/Story-Item-Identity-and-Collection-State.md) — Story-object identity, placed actors, GUID relationships, collection status, read state, playback state, and save paths.
-5. [Terrain Acquisition and Cache Identity](Engine/Terrain-Acquisition-and-Cache-Identity.md) — Terrain source discovery, texture/BulkData access, BC1 decoding, cache identity and validation, and world-lifetime boundaries.
+5. [Terrain Acquisition and Cache Identity](Engine/Terrain-Acquisition-and-Cache-Identity.md) — Outdoor texture acquisition, terrain identity, and the sparse terrain cache v3 format.
+6. [Native Terrain Capture](Engine/Terrain-Capture.md) — Private-world streaming, orthographic rendering, Niagara preparation, GPU readback, and retirement.
 
 ## Lifecycle
 
@@ -17,13 +18,16 @@ These references cover StarRupture engine interfaces, MiniMap rendering and reso
 ## ModLoader
 
 - [Compatibility and Version Resolution](ModLoader/Compatibility-and-Version-Resolution.md) — Loader requirements, SDK and runtime build boundaries, version-map resolution, and Foundables GameState validation.
-- [Texture Publication](ModLoader/Texture-Publication.md) — AlienX interface-70 texture APIs, ownership, atlas publication, upload timing, and retirement semantics.
+- [Texture Publication](ModLoader/Texture-Publication.md) — Historical AlienX interface-70 texture research and current MiniMap texture ownership, publication and retirement. MiniMap requires interface 78 or newer.
 
 ## Architecture
 
 - [Map Service Architecture](Architecture/Map-Service-Architecture.md) — Current building acquisition, immutable Section publications, scheduling, GPU presentation, numerical images, and ownership in the MiniMap building layer.
 
-The Map service interfaces described here are internal C++ source contracts used by MiniMap. They are not an exported plugin ABI.
+- [Terrain Service Architecture](Architecture/Terrain-Service-Architecture.md) — Providers, logical pages, sparse images, composition, presentation and service lifetime.
+- [CacheRoot Architecture](Architecture/CacheRoot-Architecture.md) — Shared compatibility admission, cache-owner quiescence and exit clearing.
+
+MiniMap uses internal C++ service contracts and exposes a separate versioned Building Map ABI for external CPU-image consumers. See the [ABI declaration](../Src/Services/Map/Buildings/BuildingMapServiceABI.h).
 
 ## Evidence and version boundaries
 
