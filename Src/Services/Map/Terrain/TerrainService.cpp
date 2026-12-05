@@ -114,22 +114,20 @@ namespace Services::Map::Terrain
         return accepted;
     }
 
-    /** Routes one capture through the current gameplay generation and retained session owner. */
-    bool TerrainService::RequestPrivateCapture(const ITerrainDataProvider::CaptureDefinition& definition,
+    /** Submits one resolved batch pass to its private session and rechecks ownership after native entry. */
+    bool TerrainService::SubmitPrivateCapturePass(const ITerrainDataProvider::CaptureDefinition& definition,
         const char** rejectionReason, bool* deferred)
     {
         if (rejectionReason)
             *rejectionReason = nullptr;
         if (deferred)
             *deferred = false;
-        if (!session_ || !imageProcessing_ || imageProcessing_->IsBusy() || !privateStreaming_ ||
-            (privateCaptureBatch_.Status == CaptureBatchStatus::Running && !advancingCaptureBatch_))
+        if (!session_ || !imageProcessing_ || imageProcessing_->IsBusy() || !privateStreaming_)
         {
             if (rejectionReason)
                 *rejectionReason = "terrain-service-capture-admission-unavailable";
             return false;
         }
-        const bool batchSubmission = privateCaptureBatch_.Status == CaptureBatchStatus::Running;
         const auto batchContext = privateCaptureBatch_.Context;
         auto admittedDefinition = definition;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -138,18 +136,21 @@ namespace Services::Map::Terrain
         const bool accepted = privateStreaming_->RequestCapture(
             definition, session_->Generation, rejectionReason, deferred);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto* page = GetCurrentBatchPage();
+        const std::size_t pass = page ? privateCaptureBatch_.PassIndex + 1u : 1u;
+        const std::size_t passCount = page ? page->AdditionalPasses.size() + 1u : 1u;
         if (auto* log = MiniMap::Services::TryLog())
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                "MiniMap: private capture admission source=%s gameThreadCallMs=%.2f accepted=%u deferred=%u rejection=%s",
-                definition.Source.SourceId.c_str(),
+                "MiniMap: private capture admission source=%s pass=%zu/%zu gameThreadCallMs=%.2f accepted=%u deferred=%u rejection=%s",
+                definition.Source.SourceId.c_str(), pass, passCount,
                 std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - admissionStart).count(),
                 accepted ? 1u : 0u, deferred && *deferred ? 1u : 0u,
                 rejectionReason && *rejectionReason ? *rejectionReason : "none");
 #endif
         if (!accepted)
             return false;
-        if (batchSubmission && (privateCaptureBatch_.Status != CaptureBatchStatus::Running ||
-            !session_ || *session_ != batchContext)) return false;
+        if (privateCaptureBatch_.Status != CaptureBatchStatus::Running ||
+            !session_ || *session_ != batchContext) return false;
         privateCaptureDefinition_ = std::move(admittedDefinition);
         privateCaptureCacheResult_ = {};
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -548,9 +549,30 @@ namespace Services::Map::Terrain
             !definition.OriginalWorldPackage.empty() &&
             !definition.TargetGrids.empty() && definition.StreamingBounds.IsValid() &&
             Capture::TerrainImageCapture::IsGeometrySupported(definition) &&
-            CreateCaptureCacheIdentity(definition, identity) &&
+            ValidateAdditionalPasses(definition) && CreateCaptureCacheIdentity(definition, identity) &&
             Cache::TerrainCacheRecord::Describe(identity, metadata) &&
             Cache::TerrainCacheRecord::GetFilename(definition.Page, filename);
+    }
+
+    void TerrainService::ApplyAdditionalPass(ITerrainDataProvider::CaptureDefinition& definition,
+        const ITerrainDataProvider::CaptureDefinition::CapturePass& pass)
+    {
+        definition.CaptureBounds.Minimum.Z = pass.MinimumZ;
+        definition.CaptureBounds.Maximum.Z = pass.MaximumZ;
+        definition.InclusionBoxes = pass.InclusionBoxes;
+    }
+
+    bool TerrainService::ValidateAdditionalPasses(const ITerrainDataProvider::CaptureDefinition& definition)
+    {
+        if (definition.AdditionalPasses.empty()) return true;
+        auto nativeDefinition = definition;
+        nativeDefinition.AdditionalPasses.clear();
+        for (const auto& pass : definition.AdditionalPasses)
+        {
+            ApplyAdditionalPass(nativeDefinition, pass);
+            if (!Capture::TerrainImageCapture::IsGeometrySupported(nativeDefinition)) return false;
+        }
+        return true;
     }
 
     /** Applies the cache's existing ASCII case-insensitive Windows filename equivalence. */
@@ -768,21 +790,32 @@ namespace Services::Map::Terrain
             : reason);
     }
 
+    const ITerrainDataProvider::CaptureDefinition* TerrainService::GetCurrentBatchPage() const noexcept
+    {
+        const auto& batch = privateCaptureBatch_;
+        if (batch.Status != CaptureBatchStatus::Running ||
+            batch.NextMissingIndex >= batch.MissingDefinitionIndices.size())
+            return nullptr;
+        return &batch.Definitions[batch.MissingDefinitionIndices[batch.NextMissingIndex]];
+    }
+
     /** Submits one missing definition only after the preceding native capture has retired. */
     bool TerrainService::SubmitNextPrivateCapture()
     {
         if (imageProcessing_ && imageProcessing_->IsBusy())
             return true;
-        if (privateCaptureBatch_.NextMissingIndex >= privateCaptureBatch_.MissingDefinitionIndices.size())
+        const auto* page = GetCurrentBatchPage();
+        if (!page)
         {
             privateCaptureBatch_.Status = CaptureBatchStatus::Completed;
             privateCaptureBatch_.Phase = CaptureBatchPhase::Idle;
             RetirePrivateStreaming();
             return true;
         }
-        const auto definitionIndex =
-            privateCaptureBatch_.MissingDefinitionIndices[privateCaptureBatch_.NextMissingIndex];
-        const auto definition = privateCaptureBatch_.Definitions[definitionIndex];
+        auto definition = *page;
+        definition.AdditionalPasses.clear();
+        if (privateCaptureBatch_.PassIndex != 0)
+            ApplyAdditionalPass(definition, page->AdditionalPasses[privateCaptureBatch_.PassIndex - 1u]);
         const auto batchContext = privateCaptureBatch_.Context;
         bool accepted = false;
         bool deferred = false;
@@ -790,7 +823,7 @@ namespace Services::Map::Terrain
         try
         {
             advancingCaptureBatch_ = true;
-            accepted = RequestPrivateCapture(definition, &rejectionReason, &deferred);
+            accepted = SubmitPrivateCapturePass(definition, &rejectionReason, &deferred);
             advancingCaptureBatch_ = false;
         }
         catch (...)
@@ -856,6 +889,8 @@ namespace Services::Map::Terrain
                 privateCaptureBatch_.TotalImages);
         ++privateCaptureBatch_.CompletedImages;
         ++privateCaptureBatch_.NextMissingIndex;
+        privateCaptureBatch_.PassIndex = 0;
+        DiscardCapturePageWork();
         privateCaptureBatch_.Phase = CaptureBatchPhase::AwaitingCaptureRetirement;
     }
 
@@ -893,6 +928,7 @@ namespace Services::Map::Terrain
         privateCaptureBatch_.Status = CaptureBatchStatus::Failed;
         privateCaptureBatch_.Phase = CaptureBatchPhase::Idle;
         privateCaptureBatch_.PendingHooks = nullptr;
+        DiscardCapturePageWork();
         privateCaptureBatch_.Error = std::move(reason);
         if (cache.Status != CacheStatus::Unavailable || cache.Error)
             privateCaptureBatch_.Cache = cache;
@@ -913,6 +949,7 @@ namespace Services::Map::Terrain
         privateCaptureBatch_.Status = CaptureBatchStatus::Cancelled;
         privateCaptureBatch_.Phase = CaptureBatchPhase::Idle;
         privateCaptureBatch_.PendingHooks = nullptr;
+        DiscardCapturePageWork();
         privateCaptureBatch_.Error = std::move(reason);
         privateCaptureDefinition_.reset();
         if (auto* log = MiniMap::Services::TryLog())
@@ -951,7 +988,7 @@ namespace Services::Map::Terrain
         return left.Source.SourceId == right.Source.SourceId &&
             left.Source.ContentRevision == right.Source.ContentRevision && left.Page == right.Page &&
             HasSameCaptureResidency(left, right) &&
-            left.InclusionBoxes == right.InclusionBoxes &&
+            left.InclusionBoxes == right.InclusionBoxes && left.AdditionalPasses == right.AdditionalPasses &&
             leftCapture.Minimum.X == rightCapture.Minimum.X && leftCapture.Minimum.Y == rightCapture.Minimum.Y &&
             leftCapture.Minimum.Z == rightCapture.Minimum.Z && leftCapture.Maximum.X == rightCapture.Maximum.X &&
             leftCapture.Maximum.Y == rightCapture.Maximum.Y && leftCapture.Maximum.Z == rightCapture.Maximum.Z &&
@@ -1112,6 +1149,52 @@ namespace Services::Map::Terrain
                 "Terrain CPU processing job could not be created or admitted.");
     }
 
+    /** Creates one permit for the logical page and shares it with its worker jobs. */
+    std::shared_ptr<std::atomic_bool> TerrainService::GetPageStoreAdmission()
+    {
+        if (!privateCaptureBatch_.StoreAdmission)
+            privateCaptureBatch_.StoreAdmission = std::make_shared<std::atomic_bool>(true);
+        return privateCaptureBatch_.StoreAdmission;
+    }
+
+    /** Revokes a pending write and drops CPU composition at a logical page boundary. */
+    void TerrainService::DiscardCapturePageWork() noexcept
+    {
+        if (privateCaptureBatch_.StoreAdmission)
+            privateCaptureBatch_.StoreAdmission->store(false);
+        privateCaptureBatch_.StoreAdmission.reset();
+        privateCaptureBatch_.Composition.reset();
+    }
+
+    bool TerrainService::HandleIntermediatePass(std::size_t resultPass, bool succeeded,
+        const Cache::TerrainCacheIdentity& identity,
+        std::unique_ptr<Processing::TerrainCaptureComposition>& composition, std::string& error)
+    {
+        const auto* page = GetCurrentBatchPage();
+        const auto passIndex = page ? privateCaptureBatch_.PassIndex : 0u;
+        if (resultPass != passIndex)
+        {
+            error = "Terrain worker returned an unexpected pass.";
+            privateStreaming_->CompleteImageProcessing(nullptr, error);
+            return true;
+        }
+        if (!page || passIndex == page->AdditionalPasses.size())
+            return false;
+        if (!succeeded || !composition || !MatchesCaptureCacheIdentity(identity, *page) ||
+            !privateStreaming_->CompleteIntermediatePass())
+        {
+            if (error.empty())
+                error = "Terrain worker result did not complete the admitted intermediate pass.";
+            privateStreaming_->CompleteImageProcessing(nullptr, error);
+            return true;
+        }
+        privateCaptureBatch_.Composition = std::move(composition);
+        ++privateCaptureBatch_.PassIndex;
+        privateCaptureBatch_.Phase = CaptureBatchPhase::AwaitingCaptureRetirement;
+        privateCaptureDefinition_.reset();
+        return true;
+    }
+
     /** Copies stable request/cache/export values and admits one moved-pixel worker job. */
     bool TerrainService::TrySubmitImageProcessing(
         std::unique_ptr<std::uint16_t[]>&& pixels, std::size_t pixelCount,
@@ -1127,6 +1210,10 @@ namespace Services::Map::Terrain
             job.WorldId = session_->WorldId;
             job.Generation = session_->Generation;
             job.Definition = *privateCaptureDefinition_;
+            const auto* page = GetCurrentBatchPage();
+            job.PassIndex = page ? privateCaptureBatch_.PassIndex : 0u;
+            job.PassCount = page ? page->AdditionalPasses.size() + 1u : 1u;
+            job.StoreAdmission = GetPageStoreAdmission();
             CreateCaptureCacheIdentity(job.Definition, job.CacheIdentity);
             job.CapturePixels = std::move(pixels);
             job.CapturePixelCount = pixelCount;
@@ -1146,6 +1233,7 @@ namespace Services::Map::Terrain
             job.DispatchedAt = std::chrono::steady_clock::now();
 #endif
             const auto requestId = job.RequestId;
+            job.Composition = std::move(privateCaptureBatch_.Composition);
             if (!imageProcessing_->TrySubmit(std::move(job)))
                 return false;
             activeProcessingRequestId_ = requestId;
@@ -1162,47 +1250,42 @@ namespace Services::Map::Terrain
     /** Polls the completion slot and publishes only the admitted image for the current generation. */
     void TerrainService::AcceptCompletedImageProcessing()
     {
-        if (!imageProcessing_)
-            return;
+        if (!imageProcessing_) return;
         Processing::TerrainImageProcessing::Result result;
-        if (!imageProcessing_->TryTakeResult(result))
-            return;
+        if (!imageProcessing_->TryTakeResult(result)) return;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto acceptanceStart = std::chrono::steady_clock::now();
+#endif
+        if (!AcceptProcessingRequest(result.RequestId)) return;
+        if (!IsCurrentImageProcessing(result.WorldId, result.Generation)) return;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto sourceId = privateCaptureDefinition_->Source.SourceId;
+        const auto* page = GetCurrentBatchPage();
+        const auto passCount = page ? page->AdditionalPasses.size() + 1u : 1u;
+#endif
+        bool imageMatches = false;
+        if (!HandleIntermediatePass(result.PassIndex, !result.ProcessingFailed && !result.Image,
+            result.CacheIdentity, result.Composition, result.ProcessingError))
+        {
+            const auto& definition = *privateCaptureDefinition_;
+            imageMatches = result.Image && MatchesCaptureDefinition(*result.Image, definition);
+            const bool cacheIdentityMatches = MatchesCaptureCacheIdentity(result.CacheIdentity, definition);
+            if (!cacheIdentityMatches || (result.Image && !imageMatches))
+            {
+                result.Cache = {CacheStatus::InvalidInput};
+                result.ProcessingError = "Terrain worker result did not match its admitted capture identity.";
+            }
+            privateCaptureCacheResult_ = result.Cache;
+            const bool failed = result.ProcessingFailed || !imageMatches || !cacheIdentityMatches;
+            if (failed && result.ProcessingError.empty())
+                result.ProcessingError = "Terrain CPU image processing failed validation or conversion.";
+            privateStreaming_->CompleteImageProcessing(failed ? nullptr : result.Image,
+                failed ? result.ProcessingError : std::string{});
+        }
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const double completionToAcceptanceMs = std::chrono::duration<double, std::milli>(acceptanceStart - result.CompletedAt).count();
-#endif
-        const auto acceptedRequestId = activeProcessingRequestId_;
-        activeProcessingRequestId_ = 0;
-        if (result.RequestId != acceptedRequestId)
-        {
-            if (privateStreaming_ && privateStreaming_->GetCaptureResultStatus() ==
-                Capture::PrivateStreamingSession::CaptureResultStatus::Processing)
-                privateStreaming_->CompleteImageProcessing(nullptr,
-                    "Terrain CPU processing returned an unexpected request identity.");
-            return;
-        }
-        if (!IsCurrentImageProcessing(result.WorldId, result.Generation))
-            return;
-        const auto& definition = *privateCaptureDefinition_;
-        const bool imageMatches = result.Image && MatchesCaptureDefinition(*result.Image, definition);
-        const bool cacheIdentityMatches = MatchesCaptureCacheIdentity(result.CacheIdentity, definition);
-        if (!cacheIdentityMatches || (result.Image && !imageMatches))
-        {
-            result.Cache = {CacheStatus::InvalidInput};
-            result.ProcessingError = "Terrain worker result did not match its admitted capture identity.";
-        }
-        privateCaptureCacheResult_ = result.Cache;
-        const bool failed = result.ProcessingFailed || !imageMatches || !cacheIdentityMatches;
-        if (failed && result.ProcessingError.empty())
-            result.ProcessingError = "Terrain CPU image processing failed validation or conversion.";
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        const std::string failureReasonForLog = result.ProcessingError;
-#endif
-        privateStreaming_->CompleteImageProcessing(failed ? nullptr : result.Image,
-            failed ? std::move(result.ProcessingError) : std::string{});
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const double acceptanceMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - acceptanceStart).count();
-        LogImageProcessingResult(definition.Source.SourceId, failureReasonForLog,
+        LogImageProcessingResult(sourceId, result.PassIndex + 1u, passCount, result.ProcessingError,
             result.DiagnosticErrors, result.Timing.DispatchToStartMs, result.Timing.ConversionMs,
             result.Timing.InclusionMaskMs, result.Timing.OutputInitializationMs,
             result.Timing.MergedInclusionSpanCount,
@@ -1217,6 +1300,17 @@ namespace Services::Map::Terrain
 #endif
     }
 
+
+    /** Consumes the active request stamp and fails the current capture on an unexpected response. */
+    bool TerrainService::AcceptProcessingRequest(std::uint64_t requestId)
+    {
+        if (requestId == std::exchange(activeProcessingRequestId_, 0)) return true;
+        if (privateStreaming_ && privateStreaming_->GetCaptureResultStatus() ==
+            Capture::PrivateStreamingSession::CaptureResultStatus::Processing)
+            privateStreaming_->CompleteImageProcessing(nullptr,
+                "Terrain CPU processing returned an unexpected request identity.");
+        return false;
+    }
 
     /** Rejects obsolete or already-retired session work before examining its image/cache payload. */
     bool TerrainService::IsCurrentImageProcessing(const std::string& worldId,
@@ -1249,7 +1343,7 @@ namespace Services::Map::Terrain
     }
 
     /** Emits returned worker diagnostics from the game thread and separates worker time from blocking time. */
-    void TerrainService::LogImageProcessingResult(const std::string& sourceId,
+    void TerrainService::LogImageProcessingResult(const std::string& sourceId, std::size_t pass, std::size_t passCount,
         const std::string& processingError, const std::vector<std::string>& diagnosticErrors,
         double dispatchToStartMs,
         double conversionMs, double inclusionMaskMs, double outputInitializationMs,
@@ -1268,10 +1362,10 @@ namespace Services::Map::Terrain
             const auto payloadBytes = image ? image->GetOccupiedBytes().size() : 0u;
             const auto candidateChunks = image ? candidateChunkCount : 0u;
             MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
-                "MiniMap: terrain CPU processing source=%s gameThreadDispatchMs=%.2f workerStartDelayMs=%.2f halfFloatConversionDownsampleTransferMs=%.2f spanGenerationMergingMs=%.2f outputInitializationMs=%.2f mergedSpans=%zu includedPixels=%zu encodeSealMs=%.2f cpuProcessingMs=%.2f workerExecutionMs=%.2f completionToAcceptanceMs=%.2f gameThreadAcceptanceMs=%.2f admissionToWorkerCompletionMs=%.2f cachePersistenceMs=%.2f cacheLockWaitMs=%.2f cacheLockHeldWorkMs=%.2f cacheFileOperationMs=%.2f diagnosticExportMs=%.2f"
+                "MiniMap: terrain CPU processing source=%s pass=%zu/%zu gameThreadDispatchMs=%.2f workerStartDelayMs=%.2f halfFloatConversionDownsampleTransferMs=%.2f spanGenerationMergingMs=%.2f outputInitializationMs=%.2f mergedSpans=%zu includedPixels=%zu encodeSealMs=%.2f cpuProcessingMs=%.2f workerExecutionMs=%.2f completionToAcceptanceMs=%.2f gameThreadAcceptanceMs=%.2f admissionToWorkerCompletionMs=%.2f cachePersistenceMs=%.2f cacheLockWaitMs=%.2f cacheLockHeldWorkMs=%.2f cacheFileOperationMs=%.2f diagnosticExportMs=%.2f"
                 " logicalChunks=%zu candidateChunks=%zu omittedWithoutConversion=%zu omittedAfterExactBlack=%zu"
                 " occupiedChunks=%zu occupiedPayloadBytes=%zu",
-                sourceId.c_str(), dispatchMs, dispatchToStartMs, conversionMs, inclusionMaskMs,
+                sourceId.c_str(), pass, passCount, dispatchMs, dispatchToStartMs, conversionMs, inclusionMaskMs,
                 outputInitializationMs,
                 mergedSpanCount, includedPixelCount,
                 encodeAndSealMs, cpuProcessingMs, workerExecutionMs,
@@ -1281,12 +1375,12 @@ namespace Services::Map::Terrain
                 occupiedChunks, payloadBytes);
             if (!processingError.empty())
                 MiniMap::Services::Logf(*log, MiniMap::Services::Level::Error,
-                    "MiniMap: terrain CPU processing failed source=%s reason=%s",
-                    sourceId.c_str(), processingError.c_str());
+                    "MiniMap: terrain CPU processing failed source=%s pass=%zu/%zu reason=%s",
+                    sourceId.c_str(), pass, passCount, processingError.c_str());
             for (const auto& error : diagnosticErrors)
                 MiniMap::Services::Logf(*log, MiniMap::Services::Level::Warn,
-                    "MiniMap: terrain diagnostic export failed source=%s reason=%s",
-                    sourceId.c_str(), error.c_str());
+                    "MiniMap: terrain diagnostic failed source=%s pass=%zu/%zu reason=%s",
+                    sourceId.c_str(), pass, passCount, error.c_str());
         }
     }
 #endif

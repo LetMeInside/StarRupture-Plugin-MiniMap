@@ -1,4 +1,4 @@
-// Defines the accepted five-floor Forgotten Engine capture metadata outside the generic terrain service.
+// Defines the five Forgotten Engine pages and their approved capture passes.
 #include "ForgottenEngineCaptureConfiguration.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "SDK/Chimera_classes.hpp"
@@ -221,6 +221,13 @@ namespace MiniMapTerrainSource
         level2.InclusionBoxes.assign(kLevel2InclusionBoxes.begin(), kLevel2InclusionBoxes.end());
         auto level1 = CreateDefinition("ChimeraMain_ForgottenEngine1_Level1", 7468.0, 7740.0);
         level1.InclusionBoxes.assign(kLevel1InclusionBoxes.begin(), kLevel1InclusionBoxes.end());
+        level1.AdditionalPasses.push_back({7760.0, 8020.0, {
+            {{21970.9626756578, 436177.630177924}, {177.001953125, 189.208984375}, -0.249660971917379},
+            {{21632.3404753239, 436257.673542052}, {170.8984375, 85.44921875}, -0.249660971917379},
+            {{21005.4264021485, 436417.524606453}, {476.07421875, 207.51953125}, -0.249660971917379},
+            {{21225.4332186744, 436613.379174266}, {91.552734375, 36.62109375}, -0.249660971917379},
+            {{21347.3478964816, 437042.105827219}, {408.935546875, 408.935546875}, -0.249660971917379}
+        }});
         return {
             level5,
             level4,

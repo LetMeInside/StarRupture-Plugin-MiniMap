@@ -5,6 +5,7 @@
 #include "../Cache/TerrainCacheIdentity.h"
 #include "../ITerrainDataProvider.h"
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstddef>
 #include <condition_variable>
@@ -22,6 +23,25 @@ namespace Services::Map::Terrain::Cache { class TerrainFileCache; }
 
 namespace Services::Map::Terrain::Processing
 {
+    /** Holds only CPU-owned coverage and uncompressed tiles between passes of one logical page. */
+    struct TerrainCaptureComposition final
+    {
+        /** Identifies one half-open claimed run in registered image coordinates. */
+        struct Span final
+        {
+            std::uint32_t Y = 0;
+            std::uint32_t BeginX = 0;
+            std::uint32_t EndX = 0;
+        };
+        std::vector<Span> Coverage;
+        std::vector<std::vector<std::uint8_t>> Tiles;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        std::vector<Span> DiagnosticCoverage;
+        std::vector<std::uint8_t> DiagnosticRgb;
+        bool DiagnosticFailed = false;
+#endif
+    };
+
     /** Owns one worker thread and exchanges at most one terrain processing job and result.
      * Jobs own all CPU inputs; the cache pointer is borrowed from TerrainService and must outlive Stop.
      */
@@ -34,6 +54,10 @@ namespace Services::Map::Terrain::Processing
             std::uint64_t RequestId = 0;
             std::string WorldId;
             std::uint64_t Generation = 0;
+            std::size_t PassIndex = 0;
+            std::unique_ptr<TerrainCaptureComposition> Composition;
+            std::size_t PassCount = 1;
+            std::shared_ptr<std::atomic_bool> StoreAdmission;
             ITerrainDataProvider::CaptureDefinition Definition;
             Cache::TerrainCacheIdentity CacheIdentity;
             bool DiagnosticPathUnavailable = false;
@@ -81,12 +105,14 @@ namespace Services::Map::Terrain::Processing
             double GameThreadAcceptanceMs = 0.0;
         };
 
-        /** Owns one immutable output or a processing failure, exact cache result, and diagnostic outcomes. */
+        /** Carries an intermediate composition, a completed immutable page, or a processing failure. */
         struct Result final
         {
             std::uint64_t RequestId = 0;
             std::string WorldId;
             std::uint64_t Generation = 0;
+            std::size_t PassIndex = 0;
+            std::unique_ptr<TerrainCaptureComposition> Composition;
             Cache::TerrainCacheIdentity CacheIdentity;
             std::shared_ptr<const TerrainImage> Image;
             TerrainService::CacheResult Cache;
@@ -119,13 +145,7 @@ namespace Services::Map::Terrain::Processing
 
     private:
         static constexpr double kDepthIsolationRenderingRangeCm = 2097152.0;
-        /** Identifies one half-open included pixel run on a single image row. */
-        struct InclusionSpan final
-        {
-            std::uint32_t Y = 0;
-            std::uint32_t BeginX = 0;
-            std::uint32_t EndX = 0;
-        };
+        using InclusionSpan = TerrainCaptureComposition::Span;
 
         /** Holds one reusable chunk workspace and the final packed image under construction. */
         struct CaptureChunks final
@@ -153,6 +173,8 @@ namespace Services::Map::Terrain::Processing
         /** Converts one row band of chunks at a time in Y-major/X-minor order. */
         static bool ConvertCapturePixels(Job& job, Result& result, CaptureChunks& chunks,
             std::vector<std::uint8_t>& diagnosticRgb, std::uint32_t ratio, std::size_t channels);
+        /** Generates coverage and subtracts earlier claims before sample conversion. */
+        static bool PreparePassSpans(Job& job, Result& result, std::vector<InclusionSpan>& spans);
         /** Builds full row spans for unmasked output or the existing merged inclusion spans. */
         static bool BuildOutputSpans(const ITerrainDataProvider::CaptureDefinition& definition,
             std::uint32_t width, std::uint32_t height, std::vector<InclusionSpan>& spans,
@@ -160,7 +182,7 @@ namespace Services::Map::Terrain::Processing
         /** Initializes and converts only a chunk whose row band intersects its column range. */
         static void ConvertCaptureChunk(Job& job, Result& result, std::span<const InclusionSpan> spans,
             std::uint32_t left, std::uint32_t top, std::uint32_t ratio, std::size_t channels,
-            std::vector<std::uint8_t>& pixels);
+            std::vector<std::uint8_t>& pixels, bool retainPixels);
         /** Preserves established depth classification and clears RGB in the specified source range. */
         static void ApplySceneDepthFloorIsolation(Job& job, std::size_t first, std::size_t count);
         /** Validates HDR and depth layouts before any source sample access. */
@@ -172,7 +194,21 @@ namespace Services::Map::Terrain::Processing
         static double AverageFootprint(const std::uint16_t* source, std::uint32_t width,
             std::uint32_t ratio, double sampleWeight) noexcept;
         /** Appends only encoded chunks with visible RGB, updating the bitmap on success. */
-        static bool EncodePayload(TerrainImage::Encoding encoding, std::size_t index, CaptureChunks& chunks);
+        static bool EncodePayload(TerrainImage::Encoding encoding, std::size_t index,
+            std::span<const std::uint8_t> pixels, CaptureChunks& chunks);
+
+        /** Replaces a pass's spans with the portion it owns and records the union for subsequent passes. */
+        static void ClaimSpans(std::vector<InclusionSpan>& spans, std::vector<InclusionSpan>& coverage);
+        /** Orders spans by row and starting column for coverage union and subtraction. */
+        static bool SpanPrecedes(const InclusionSpan& left, const InclusionSpan& right) noexcept;
+        /** Merges sorted overlapping or touching spans in place. */
+        static void MergeSpans(std::vector<InclusionSpan>& spans);
+        /** Determines whether this capture completes the logical page. */
+        static bool IsFinalPass(const Job& job) noexcept;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Accumulates opt-in capture-resolution diagnostic pixels using the same coverage precedence. */
+        static void AccumulateCaptureDiagnostic(Job& job, Result& result) noexcept;
+#endif
 
         /** Decodes one IEEE binary16 sample with the same finite-value handling as the prior readback. */
         static float DecodeHalfFloat(std::uint16_t sample) noexcept;

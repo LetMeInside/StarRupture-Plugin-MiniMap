@@ -12,6 +12,7 @@
 #include <cstring>
 #include <exception>
 #include <limits>
+#include <iterator>
 #include <stdexcept>
 #include <utility>
 
@@ -125,6 +126,7 @@ namespace Services::Map::Terrain::Processing
                 result.RequestId = job->RequestId;
                 result.WorldId = std::move(job->WorldId);
                 result.Generation = job->Generation;
+                result.PassIndex = job->PassIndex;
                 result.CacheIdentity = std::move(job->CacheIdentity);
                 result.ProcessingFailed = true;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -172,6 +174,7 @@ namespace Services::Map::Terrain::Processing
         Result result;
         result.RequestId = job.RequestId;
         result.Generation = job.Generation;
+        result.PassIndex = job.PassIndex;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto workerStart = std::chrono::steady_clock::now();
         result.Timing.DispatchToStartMs = ElapsedMilliseconds(workerStart - job.DispatchedAt);
@@ -186,7 +189,7 @@ namespace Services::Map::Terrain::Processing
         try
         {
             result.Image = CreateImage(job, result, diagnosticRgb);
-            if (!result.Image)
+            if (!result.Image && !result.Composition)
             {
                 result.ProcessingFailed = true;
                 result.ProcessingError = "Terrain image conversion, masking or encoding rejected its input.";
@@ -204,7 +207,8 @@ namespace Services::Map::Terrain::Processing
         }
         PersistImage(job, result);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (result.Image && job.ExportDiagnostics)
+        if (result.Image && job.ExportDiagnostics &&
+            (!job.StoreAdmission || result.Cache.Status != TerrainService::CacheStatus::Unavailable))
         {
             const auto exportStart = std::chrono::steady_clock::now();
             std::vector<std::uint8_t> diagnosticRows;
@@ -224,17 +228,39 @@ namespace Services::Map::Terrain::Processing
     {
         std::uint32_t ratio = 0;
         std::size_t channels = 0;
-        if (!ValidateCapturePixelLayout(job, ratio, channels)) return nullptr;
+        if (!ValidateCapturePixelLayout(job, ratio, channels) || job.PassIndex >= job.PassCount ||
+            (job.PassIndex != 0 && !job.Composition))
+            return nullptr;
+        const bool finalPass = IsFinalPass(job);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        PrepareDiagnosticRgb(job, result, diagnosticRgb);
+        if (finalPass) PrepareDiagnosticRgb(job, result, diagnosticRgb);
         const auto processingStart = std::chrono::steady_clock::now();
 #endif
         const auto& definition = job.Definition;
         const auto chunkCount = static_cast<std::size_t>(definition.WidthPixels / TerrainImage::ChunkDimension) *
             (definition.HeightPixels / TerrainImage::ChunkDimension);
         CaptureChunks chunks;
-        chunks.Occupancy.resize((chunkCount + 7u) / 8u);
+        if (finalPass)
+            chunks.Occupancy.resize((chunkCount + 7u) / 8u);
+        if (!finalPass && !job.Composition)
+        {
+            job.Composition = std::make_unique<TerrainCaptureComposition>();
+            job.Composition->Tiles.resize(chunkCount);
+        }
         if (!ConvertCapturePixels(job, result, chunks, diagnosticRgb, ratio, channels)) return nullptr;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (job.Composition && job.ExportDiagnostics && job.RetainPreCompressionPixels &&
+            job.Definition.CaptureWidthPixels != definition.WidthPixels)
+            AccumulateCaptureDiagnostic(job, result);
+#endif
+        if (!finalPass)
+        {
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            result.Timing.CpuProcessingMs = ElapsedMilliseconds(std::chrono::steady_clock::now() - processingStart);
+#endif
+            result.Composition = std::move(job.Composition);
+            return nullptr;
+        }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto sealStart = std::chrono::steady_clock::now();
 #endif
@@ -254,15 +280,11 @@ namespace Services::Map::Terrain::Processing
     {
         const auto& definition = job.Definition;
         std::vector<InclusionSpan> spans;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        const auto spanStart = std::chrono::steady_clock::now();
-        if (!BuildOutputSpans(definition, definition.WidthPixels, definition.HeightPixels, spans,
-            &result.Timing.MergedInclusionSpanCount, &result.Timing.IncludedPixelCount)) return false;
-        result.Timing.InclusionMaskMs = ElapsedMilliseconds(std::chrono::steady_clock::now() - spanStart);
-#else
+        if (!PreparePassSpans(job, result, spans)) return false;
+#if !MINIMAP_DEVELOPMENT_DIAGNOSTICS
         static_cast<void>(diagnosticRgb);
-        if (!BuildOutputSpans(definition, definition.WidthPixels, definition.HeightPixels, spans)) return false;
 #endif
+        const bool finalPass = IsFinalPass(job);
         constexpr auto dimension = TerrainImage::ChunkDimension;
         const auto allSpans = std::span<const InclusionSpan>(spans);
         std::size_t rowBegin = 0;
@@ -275,20 +297,47 @@ namespace Services::Map::Terrain::Processing
             const auto band = allSpans.subspan(rowBegin, rowEnd - rowBegin);
             for (std::uint32_t left = 0; left < definition.WidthPixels; left += dimension, ++index)
             {
-                ConvertCaptureChunk(job, result, band, left, top, ratio, channels, chunks.Pixels);
-                if (chunks.Pixels.empty()) continue;
+                auto& pixels = job.Composition ? job.Composition->Tiles[index] : chunks.Pixels;
+                ConvertCaptureChunk(job, result, band, left, top, ratio, channels, pixels, bool(job.Composition));
+                if (!finalPass || pixels.empty()) continue;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
                 ++result.Timing.CandidateChunkCount;
                 if (!diagnosticRgb.empty())
-                    CopyDiagnosticChunk(chunks.Pixels, definition.WidthPixels, left, top, diagnosticRgb);
+                    CopyDiagnosticChunk(pixels, definition.WidthPixels, left, top, diagnosticRgb);
                 const auto encodeStart = std::chrono::steady_clock::now();
 #endif
-                if (!EncodePayload(definition.OutputEncoding, index, chunks)) return false;
+                if (!EncodePayload(definition.OutputEncoding, index, pixels, chunks)) return false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
                 result.Timing.EncodeAndSealMs += ElapsedMilliseconds(std::chrono::steady_clock::now() - encodeStart);
 #endif
             }
             rowBegin = rowEnd;
+        }
+        return true;
+    }
+
+    bool TerrainImageProcessing::PreparePassSpans(Job& job, Result& result,
+        std::vector<InclusionSpan>& spans)
+    {
+        const auto& definition = job.Definition;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        const auto spanStart = std::chrono::steady_clock::now();
+        if (!BuildOutputSpans(definition, definition.WidthPixels, definition.HeightPixels, spans,
+            &result.Timing.MergedInclusionSpanCount, &result.Timing.IncludedPixelCount)) return false;
+        result.Timing.InclusionMaskMs = ElapsedMilliseconds(std::chrono::steady_clock::now() - spanStart);
+#else
+        static_cast<void>(result);
+        if (!BuildOutputSpans(definition, definition.WidthPixels, definition.HeightPixels, spans)) return false;
+#endif
+        if (job.Composition)
+        {
+            ClaimSpans(spans, job.Composition->Coverage);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            result.Timing.MergedInclusionSpanCount = job.Composition->Coverage.size();
+            result.Timing.IncludedPixelCount = 0;
+            for (const auto& span : job.Composition->Coverage)
+                result.Timing.IncludedPixelCount += span.EndX - span.BeginX;
+#endif
         }
         return true;
     }
@@ -308,7 +357,7 @@ namespace Services::Map::Terrain::Processing
 
     void TerrainImageProcessing::ConvertCaptureChunk(Job& job, Result& result, std::span<const InclusionSpan> spans,
         std::uint32_t left, std::uint32_t top, std::uint32_t ratio, std::size_t channels,
-        std::vector<std::uint8_t>& pixels)
+        std::vector<std::uint8_t>& pixels, bool retainPixels)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         const auto conversionStart = std::chrono::steady_clock::now();
@@ -317,7 +366,7 @@ namespace Services::Map::Terrain::Processing
         static_cast<void>(result);
 #endif
         constexpr auto dimension = TerrainImage::ChunkDimension;
-        pixels.clear();
+        if (!retainPixels) pixels.clear();
         for (const auto& span : spans)
         {
             const auto begin = (std::max)(left, span.BeginX);
@@ -477,6 +526,70 @@ namespace Services::Map::Terrain::Processing
         return std::isfinite(value) ? value : 0.0f;
     }
 
+    bool TerrainImageProcessing::IsFinalPass(const Job& job) noexcept
+    {
+        return job.PassIndex + 1u == job.PassCount;
+    }
+
+    bool TerrainImageProcessing::SpanPrecedes(const InclusionSpan& left, const InclusionSpan& right) noexcept
+    {
+        return left.Y < right.Y || (left.Y == right.Y && left.BeginX < right.BeginX);
+    }
+
+    void TerrainImageProcessing::MergeSpans(std::vector<InclusionSpan>& spans)
+    {
+        std::size_t mergedCount = 0;
+        for (const auto& span : spans)
+        {
+            if (mergedCount != 0 && spans[mergedCount - 1u].Y == span.Y &&
+                span.BeginX <= spans[mergedCount - 1u].EndX)
+            {
+                spans[mergedCount - 1u].EndX = (std::max)(spans[mergedCount - 1u].EndX, span.EndX);
+                continue;
+            }
+            spans[mergedCount++] = span;
+        }
+        spans.resize(mergedCount);
+    }
+
+    void TerrainImageProcessing::ClaimSpans(std::vector<InclusionSpan>& spans,
+        std::vector<InclusionSpan>& coverage)
+    {
+        if (coverage.empty())
+        {
+            coverage = spans;
+            return;
+        }
+        std::vector<InclusionSpan> uncovered;
+        auto previous = coverage.begin();
+        for (const auto& span : spans)
+        {
+            while (previous != coverage.end() && (previous->Y < span.Y ||
+                (previous->Y == span.Y && previous->EndX <= span.BeginX)))
+                ++previous;
+            auto begin = span.BeginX;
+            for (auto part = previous; part != coverage.end() && part->Y == span.Y &&
+                part->BeginX < span.EndX && begin < span.EndX; ++part)
+            {
+                if (begin < part->BeginX)
+                    uncovered.push_back({span.Y, begin, part->BeginX});
+                begin = (std::max)(begin, part->EndX);
+            }
+            if (begin < span.EndX)
+                uncovered.push_back({span.Y, begin, span.EndX});
+        }
+        if (!uncovered.empty())
+        {
+            std::vector<InclusionSpan> united;
+            united.reserve(coverage.size() + uncovered.size());
+            std::merge(coverage.begin(), coverage.end(), uncovered.begin(), uncovered.end(),
+                std::back_inserter(united), SpanPrecedes);
+            MergeSpans(united);
+            coverage = std::move(united);
+        }
+        spans = std::move(uncovered);
+    }
+
     /** Builds and merges the exact pixel-center union without a dense coverage image. */
     bool TerrainImageProcessing::GenerateInclusionSpans(std::uint32_t width, std::uint32_t height,
         const TerrainImage::Registration& registration,
@@ -497,27 +610,13 @@ namespace Services::Map::Terrain::Processing
             if (!MarkInclusionBox(box, registration, width, height, spans))
                 return false;
         }
-        std::sort(spans.begin(), spans.end(), [](const InclusionSpan& left, const InclusionSpan& right)
-        {
-            return left.Y < right.Y || (left.Y == right.Y && left.BeginX < right.BeginX);
-        });
-        std::size_t mergedCount = 0;
-        for (const auto& span : spans)
-        {
-            if (mergedCount != 0 && spans[mergedCount - 1u].Y == span.Y &&
-                span.BeginX <= spans[mergedCount - 1u].EndX)
-            {
-                spans[mergedCount - 1u].EndX = (std::max)(spans[mergedCount - 1u].EndX, span.EndX);
-                continue;
-            }
-            spans[mergedCount++] = span;
-        }
-        spans.resize(mergedCount);
+        std::sort(spans.begin(), spans.end(), SpanPrecedes);
+        MergeSpans(spans);
         std::size_t includedPixels = 0;
         for (const auto& span : spans)
             includedPixels += span.EndX - span.BeginX;
         if (mergedSpanCount)
-            *mergedSpanCount = mergedCount;
+            *mergedSpanCount = spans.size();
         if (includedPixelCount)
             *includedPixelCount = includedPixels;
         return true;
@@ -700,13 +799,13 @@ namespace Services::Map::Terrain::Processing
     }
 
     bool TerrainImageProcessing::EncodePayload(TerrainImage::Encoding encoding, std::size_t index,
-        CaptureChunks& chunks)
+        std::span<const std::uint8_t> pixels, CaptureChunks& chunks)
     {
-        auto payload = std::span<const std::uint8_t>(chunks.Pixels);
+        auto payload = pixels;
         if (encoding == TerrainImage::Encoding::Bc1)
         {
             constexpr auto dimension = TerrainImage::ChunkDimension;
-            if (!TerrainBc1Codec::EncodeRgb(chunks.Pixels, dimension, dimension, dimension * 3u, chunks.EncodedBc1))
+            if (!TerrainBc1Codec::EncodeRgb(pixels, dimension, dimension, dimension * 3u, chunks.EncodedBc1))
                 return false;
             payload = chunks.EncodedBc1;
             if (TerrainBc1Codec::IsOpaqueBlack(payload)) return true;
@@ -748,14 +847,14 @@ namespace Services::Map::Terrain::Processing
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             Cache::TerrainFileCache::StoreTiming timing;
             const auto start = std::chrono::steady_clock::now();
-            result.Cache = job.FileCache->StorePage(job.CacheIdentity, *result.Image, nullptr,
+            result.Cache = job.FileCache->StorePage(job.CacheIdentity, *result.Image, nullptr, job.StoreAdmission.get(),
                 &timing);
             result.Timing.CachePersistenceMs = ElapsedMilliseconds(std::chrono::steady_clock::now() - start);
             result.Timing.CacheLockWaitMs = timing.LockWaitMs;
             result.Timing.CacheLockHeldWorkMs = timing.LockHeldWorkMs;
             result.Timing.CacheFileOperationMs = timing.FileOperationMs;
 #else
-            result.Cache = job.FileCache->StorePage(job.CacheIdentity, *result.Image, nullptr);
+            result.Cache = job.FileCache->StorePage(job.CacheIdentity, *result.Image, nullptr, job.StoreAdmission.get());
 #endif
         }
         catch (...)
@@ -765,6 +864,33 @@ namespace Services::Map::Terrain::Processing
     }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    void TerrainImageProcessing::AccumulateCaptureDiagnostic(Job& job, Result& result) noexcept
+    {
+        auto& composition = *job.Composition;
+        if (composition.DiagnosticFailed) return;
+        try
+        {
+            const auto width = job.Definition.CaptureWidthPixels;
+            const auto height = job.Definition.CaptureHeightPixels;
+            std::vector<InclusionSpan> spans;
+            if (!BuildOutputSpans(job.Definition, width, height, spans))
+                throw std::runtime_error("invalid composition diagnostic mask");
+            ClaimSpans(spans, composition.DiagnosticCoverage);
+            if (composition.DiagnosticRgb.empty())
+                composition.DiagnosticRgb.resize(static_cast<std::size_t>(width) * height * 3u);
+            for (const auto& span : spans)
+            {
+                const auto offset = (static_cast<std::size_t>(span.Y) * width + span.BeginX) * 3u;
+                ConvertCaptureSpan(job, span, 1u, 3u, composition.DiagnosticRgb.data() + offset);
+            }
+        }
+        catch (...)
+        {
+            composition.DiagnosticFailed = true;
+            RecordDiagnosticError(result, "composed capture-resolution diagnostic failed");
+        }
+    }
+
     void TerrainImageProcessing::PrepareDiagnosticRgb(const Job& job, Result& result,
         std::vector<std::uint8_t>& rgb)
     {
@@ -813,7 +939,16 @@ namespace Services::Map::Terrain::Processing
             if (!finalRgb.empty() && !WriteRgbPng(job.DiagnosticsDirectory / (job.DiagnosticBaseName + L".png"), finalRgb,
                 image.GetWidthPixels(), image.GetHeightPixels()))
                 RecordDiagnosticError(result, "final pre-compression PNG export failed");
-            ExportCaptureResolution(job, result);
+            if (!job.Composition)
+                ExportCaptureResolution(job, result);
+            else if (job.Composition->DiagnosticFailed)
+                RecordDiagnosticError(result, "composed capture-resolution PNG unavailable");
+            else if (!WriteRgbPng(job.DiagnosticsDirectory / (job.DiagnosticBaseName + L"_CaptureResolution.png"),
+                    job.Definition.CaptureWidthPixels == image.GetWidthPixels() ?
+                        finalRgb : std::span<const std::uint8_t>(job.Composition->DiagnosticRgb),
+                    job.Definition.CaptureWidthPixels,
+                    job.Definition.CaptureHeightPixels))
+                RecordDiagnosticError(result, "composed capture-resolution PNG export failed");
         }
         catch (...)
         {

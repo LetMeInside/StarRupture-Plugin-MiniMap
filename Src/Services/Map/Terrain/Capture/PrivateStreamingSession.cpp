@@ -394,6 +394,14 @@ namespace Services::Map::Terrain::Capture
         return true;
     }
 
+    bool PrivateStreamingSession::CompleteIntermediatePass() noexcept
+    {
+        if (retirementRequested_ || captureResultStatus_ != CaptureResultStatus::Processing)
+            return false;
+        captureResultStatus_ = CaptureResultStatus::Completed;
+        return true;
+    }
+
     /** Advances the borrowed capture only after its existing deferred-work gates have completed. */
     void PrivateStreamingSession::AdvanceCapture()
     {

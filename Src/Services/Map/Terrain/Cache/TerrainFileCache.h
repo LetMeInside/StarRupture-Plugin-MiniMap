@@ -3,6 +3,7 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "../TerrainService.h"
 #include "TerrainCacheIdentity.h"
+#include <atomic>
 #include <filesystem>
 #include <mutex>
 
@@ -86,10 +87,10 @@ namespace Services::Map::Terrain::Cache
         /** Validates occupied tiles through one open record, retaining no page pixels. */
         TerrainService::CacheResult CheckPage(const TerrainCacheIdentity& key,
             const TerrainService::CacheTrace* trace) const;
-        /** Holds instance exclusion through temporary cleanup/publication; rejects writes if closed. */
+        /** Holds file exclusion through replacement and optionally claims a cancellable complete-page store. */
         TerrainService::CacheResult StorePage(const TerrainCacheIdentity& key,
-            const TerrainImage& image,
-        const TerrainService::CacheTrace* trace
+            const TerrainImage& image, const TerrainService::CacheTrace* trace,
+            std::atomic_bool* admission = nullptr
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             , StoreTiming* timing = nullptr
 #endif

@@ -155,7 +155,8 @@ namespace Services::Map::Terrain::Cache
     /** Validates complete source bytes before any directory creation, preserving the original write contract. */
     TerrainService::CacheResult TerrainFileCache::StorePage(const TerrainCacheIdentity& key,
         const TerrainImage& image,
-        const TerrainService::CacheTrace* trace
+        const TerrainService::CacheTrace* trace,
+        std::atomic_bool* admission
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         , StoreTiming* timing
 #endif
@@ -182,6 +183,8 @@ namespace Services::Map::Terrain::Cache
             if (status != Status::Hit) return {status};
             std::filesystem::path file;
             if (!GetFilePath(directory, key.Page, file)) return {Status::InvalidInput};
+            // The first successful claim starts the complete-page store under file exclusion.
+            if (admission && !admission->exchange(false)) return {};
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             const auto fileStart = std::chrono::steady_clock::now();
             const auto result = WriteFile(file, metadata, image);

@@ -1,6 +1,7 @@
 // Owns terrain registrations, physical selection, explicitly advanced acquisition and encoded CPU image delivery.
 // Client builds also route opaque capture requests through the retained private streaming session.
 #pragma once
+#include <atomic>
 #include <chrono>
 
 #include "ITerrainDataProvider.h"
@@ -27,7 +28,7 @@ namespace Services::Map::Terrain
 {
     namespace Cache { class TerrainFileCache; struct TerrainCacheIdentity; }
     namespace Acquisition { class TerrainImageAcquisition; }
-    namespace Processing { class TerrainImageProcessing; }
+    namespace Processing { class TerrainImageProcessing; struct TerrainCaptureComposition; }
     /** Coordinates registrations and acquisition on one serialized calling thread, with application-scoped cache configuration.
      * Cache IO, clearing and close/drain use independent per-cache exclusion; configuration requires quiescent startup.
      * External provider calls may reenter session/selection/request invalidation. Destruction requires
@@ -160,9 +161,6 @@ namespace Services::Map::Terrain
          */
         bool RequestPrivateStreaming(const ITerrainDataProvider::CaptureDefinition& definition, SDK::UWorld* gameplayWorld,
             MiniMap::Services::INativeHooks& hooks, std::string* rejectionReason = nullptr);
-        /** Admits one image without exposing its private UWorld; reports condition-specific rejection or guard deferral. */
-        bool RequestPrivateCapture(const ITerrainDataProvider::CaptureDefinition& definition,
-            const char** rejectionReason = nullptr, bool* deferred = nullptr);
         /** Transfers completed immutable output after one cache attempt; cache failure does not discard the image. */
         std::shared_ptr<const TerrainImage> TakePrivateCaptureImage();
         /** Reports the last capture outcome independently of private native retirement progress. */
@@ -480,6 +478,9 @@ namespace Services::Map::Terrain
             std::vector<ITerrainDataProvider::CaptureDefinition> Definitions;
             std::vector<std::size_t> MissingDefinitionIndices;
             std::size_t NextMissingIndex = 0;
+            std::size_t PassIndex = 0;
+            std::unique_ptr<Processing::TerrainCaptureComposition> Composition;
+            std::shared_ptr<std::atomic_bool> StoreAdmission;
             std::size_t CompletedImages = 0;
             std::size_t TotalImages = 0;
             std::size_t MissingCacheImages = 0;
@@ -492,6 +493,22 @@ namespace Services::Map::Terrain
             MiniMap::Services::INativeHooks* PendingHooks = nullptr;
             bool OwnsStreamingSession = false;
         };
+        /** Borrows the current logical page while its batch remains active. */
+        const ITerrainDataProvider::CaptureDefinition* GetCurrentBatchPage() const noexcept;
+        /** Applies one additional slab and mask, leaving inherited page settings intact. */
+        static void ApplyAdditionalPass(ITerrainDataProvider::CaptureDefinition& definition,
+            const ITerrainDataProvider::CaptureDefinition::CapturePass& pass);
+        /** Validates all additional orthographic slabs with the same geometry gate as pass zero. */
+        static bool ValidateAdditionalPasses(const ITerrainDataProvider::CaptureDefinition& definition);
+
+        /** Returns the logical page's write permit, creating it on first worker admission. */
+        std::shared_ptr<std::atomic_bool> GetPageStoreAdmission();
+        /** Revokes pending page persistence and releases any retained CPU composition. */
+        void DiscardCapturePageWork() noexcept;
+        /** Completes a nonfinal pass or rejects unexpected pass evidence; false leaves final image handling to the caller. */
+        bool HandleIntermediatePass(std::size_t resultPass, bool succeeded, const Cache::TerrainCacheIdentity& identity,
+            std::unique_ptr<Processing::TerrainCaptureComposition>& composition, std::string& error);
+
         /** Validates every output, page filename and shared residency contract before native work. */
         bool ValidatePrivateCaptureBatch(
             const std::vector<ITerrainDataProvider::CaptureDefinition>& definitions,
@@ -535,6 +552,8 @@ namespace Services::Map::Terrain
             std::unique_ptr<float[]>&& sceneDepthPixels, std::size_t sceneDepthPixelCount);
         /** Accepts a worker result only when its request and gameplay generation are still current. */
         void AcceptCompletedImageProcessing();
+        /** Consumes the active worker request identity and rejects an unexpected result. */
+        bool AcceptProcessingRequest(std::uint64_t requestId);
         /** Confirms one pending service capture still belongs to the worker's returned session identity. */
         bool IsCurrentImageProcessing(const std::string& worldId, std::uint64_t generation) const noexcept;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -548,7 +567,7 @@ namespace Services::Map::Terrain
         /** Records only the existing cache-mutex wait boundary without logging from the cache callback. */
         static void ObserveCacheLockWait(void* context, CacheActivity activity, bool entering) noexcept;
         /** Logs worker measurements and outcomes only from the game-thread acceptance path. */
-        void LogImageProcessingResult(const std::string& sourceId,
+        void LogImageProcessingResult(const std::string& sourceId, std::size_t pass, std::size_t passCount,
             const std::string& processingError, const std::vector<std::string>& diagnosticErrors,
             double dispatchToStartMs,
             double conversionMs, double inclusionMaskMs, double outputInitializationMs,
@@ -562,6 +581,9 @@ namespace Services::Map::Terrain
 #endif
         /** Submits exactly the next missing image after positive residency and prior capture retirement. */
         bool SubmitNextPrivateCapture();
+        /** Submits the scheduler's resolved native view and reports rejection or temporary deferral. */
+        bool SubmitPrivateCapturePass(const ITerrainDataProvider::CaptureDefinition& definition,
+            const char** rejectionReason, bool* deferred);
         /** Consumes one completed image, preserves a failed-write result, and waits for native retirement. */
         void ConsumePrivateCaptureBatchImage();
         /** Completes the collection after the last capture retires, or submits the next missing definition. */

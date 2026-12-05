@@ -161,6 +161,17 @@ namespace Services::Map::Terrain
                 }
             };
 
+            /** Adds an ordered slab and XY ownership to the same registered output; empty boxes own the full image. */
+            struct CapturePass
+            {
+                double MinimumZ = 0.0;
+                double MaximumZ = 0.0;
+                std::vector<InclusionBox> InclusionBoxes;
+
+                /** Compares pass geometry for in-session output matching. */
+                bool operator==(const CapturePass&) const = default;
+            };
+
             /** Supplies native exposure inputs from the game integration to the generic capture owner. */
             struct ExposureConfiguration
             {
@@ -211,6 +222,8 @@ namespace Services::Map::Terrain
             bool IsolateFloorBySceneDepth = false;
             // Empty preserves the current unmasked capture; otherwise pixels use the boxes' world-space union.
             std::vector<InclusionBox> InclusionBoxes;
+            /** Later passes inherit shared settings and contribute only outside earlier passes' coverage. */
+            std::vector<CapturePass> AdditionalPasses;
         };
 
         /** Owns copied source metadata and exactly one acquisition kind; monostate means unavailable. */

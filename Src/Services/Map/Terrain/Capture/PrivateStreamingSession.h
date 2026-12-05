@@ -64,6 +64,8 @@ namespace Services::Map::Terrain::Capture
         std::unique_ptr<float[]> TakeProcessingDepthPixels(std::size_t& pixelCount) noexcept;
         /** Publishes one worker result while this admitted capture remains eligible. */
         bool CompleteImageProcessing(std::shared_ptr<const TerrainImage> image, std::string failureReason);
+        /** Acknowledges CPU completion of a pass whose pixels stay in the batch, without issuing an image. */
+        bool CompleteIntermediatePass() noexcept;
         /** Transfers completed immutable image ownership while capture issuance remains open. */
         std::shared_ptr<const TerrainImage> TakeCompletedImage();
         /** Reports pending work, available output, completed delivery or terminal capture failure. */
