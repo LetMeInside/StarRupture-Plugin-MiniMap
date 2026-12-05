@@ -1,0 +1,66 @@
+[b]Stop opening the full map just to work out where you are.[/b]
+
+MiniMap adds a persistent, resizable HUD map showing nearby terrain, your direction of travel, exploration progress, and important markers while you explore or work on your factory.
+
+[center][youtube]YOeobJEK2S4[/youtube][/center]
+
+[b][size=4]Forgotten Engine Terrain[/size][/b]
+
+MiniMap automatically generates interior terrain maps for all five Forgotten Engine levels. It selects the floor as you move through the interior and maps intermediate staircase landings and entrance areas, including the elevator, respawn room, and connecting passage. While you are airborne, MiniMap keeps the previous floor visible and updates the selection when you land. The usual outdoor terrain remains available when you leave the interior.
+
+[b][size=4]Buildings and Transport Networks[/size][/b]
+
+See recognizable top-down representations of your buildings, factory layouts, and production facilities. Walkways, drone rails, and ziplines appear alongside buildings, with layering to keep overlapping structures and connections readable.
+
+[center][img]https://raw.githubusercontent.com/{{REPO}}/{{TAG}}/Docs/Images/MiniMap-Aerial-Transport.jpg[/img][/center]
+[center][img]https://raw.githubusercontent.com/{{REPO}}/{{TAG}}/Docs/Images/MiniMap-Elevated-Production.jpg[/img][/center]
+[center][img]https://raw.githubusercontent.com/{{REPO}}/{{TAG}}/Docs/Images/MiniMap-Production-Closeup.jpg[/img][/center]
+[center][img]https://raw.githubusercontent.com/{{REPO}}/{{TAG}}/Docs/Images/MiniMap-Ground-Level-Factory.jpg[/img][/center]
+
+[b][size=4]Markers and Fog of War[/size][/b]
+
+MiniMap shows native map markers for eligible landmarks, caves, antennas, obelisks, abandoned bases, the Forgotten Engine, drones, and dead bodies. It follows the game's native marker and Fog of War visibility rules where applicable. Disabling Drone or Dead Body markers on the native map also hides them on MiniMap; points of interest hidden by unexplored Fog of War remain hidden when MiniMap's fog is enabled. Looted or otherwise ineligible Drone and Dead Body markers disappear when the game no longer considers them eligible. MiniMap's visual Fog of War can be disabled in its settings without changing exploration progress.
+
+Nearby hostile alien markers help you keep track of observed enemies around you, and can be controlled independently through the settings.
+
+[b][size=4]Display and Controls[/size][/b]
+
+Choose a rotating, heading-up map or a north-up view. Show or hide coordinates and compass indicators, and choose whether MiniMap follows your active building drone or your character. Building, marker, hostile alien, and other display settings let you tailor the map.
+
+Move or resize MiniMap through the AlienX ModLoader UI. Its position and size are remembered by ModLoader. Customize the show/hide keybinding, mouse-wheel zoom modifier, zoom step, and optional zoom-in and zoom-out keys.
+
+[list]
+[*][b]F4[/b] — Show or hide MiniMap.
+[*][b]Left Alt + Mouse Wheel[/b] — Zoom in or out.
+[*][b]F2[/b] — Open AlienX ModLoader's in-game menu.
+[/list]
+
+MiniMap starts automatically after a world loads and hides while certain full-screen menus are open. No save conversion or manual map initialization is required.
+
+[b][size=4]Terrain Generation and Caches[/size][/b]
+
+On the first gameplay load, MiniMap prepares and saves Forgotten Engine terrain images automatically. Allow several tens of seconds for the initial generation; the delay varies by system. Compatible cached maps are reused on later loads. If an older terrain cache is incompatible, MiniMap regenerates it automatically. Outdoor terrain images are also cached for reuse.
+
+[b][size=4]Requirements and Installation[/size][/b]
+
+Requires StarRupture and [url=https://www.nexusmods.com/starrupture/mods/89]AlienX ModLoader 1.25.0 or newer[/url] (plugin interface 78 or newer).
+
+[list]
+[*]1. Install AlienX ModLoader, then download the MiniMap Client Release ZIP.
+[*]2. In Steam, right-click StarRupture and select [i]Manage > Browse local files[/i].
+[*]3. Open [i]StarRupture\Binaries\Win64\ModLoader\[/i] and extract the ZIP there. The archive's [i]Plugins\[/i] folder places MiniMap.dll, MiniMap.json, and MiniMap.pdb in [i]ModLoader\Plugins\[/i].
+[/list]
+
+Alternatively, copy those three files from the archive directly into [i]ModLoader\Plugins\[/i]. Start StarRupture, load a world, and press F4 to show or hide MiniMap.
+
+[b][size=4]Client-Side and Save Compatibility[/size][/b]
+
+MiniMap is a client-side, display-only plugin. It reads live game state and does not change saved game data, reindex entities, rewrite or repair saves, alter persistent IDs, or modify world progression.
+
+[b][size=4]A Companion Map[/size][/b]
+
+[b]MiniMap[/b] helps you navigate your immediate surroundings and see nearby buildings while playing. [url=https://www.nexusmods.com/starrupture/mods/155][b]MainMap[/b][/url] displays your constructed world on StarRupture's native world map. MainMap is an optional companion; MiniMap does not require it.
+
+[b][size=4]Source and License[/size][/b]
+
+Source code: [url=https://github.com/{{REPO}}]MiniMap GitHub repository[/url]. This project is provided under the [url=https://github.com/{{REPO}}/blob/{{TAG}}/LICENSE]MiniMap Source Available License[/url].

@@ -785,3 +785,70 @@ jobs:
           display_name: "${{ env.PLUGIN_NAME }} Client v${{ env.VERSION }}"
           description: "Changelog: https://github.com/${{ github.repository }}/releases/tag/v${{ env.VERSION }}"
           version: ${{ env.VERSION }}
+
+      - name: Update Nexus Mods main-page description
+        if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+        continue-on-error: true
+        shell: pwsh
+        env:
+          NEXUS_APIKEY: ${{ secrets.NEXUS_APIKEY }}
+          REPOSITORY: ${{ github.repository }}
+          RELEASE_TAG: ${{ env.VERSION_TAG }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          try {
+            $descriptionPath = Join-Path $env:GITHUB_WORKSPACE 'nexus/description.bbcode'
+
+            if (-not (Test-Path -LiteralPath $descriptionPath -PathType Leaf)) {
+              throw "Nexus description file was not found: $descriptionPath"
+            }
+
+            $description = [System.IO.File]::ReadAllText(
+              $descriptionPath,
+              [System.Text.Encoding]::UTF8
+            )
+
+            if ([string]::IsNullOrWhiteSpace($description)) {
+              throw 'Nexus description file is empty.'
+            }
+
+            $description = $description.Replace('{{REPO}}', $env:REPOSITORY)
+            $description = $description.Replace('{{TAG}}', $env:RELEASE_TAG)
+
+            if ($description -match '\{\{[^{}]*\}\}') {
+              throw 'Nexus description contains unresolved template placeholders.'
+            }
+
+            $apiHeaders = @{ apikey = $env:NEXUS_APIKEY }
+            $lookup = Invoke-RestMethod `
+              -Method Get `
+              -Uri 'https://api.nexusmods.com/v3/games/starrupture/mods/150' `
+              -Headers $apiHeaders `
+              -ContentType 'application/json; charset=utf-8'
+
+            $globalModId = [string]$lookup.data.id
+
+            if ($globalModId -notmatch '^[1-9]\d*$') {
+              throw 'Nexus API lookup did not return a valid global mod ID in data.id.'
+            }
+
+            $payload = @{ description = $description } |
+              ConvertTo-Json -Compress
+
+            $response = Invoke-WebRequest `
+              -Method Patch `
+              -Uri "https://api.nexusmods.com/v3/mods/$globalModId" `
+              -Headers $apiHeaders `
+              -ContentType 'application/json; charset=utf-8' `
+              -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
+
+            if ([int]$response.StatusCode -ne 204) {
+              throw "Nexus description PATCH returned HTTP $($response.StatusCode); expected 204."
+            }
+
+            Write-Host 'Nexus description replaced (204).'
+          } catch {
+            $reason = $_.Exception.Message -replace '\s+', ' '
+            Write-Host "::warning title=Nexus description not updated::The release archive was published, but the Nexus description may require a manual update. $reason"
+          }
