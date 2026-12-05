@@ -74,9 +74,9 @@ MiniMap prepares the Forgotten Engine maps automatically after gameplay loads. A
 
 ## Screenshots
 
-![Aerial transport network with MiniMap showing nearby buildings and connections](Docs/Images/MiniMap-Aerial-Transport.jpg)
+![Forgotten Engine interior with MiniMap showing mapped terrain and markers](Docs/Images/MiniMap-Forgotten-Engine.jpg)
 
-![Elevated production facilities with their layout visible on MiniMap](Docs/Images/MiniMap-Elevated-Production.jpg)
+![Aerial transport network with MiniMap showing nearby buildings and connections](Docs/Images/MiniMap-Aerial-Transport.jpg)
 
 ![Close-up production facility with detailed building imagery on MiniMap](Docs/Images/MiniMap-Production-Closeup.jpg)
 
