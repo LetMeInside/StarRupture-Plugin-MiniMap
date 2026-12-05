@@ -257,7 +257,7 @@ namespace Services::Map::Terrain::Capture
             state->Current.store(Status::Failed, std::memory_order_release);
     }
 
-    /** Waits on the readback's actual GPU fence from its render-thread callback. */
+    /** Dispatches recorded RHI copy commands, waits on the GPU fence, then verifies IsReady(). */
     bool TerrainImageReadback::WaitForGpuCopy(const std::shared_ptr<State>& state,
         FRHICommandListImmediate& commandList)
     {
@@ -269,6 +269,13 @@ namespace Services::Map::Terrain::Capture
         const auto& fence = Services::Map::Buildings::Capture::ReadbackFenceAccessor::GetFenceReference(memory);
         if (!fence)
             return false;
+        const auto* nativeApi = MiniMapNative::Get();
+        if (!nativeApi || !nativeApi->texture.immediateFlush)
+            return false;
+        nativeApi->texture.immediateFlush(
+            &commandList,
+            MiniMapNative::TextureApi::FlushRhiThreadArgument,
+            MiniMapNative::TextureApi::NoSubmitFlagsArgument);
         state->Readback->Wait(commandList, state->Readback->GetLastCopyGPUMask());
         if (!state->Readback->IsReady())
             return false;

@@ -2131,19 +2131,13 @@ namespace Services::Map::Terrain::Capture
         return true;
     }
 
-    /** Must complete in the existing before-EndPlay notification, before gameplay's partition unregisters. */
+    /** Synchronously retires only this gameplay world's private session before its stale-world check. */
     bool PrivateStreamingSession::BeforeGameplayWorldEnd(SDK::UWorld* world)
     {
         if (world != gameplayWorld_ || status_ == Status::Inactive || status_ == Status::Retired)
             return true;
         RequestRetirement();
-        if (advancing_)
-            return unregistered_;
-        if (capture_ && !RetireCaptureSynchronously())
-            return false;
-        if (unregistered_)
-            return true;
-        return CanAdvance() && CloseRegistration();
+        return TryShutdown();
     }
 
     /** Keeps all owners through real package, visibility, component and RHI-submission acknowledgement boundaries. */

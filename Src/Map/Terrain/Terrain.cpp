@@ -11,7 +11,6 @@
 
 #include "Map/Map.h"
 #include "Map/MapTransform.h"
-#include "TerrainCache.h"
 #include "TerrainChunks.h"
 #include "TerrainDiagnostics.h"
 #include "TerrainSource.h"

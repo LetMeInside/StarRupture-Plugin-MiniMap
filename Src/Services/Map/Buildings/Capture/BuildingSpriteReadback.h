@@ -38,17 +38,25 @@ namespace Services::Map::Buildings::Capture
 		 * @param renderTarget UObject retained and not reinitialized until readback retirement.
 		 * @return True when a request is initialized for later nonblocking advancement.
 		 */
-		bool Start(SDK::UTextureRenderTarget2D* renderTarget);
+		bool Start(SDK::UTextureRenderTarget2D* renderTarget, bool discardOnly = false);
 		/** Validates and snapshots the native explicit-GPU count before capture work begins. */
 		static bool InitializeNativeCapture();
 		/** Queues at most one copy or completion-poll command without waiting.
 		 * @return Current pending, complete, or failed status.
 		 */
 		Status Advance();
+		/** Discards any completed copy without mapping pixels or producing an image. */
+		void RequestDiscard() noexcept;
+		/** Waits for the existing callback to retire a submitted copy at a shutdown boundary. */
+		void RequestSynchronousRetirement() noexcept;
 		/** Returns packed row-major RGBA16F words after verified readback completion. */
 		const std::vector<std::uint16_t>& Pixels() const noexcept;
 		/** Returns whether all submitted callbacks and native objects have safely retired. */
 		bool IsRetired() const noexcept;
+		/** Reports whether a render callable still owns callback state after its body completed. */
+		bool HasPendingCallbackOwner() const noexcept;
+		/** Reports actual GPU-copy completion, including completion preserved through Reset. */
+		bool HasGpuCompletionAcknowledgement() const noexcept;
 		/** Releases CPU callback state after native resources and callable access have retired. */
 		bool Reset() noexcept;
 
@@ -57,6 +65,10 @@ namespace Services::Map::Buildings::Capture
 		struct State;
 		/** Performs the copy or completion-poll operation inside one render callback. */
 		static void ExecuteReadbackCommand(const std::shared_ptr<State>& state, FRHICommandListImmediate& commandList);
+		/** Submits a drain-only copy if needed and waits for its actual GPU readback fence. */
+		static void ExecuteSynchronousRetirement(
+			const std::shared_ptr<State>& state,
+			FRHICommandListImmediate& commandList);
 		/** Acquires the typed RHI reference and submits the asynchronous texture copy. */
 		static void SubmitTextureCopy(const std::shared_ptr<State>& state, FRHICommandListImmediate& commandList);
 		/** Polls the GPU fence and copies validated mapped rows into packed CPU storage. */
@@ -69,6 +81,10 @@ namespace Services::Map::Buildings::Capture
 		static FRHIGPUFence* GetReadbackFence(FRHIGPUTextureReadback* readback);
 		/** Requires a non-null native fence before using UE's pending-write and polling checks. */
 		static bool HasCompletedGpuCopy(FRHIGPUTextureReadback* readback);
+		/** Waits on the readback fence and confirms UE reports the copy ready. */
+		static bool WaitForGpuCopy(
+			const std::shared_ptr<State>& state,
+			FRHICommandListImmediate& commandList);
 		/** Applies required copy-source transitions and submits one GPU readback copy. */
 		static void SubmitCopyWithTransitions(
 			const std::shared_ptr<State>& state,
@@ -86,5 +102,6 @@ namespace Services::Map::Buildings::Capture
 		static void RetireCallback(const std::shared_ptr<State>& state);
 
 		std::shared_ptr<State> state_;
+		bool gpuCompletionAcknowledged_ = false;
 	};
 }

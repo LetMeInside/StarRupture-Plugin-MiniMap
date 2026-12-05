@@ -381,6 +381,10 @@ namespace MiniMapNative
         ReadbackLockFn readbackLock = nullptr;
         using ReadbackUnlockFn = void (*)(FRHIGPUTextureReadback*);
         ReadbackUnlockFn readbackUnlock = nullptr;
+        static constexpr int32_t FlushRhiThreadArgument = 2;
+        static constexpr int32_t NoSubmitFlagsArgument = 0;
+        using ImmediateFlushFn = void (__cdecl*)(FRHICommandListImmediate*, int32_t, int32_t);
+        ImmediateFlushFn immediateFlush = nullptr;
         using MarkRHIResourceForDeleteFn = void (*)(const FRHIResource*);
         MarkRHIResourceForDeleteFn markRHIResourceForDelete = nullptr;
         void* renderCommandPipe = nullptr;

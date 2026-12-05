@@ -241,6 +241,7 @@ namespace MiniMapNative
         if (!addresses.readbackCopy) return false;
         if (!addresses.readbackLock) return false;
         if (!addresses.readbackUnlock) return false;
+        if (!addresses.readbackImmediateFlush) return false;
         if (!addresses.readbackMarkForDelete) return false;
         if (!addresses.readbackMalloc) return false;
         if (!addresses.readbackPipe) return false;
@@ -482,6 +483,7 @@ namespace MiniMapNative
         g_nativeApi.texture.readbackCopy = reinterpret_cast<decltype(g_nativeApi.texture.readbackCopy)>(addresses.readbackCopy);
         g_nativeApi.texture.readbackLock = reinterpret_cast<decltype(g_nativeApi.texture.readbackLock)>(addresses.readbackLock);
         g_nativeApi.texture.readbackUnlock = reinterpret_cast<decltype(g_nativeApi.texture.readbackUnlock)>(addresses.readbackUnlock);
+        g_nativeApi.texture.immediateFlush = reinterpret_cast<decltype(g_nativeApi.texture.immediateFlush)>(addresses.readbackImmediateFlush);
         g_nativeApi.texture.markRHIResourceForDelete = reinterpret_cast<decltype(g_nativeApi.texture.markRHIResourceForDelete)>(addresses.readbackMarkForDelete);
         g_nativeApi.asset.memoryMalloc = reinterpret_cast<decltype(g_nativeApi.asset.memoryMalloc)>(addresses.readbackMalloc);
         g_nativeApi.texture.renderCommandPipe = reinterpret_cast<decltype(g_nativeApi.texture.renderCommandPipe)>(addresses.readbackPipe);

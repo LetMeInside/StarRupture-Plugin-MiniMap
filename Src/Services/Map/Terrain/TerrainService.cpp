@@ -1088,13 +1088,23 @@ namespace Services::Map::Terrain
             privateStreaming_->RequestRetirement();
     }
 
-    /** Requires native unregistration acknowledgement before returning from the application before-EndPlay boundary. */
+    /** Retires only the matching private session and releases it after terminal native acknowledgement. */
     bool TerrainService::BeforeGameplayWorldEnd(SDK::UWorld* world)
     {
+        if (!privateStreaming_ || !privateStreaming_->IsForGameplayWorld(world))
+            return true;
         if (privateCaptureBatch_.Status == CaptureBatchStatus::Running &&
             privateCaptureBatch_.GameplayWorld == world)
             CancelPrivateCaptureBatch("Gameplay world ended before the capture batch completed.");
-        return !privateStreaming_ || privateStreaming_->BeforeGameplayWorldEnd(world);
+        if (!privateStreaming_->BeforeGameplayWorldEnd(world))
+            return false;
+        const auto status = privateStreaming_->GetStatus();
+        if (status != Capture::PrivateStreamingSession::Status::Inactive &&
+            status != Capture::PrivateStreamingSession::Status::Retired)
+            return false;
+        privateStreaming_.reset();
+        privateCaptureBatch_.OwnsStreamingSession = false;
+        return true;
     }
 
     /** Keeps event advancement, hook ownership and NativeApi alive when any native acknowledgement is still missing. */
@@ -1627,7 +1637,7 @@ namespace Services::Map::Terrain
         if (fileCache_) fileCache_->Open();
     }
 
-    /** Closes the instance independently of application root-cache locks and metadata. */
+    /** Drains and closes the service-owned cache without taking shared CacheRoot locks. */
     void TerrainService::CloseTerrainCache()
     {
         if (imageProcessing_)

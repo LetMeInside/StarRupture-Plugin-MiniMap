@@ -510,16 +510,12 @@ namespace MiniMapUI
     /** Hides and removes the overlay before releasing its render-owned layer state. */
     bool Shutdown()
     {
-        StopInput();
         g_userVisible.store(false, std::memory_order_release);
         if (g_widget.id) if (auto* viewport = S::TryViewport())
             viewport->SetVisible(g_widget, false);
-        if (!RemoveWidget())
-        {
-            return false;
-        }
-        EndBuildingLayerSession();
-        return true;
+        const bool widgetRemoved = RemoveWidget();
+        const bool layerRetired = EndBuildingLayerSession();
+        return widgetRemoved && layerRetired;
     }
 
     void Show()

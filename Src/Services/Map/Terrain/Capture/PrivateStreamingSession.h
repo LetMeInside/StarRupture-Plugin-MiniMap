@@ -78,14 +78,14 @@ namespace Services::Map::Terrain::Capture
         void Advance();
         /** Cancels logical demand; owners remain until native retirement. */
         void RequestRetirement();
-        /** Closes registration synchronously before the containing gameplay partition unregisters.
-         * Root loading before registration can continue draining after this acknowledgement.
-         */
+        /** Synchronously retires the matching gameplay world's private session before world cleanup. */
         bool BeforeGameplayWorldEnd(SDK::UWorld* world);
         /** Performs only request-specific waits at explicit shutdown; false preserves all outstanding debt. */
         bool TryShutdown();
         /** Reports a passive state without progressing native work. */
         Status GetStatus() const noexcept { return status_; }
+        /** Matches only the gameplay-world identity that owns this private session. */
+        bool IsForGameplayWorld(SDK::UWorld* world) const noexcept { return world == gameplayWorld_; }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Returns the current lifecycle phase label for copied development timing context. */
         const char* GetDiagnosticPhaseName() const noexcept;

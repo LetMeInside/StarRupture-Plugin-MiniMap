@@ -179,6 +179,7 @@ namespace MiniMapFingerprints
         uintptr_t readbackUnlock = 0;
         uintptr_t readbackMarkForDelete = 0;
         uintptr_t readbackMalloc = 0;
+        uintptr_t readbackImmediateFlush = 0;
         uintptr_t readbackPipe = 0;
         uintptr_t readbackGpuCount = 0;
 

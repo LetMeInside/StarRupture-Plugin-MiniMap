@@ -118,6 +118,7 @@
     <ClInclude Include="Services\Map\Terrain\Cache\TerrainFileCache.h" />
     <ClInclude Include="Services\Map\Terrain\Cache\TerrainCacheRecord.h" />
     <ClInclude Include="Services\Map\Terrain\Cache\TerrainCacheIdentity.h" />
+    <ClInclude Include="Services\CacheRoot\CacheRoot.h" />
     <ClInclude Include="Services\Map\Buildings\BuildingMapServiceABI.h" />
     <ClInclude Include="Map\Buildings\BuildingSpatialAdmission.h" />
     <ClInclude Include="Map\RuntimeFieldAccess.h" />
@@ -192,7 +193,6 @@
     <ClInclude Include="Adapters\AlienX\NativeHooks.h" />
     <ClInclude Include="Adapters\AlienX\Viewport.h" />
     <ClInclude Include="Adapters\AlienX\Textures.h" />
-    <ClInclude Include="CacheIdentity.h" />
     <ClInclude Include="Map\FogOfWar\FogCoverage.h" />
     <ClInclude Include="Config\Config.h" />
     <ClInclude Include="DebugText.h" />
@@ -256,7 +256,6 @@
     <ClInclude Include="Map\Terrain\TerrainSource.h" />
     <ClInclude Include="Map\Terrain\StarRuptureTerrainProvider.h" />
     <ClInclude Include="Map\Terrain\ForgottenEngineTerrainProvider.h" />
-    <ClInclude Include="Map\Terrain\TerrainCache.h" />
     <ClInclude Include="resource.h" />
     <ClInclude Include="UI\MapOverlays.h" />
     <ClInclude Include="UI\BuildingLayer.h" />
@@ -394,6 +393,8 @@
     <ClCompile Include="Services\Map\Terrain\TerrainViewport.cpp" />
     <ClCompile Include="Services\Map\Terrain\Cache\TerrainFileCache.cpp" />
     <ClCompile Include="Services\Map\Terrain\Cache\TerrainCacheRecord.cpp" />
+    <ClCompile Include="Services\CacheRoot\CacheRoot.cpp" />
+    <ClCompile Include="PluginPaths.cpp" />
     <ClCompile Include="Map\Terrain\Terrain.cpp" />
     <ClCompile Include="Map\Terrain\NativeTerrainPresentation.cpp" />
     <ClCompile Include="Map\Terrain\ForgottenEngineCaptureConfiguration.cpp" />
@@ -407,7 +408,6 @@
     <ClCompile Include="Map\Terrain\TerrainSource.cpp" />
     <ClCompile Include="Map\Terrain\StarRuptureTerrainProvider.cpp" />
     <ClCompile Include="Map\Terrain\ForgottenEngineTerrainProvider.cpp" />
-    <ClCompile Include="Map\Terrain\TerrainCache.cpp" />
     <ClCompile Include="UI\MapOverlays.cpp" />
     <ClCompile Include="UI\BuildingLayer.cpp" />
     <ClCompile Include="UI\MiniMapUI.cpp" />

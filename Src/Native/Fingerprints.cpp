@@ -2075,6 +2075,17 @@ namespace MiniMapFingerprints
             addresses.readbackMalloc = resolveRequired(request);
             if (!addresses.readbackMalloc) return false;
         }
+        {
+            RequiredScan request{};
+            request.name = "MiniMap::Readback::ImmediateFlush";
+            request.versionMapKey = "FRHICommandListImmediate::ImmediateFlush";
+            request.idaPattern = "48 83 EC 48 85 D2 75 ?? 48 8D 15 ?? ?? ?? ?? 48 8D 0D ?? ?? ?? ?? 48 83 C4 48 E9 ?? ?? ?? ?? 41 8B C0 83 C8 04 83 FA 02";
+            request.kind = AddressKind::FunctionEntry;
+
+            request.resultOffset = 0;
+            addresses.readbackImmediateFlush = resolveRequired(request);
+            if (!addresses.readbackImmediateFlush) return false;
+        }
         const uintptr_t readbackImage = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
         IMAGE_DOS_HEADER readbackDos{};
         IMAGE_NT_HEADERS64 readbackNt{};

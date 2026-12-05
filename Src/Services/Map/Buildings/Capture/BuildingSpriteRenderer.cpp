@@ -417,42 +417,80 @@ namespace Services::Map::Buildings::Capture
 		{
 			return;
 		}
-		AdvanceLifecycleState(capturerState_.load());
+		AdvanceLifecycleState(capturerState_.load(), false);
+	}
+
+	/** Advances the existing requested Stop or Exit state using scoped native completion waits. */
+	bool BuildingSpriteRenderer::RetireLifecycleSynchronously()
+	{
+		if (!IsGameThread())
+		{
+			return false;
+		}
+		const CapturerLifecycleState requestedState = capturerState_.load();
+		if (requestedState == CapturerLifecycleState::Exit)
+		{
+			return AdvanceExitLifecycle(true) && IsExitComplete();
+		}
+		if (requestedState == CapturerLifecycleState::Stop)
+		{
+			return AdvanceStopLifecycle(true) && IsStopComplete();
+		}
+		return IsStopComplete();
 	}
 
 	/** Reports whether the lifecycle state indicates completed Stop cleanup. */
 	bool BuildingSpriteRenderer::IsStopComplete() const noexcept
 	{
 		const CapturerLifecycleState requestedState = capturerState_.load();
-		return requestedState == CapturerLifecycleState::Init &&
+		const bool inertLoad = requestedState == CapturerLifecycleState::Load &&
+			capturerSubState_ == CapturerSubState::None && !hasActiveRequest_ && !privateWorld_ &&
+			fencePurpose_ == FencePurpose::None;
+		const bool completedStop = requestedState == CapturerLifecycleState::Init &&
 			capturerSubState_ != CapturerSubState::StopReleasing &&
 			capturerSubState_ != CapturerSubState::ExitCleanup;
+		return (inertLoad || completedStop) && !hasActiveRequest_ && !sceneWorkSubmitted_ &&
+			!readbackStarted_ && hdrReadback_.IsRetired() && finalReadback_.IsRetired() &&
+			!privateWorld_ && !directionalLights_[0] && !directionalLights_[1] && !subjectActor_ &&
+			!captureComponent_ && !renderTarget_ && !actorClass_ && fencePurpose_ == FencePurpose::None;
+	}
+
+	/** Requires permanent ExitReady state and release of every renderer-owned native resource. */
+	bool BuildingSpriteRenderer::IsExitComplete() const noexcept
+	{
+		return capturerState_.load() == CapturerLifecycleState::Exit &&
+			capturerSubState_ == CapturerSubState::ExitReady && !hasActiveRequest_ &&
+			!sceneWorkSubmitted_ && !readbackStarted_ && hdrReadback_.IsRetired() &&
+			finalReadback_.IsRetired() && !privateWorld_ && !directionalLights_[0] &&
+			!directionalLights_[1] && !subjectActor_ && !captureComponent_ && !renderTarget_ &&
+			!actorClass_ && fencePurpose_ == FencePurpose::None;
 	}
 
 	/** Keeps request admission closed until the active request has safely retired. */
-	void BuildingSpriteRenderer::AdvanceLifecycleState(CapturerLifecycleState requestedState)
+	bool BuildingSpriteRenderer::AdvanceLifecycleState(
+		CapturerLifecycleState requestedState,
+		bool synchronous)
 	{
 		if (requestedState == CapturerLifecycleState::Load ||
 			capturerSubState_ == CapturerSubState::ExitReady)
 		{
-			return;
+			return requestedState == CapturerLifecycleState::Load || IsExitComplete();
 		}
 		if (requestedState == CapturerLifecycleState::Init)
 		{
 			capturerSubState_ = CapturerSubState::InitCompleted;
-			return;
+			return true;
 		}
 		if (requestedState == CapturerLifecycleState::Start)
 		{
 			AdvanceStartLifecycle();
-			return;
+			return true;
 		}
 		if (requestedState == CapturerLifecycleState::Stop)
 		{
-			AdvanceStopLifecycle();
-			return;
+			return AdvanceStopLifecycle(synchronous);
 		}
-		AdvanceExitLifecycle();
+		return AdvanceExitLifecycle(synchronous);
 	}
 
 	/** Activates the persistent renderer after its one-time initialization state. */
@@ -480,7 +518,7 @@ namespace Services::Map::Buildings::Capture
 	}
 
 	/** Retires request work and the private world before acknowledging restartable Stop. */
-	void BuildingSpriteRenderer::AdvanceStopLifecycle()
+	bool BuildingSpriteRenderer::AdvanceStopLifecycle(bool synchronous)
 	{
 		const bool firstStopAdvance = capturerSubState_ != CapturerSubState::StopReleasing;
 		if (firstStopAdvance)
@@ -494,8 +532,7 @@ namespace Services::Map::Buildings::Capture
 				Cancel(activeRequest_.RequestIdentity);
 			}
 		}
-		AdvanceLifecycleRetirement();
-		if (hasActiveRequest_)
+		if (!AdvanceLifecycleRetirement(synchronous))
 		{
 		#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 			if (firstStopAdvance)
@@ -503,9 +540,9 @@ namespace Services::Map::Buildings::Capture
 				ReportLifecycleDiagnostic("stop_deferred");
 			}
 		#endif
-			return;
+			return false;
 		}
-		if (!CleanupPersistentWorld())
+		if (!CleanupPersistentWorld(synchronous))
 		{
 		#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 			if (firstStopAdvance)
@@ -513,7 +550,7 @@ namespace Services::Map::Buildings::Capture
 				ReportLifecycleDiagnostic("stop_deferred");
 			}
 		#endif
-			return;
+			return false;
 		}
 		if (!hasActiveRequest_)
 		{
@@ -521,10 +558,11 @@ namespace Services::Map::Buildings::Capture
 			CapturerLifecycleState expected = CapturerLifecycleState::Stop;
 			capturerState_.compare_exchange_strong(expected, CapturerLifecycleState::Init);
 		}
+		return IsStopComplete();
 	}
 
 	/** Retires request ownership and releases persistent native objects for Exit. */
-	void BuildingSpriteRenderer::AdvanceExitLifecycle()
+	bool BuildingSpriteRenderer::AdvanceExitLifecycle(bool synchronous)
 	{
 		if (capturerSubState_ != CapturerSubState::ExitCleanup)
 		{
@@ -534,11 +572,15 @@ namespace Services::Map::Buildings::Capture
 				Cancel(activeRequest_.RequestIdentity);
 			}
 		}
-		AdvanceLifecycleRetirement();
-		if (!hasActiveRequest_ && CleanupPersistentWorld())
+		if (!AdvanceLifecycleRetirement(synchronous))
+		{
+			return false;
+		}
+		if (!hasActiveRequest_ && CleanupPersistentWorld(synchronous))
 		{
 			capturerSubState_ = CapturerSubState::ExitReady;
 		}
+		return IsExitComplete();
 	}
 
 	/** Validates one request and moves it into the renderer's existing retained request state. */
@@ -726,18 +768,18 @@ namespace Services::Map::Buildings::Capture
 	}
 
 	/** Retries pre-submission cleanup and records cancellation or failure after release. */
-	void BuildingSpriteRenderer::AdvanceRetirement()
+	bool BuildingSpriteRenderer::AdvanceRetirement(bool synchronous)
 	{
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 		DurationScope durationScope(diagnostics_.AdvanceRetirement);
 #endif
-		if (sceneWorkSubmitted_ && !RetireSubmittedSceneBehindFence())
+		if (sceneWorkSubmitted_ && !RetireSubmittedSceneBehindFence(synchronous))
 		{
-			return;
+			return false;
 		}
-		if (!RetireRequestResources())
+		if (!RetireRequestResources(synchronous))
 		{
-			return;
+			return false;
 		}
 		completion_.Error = pendingFailure_;
 		if (pendingFailure_ != CaptureResult::Completion::Failure::None)
@@ -754,6 +796,7 @@ namespace Services::Map::Buildings::Capture
 			completion_.Result = CaptureResult::Completion::Status::Cancelled;
 		}
 		phase_ = Phase::Terminal;
+		return true;
 	}
 
 	/** Advances the current engine setup or asynchronous capture phase. */
@@ -821,6 +864,11 @@ namespace Services::Map::Buildings::Capture
 		resultEligible_ = false;
 		pendingFailure_ = CaptureResult::Completion::Failure::None;
 		pendingPayload_.reset();
+		if (readbackStarted_)
+		{
+			BuildingSpriteReadback& readback = finalColorPassSubmitted_ ? finalReadback_ : hdrReadback_;
+			readback.RequestDiscard();
+		}
 		if (sceneWorkSubmitted_)
 		{
 			phase_ = Phase::RetirementRequired;
@@ -838,17 +886,36 @@ namespace Services::Map::Buildings::Capture
 	}
 
 	/** Advances active-request cancellation and reports terminal feedback through the existing FIFO. */
-	void BuildingSpriteRenderer::AdvanceLifecycleRetirement()
+	bool BuildingSpriteRenderer::AdvanceLifecycleRetirement(bool synchronous)
 	{
 		if (!hasActiveRequest_)
 		{
-			return;
+			return true;
 		}
-		Advance();
+		if (synchronous)
+		{
+			if (phase_ != Phase::Terminal && phase_ != Phase::RetirementRequired)
+			{
+				Cancel(activeRequest_.RequestIdentity);
+			}
+			if (phase_ != Phase::Terminal && !AdvanceRetirement(true))
+			{
+				return false;
+			}
+		}
+		else
+		{
+			Advance();
+		}
 		if (lifecycleFeedbackQueue_ != nullptr)
 		{
 			EmitTerminalFeedback(*lifecycleFeedbackQueue_);
 		}
+		if (synchronous && hasActiveRequest_ && phase_ == Phase::Terminal)
+		{
+			AcknowledgeCompletion(activeRequest_.RequestIdentity);
+		}
+		return !hasActiveRequest_;
 	}
 
 	/** Reports whether the matching terminal request and every native owner are safely retired. */
@@ -1357,7 +1424,7 @@ namespace Services::Map::Buildings::Capture
 	}
 
 	/** Retires request owners behind a fence without destroying the shared world or lights. */
-	bool BuildingSpriteRenderer::RetireRequestResources()
+	bool BuildingSpriteRenderer::RetireRequestResources(bool synchronous)
 	{
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 		DurationScope durationScope(diagnostics_.RequestResourceRetirement);
@@ -1365,7 +1432,10 @@ namespace Services::Map::Buildings::Capture
 		if (sceneWorkSubmitted_ || !IsGameThread()) return false;
 		if (fencePurpose_ == FencePurpose::LightingReadiness)
 		{
-			if (!PollFence(FencePurpose::LightingReadiness)) return false;
+			const bool fenceComplete = synchronous
+				? WaitFence(FencePurpose::LightingReadiness)
+				: PollFence(FencePurpose::LightingReadiness);
+			if (!fenceComplete) return false;
 			lightingRigReady_ = true;
 		}
 		if (fencePurpose_ != FencePurpose::None && fencePurpose_ != FencePurpose::RequestRetirement)
@@ -1377,7 +1447,10 @@ namespace Services::Map::Buildings::Capture
 		if (requestRenderResources && !requestRetirementFenceComplete_)
 		{
 			if (fencePurpose_ == FencePurpose::None && !StartFence(FencePurpose::RequestRetirement)) return false;
-			if (!PollFence(FencePurpose::RequestRetirement)) return false;
+			const bool fenceComplete = synchronous
+				? WaitFence(FencePurpose::RequestRetirement)
+				: PollFence(FencePurpose::RequestRetirement);
+			if (!fenceComplete) return false;
 			requestRetirementFenceComplete_ = true;
 		}
 		return ReleaseRequestRoots();
@@ -1425,6 +1498,19 @@ namespace Services::Map::Buildings::Capture
 		nativeApi->texture.renderFenceDestroy(retirementFenceStorage_);
 		fencePurpose_ = FencePurpose::None;
 		return true;
+	}
+
+	/** Waits for the existing RHI-thread fence and consumes its ordinary completion receipt. */
+	bool BuildingSpriteRenderer::WaitFence(FencePurpose purpose)
+	{
+		const auto* nativeApi = MiniMapNative::Get();
+		if (purpose == FencePurpose::None || fencePurpose_ != purpose || !nativeApi ||
+			!nativeApi->captureAdmission.waitRenderFence || !IsGameThread())
+		{
+			return false;
+		}
+		nativeApi->captureAdmission.waitRenderFence(retirementFenceStorage_, false);
+		return PollFence(purpose);
 	}
 
 	/** Releases one retained UObject after its dependent Unreal operation has completed. */
@@ -1566,7 +1652,7 @@ namespace Services::Map::Buildings::Capture
 	}
 
 	/** Releases the shared lighting rig and private world only after request retirement. */
-	bool BuildingSpriteRenderer::CleanupPersistentWorld()
+	bool BuildingSpriteRenderer::CleanupPersistentWorld(bool synchronous)
 	{
 		if (!IsGameThread())
 		{
@@ -1585,8 +1671,10 @@ namespace Services::Map::Buildings::Capture
 			{
 				return false;
 			}
-			if (fencePurpose_ != FencePurpose::RequestRetirement ||
-				!PollFence(FencePurpose::RequestRetirement))
+			const bool fenceComplete = synchronous
+				? WaitFence(FencePurpose::RequestRetirement)
+				: PollFence(FencePurpose::RequestRetirement);
+			if (!fenceComplete)
 			{
 				return false;
 			}
@@ -1882,26 +1970,14 @@ namespace Services::Map::Buildings::Capture
 	}
 
 	/** Detaches submitted capture resources, orders their release fence, and waits without blocking. */
-	bool BuildingSpriteRenderer::RetireSubmittedSceneBehindFence()
+	bool BuildingSpriteRenderer::RetireSubmittedSceneBehindFence(bool synchronous)
 	{
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 		DurationScope durationScope(diagnostics_.SubmittedSceneRetirement);
 #endif
-		if (readbackStarted_)
+		if (sceneWorkSubmitted_ && !RetireSubmittedReadback(synchronous))
 		{
-			BuildingSpriteReadback& readback = finalColorPassSubmitted_ ? finalReadback_ : hdrReadback_;
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-			const bool hdrPass = !finalColorPassSubmitted_;
-			AdvanceReadbackForDiagnostics(hdrPass, readback);
-#else
-			readback.Advance();
-#endif
-			if (!readback.IsRetired())
-			{
-				return false;
-			}
-			readback.Reset();
-			readbackStarted_ = false;
+			return false;
 		}
 		if (!DestroyRequestContents())
 		{
@@ -1913,7 +1989,10 @@ namespace Services::Map::Buildings::Capture
 			{
 				return false;
 			}
-			if (!PollFence(FencePurpose::RequestRetirement))
+			const bool fenceComplete = synchronous
+				? WaitFence(FencePurpose::RequestRetirement)
+				: PollFence(FencePurpose::RequestRetirement);
+			if (!fenceComplete)
 			{
 				return false;
 			}
@@ -1921,6 +2000,71 @@ namespace Services::Map::Buildings::Capture
 			requestRetirementFenceComplete_ = true;
 		}
 		sceneWorkSubmitted_ = false;
+		return true;
+	}
+
+	/** Retires pixels without mapping and proves GPU plus render-callable completion. */
+	bool BuildingSpriteRenderer::RetireSubmittedReadback(bool synchronous)
+	{
+		BuildingSpriteReadback& readback = finalColorPassSubmitted_ ? finalReadback_ : hdrReadback_;
+		if (!readbackStarted_)
+		{
+			if (!renderTarget_ || !readback.Start(renderTarget_, true))
+			{
+				return false;
+			}
+			readbackStarted_ = true;
+		}
+		if (synchronous)
+		{
+			readback.RequestSynchronousRetirement();
+		}
+		else
+		{
+			readback.RequestDiscard();
+		}
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+		AdvanceReadbackForDiagnostics(!finalColorPassSubmitted_, readback);
+#else
+		readback.Advance();
+#endif
+		if (synchronous)
+		{
+			while (!readback.IsRetired() || fencePurpose_ == FencePurpose::RequestRetirement)
+			{
+				if (fencePurpose_ == FencePurpose::None &&
+					!StartFence(FencePurpose::RequestRetirement))
+				{
+					return false;
+				}
+				if (!WaitFence(FencePurpose::RequestRetirement))
+				{
+					return false;
+				}
+				if (readback.HasPendingCallbackOwner())
+				{
+					return false;
+				}
+				if (readback.IsRetired())
+				{
+					break;
+				}
+				if (readback.Advance() != BuildingSpriteReadback::Status::Pending)
+				{
+					return false;
+				}
+			}
+		}
+		else if (!readback.IsRetired())
+		{
+			return false;
+		}
+		if (!readback.HasGpuCompletionAcknowledgement())
+		{
+			return false;
+		}
+		readback.Reset();
+		readbackStarted_ = false;
 		return true;
 	}
 

@@ -62,6 +62,9 @@ namespace Services::Map::Buildings::Capture
 		std::atomic<bool> CopySubmitted{false};
 		std::atomic<bool> CallbackRetired{true};
 		std::atomic<bool> ResourcesRetired{false};
+		std::atomic<bool> Discard{false};
+		std::atomic<bool> WaitForGpuCompletion{false};
+		std::atomic<bool> GpuCompletionAcknowledged{false};
 		void* RenderTargetResource = nullptr;
 		FTextureRHIRef Texture;
 		FRHIGPUTextureReadback* Readback = nullptr;
@@ -91,12 +94,13 @@ namespace Services::Map::Buildings::Capture
 	}
 
 	/** Gets the borrowed resource on the game thread while the renderer retains the target. */
-	bool BuildingSpriteReadback::Start(SDK::UTextureRenderTarget2D* renderTarget)
+	bool BuildingSpriteReadback::Start(SDK::UTextureRenderTarget2D* renderTarget, bool discardOnly)
 	{
 		if (state_ || !renderTarget)
 		{
 			return false;
 		}
+		gpuCompletionAcknowledged_ = false;
 		void* renderTargetResource =
 			MiniMapBuildingMapNative::RHITextureAcquisition::GetRenderTargetResourceOnGameThread(renderTarget);
 		if (!renderTargetResource || !InitializeNativeCapture())
@@ -107,7 +111,11 @@ namespace Services::Map::Buildings::Capture
 		{
 			state_ = std::make_shared<State>();
 			state_->RenderTargetResource = renderTargetResource;
-			state_->PackedPixels.reserve(256u * 256u * 4u);
+			state_->Discard.store(discardOnly, std::memory_order_relaxed);
+			if (!discardOnly)
+			{
+				state_->PackedPixels.reserve(256u * 256u * 4u);
+			}
 		}
 		catch (...)
 		{
@@ -127,6 +135,10 @@ namespace Services::Map::Buildings::Capture
 		if (state_->Current.load(std::memory_order_acquire) != Status::Pending)
 		{
 			return state_->Current.load(std::memory_order_acquire);
+		}
+		if (state_.use_count() != 1)
+		{
+			return Status::Pending;
 		}
 		bool expected = false;
 		if (!state_->CommandOutstanding.compare_exchange_strong(expected, true, std::memory_order_acq_rel))
@@ -184,7 +196,11 @@ namespace Services::Map::Buildings::Capture
 		}
 		try
 		{
-			if (!state->CopySubmitted.load(std::memory_order_acquire))
+			if (state->WaitForGpuCompletion.load(std::memory_order_acquire))
+			{
+				ExecuteSynchronousRetirement(state, commandList);
+			}
+			else if (!state->CopySubmitted.load(std::memory_order_acquire))
 			{
 				SubmitTextureCopy(state, commandList);
 			}
@@ -197,7 +213,17 @@ namespace Services::Map::Buildings::Capture
 				}
 				else if (HasCompletedGpuCopy(state->Readback))
 				{
-					PollAndCopyPixels(state);
+					state->GpuCompletionAcknowledged.store(true, std::memory_order_release);
+					if (state->Discard.load(std::memory_order_acquire))
+					{
+						RetireReadbackObjects(state);
+						state->ResourcesRetired.store(true, std::memory_order_release);
+						state->Current.store(Status::Failed, std::memory_order_release);
+					}
+					else
+					{
+						PollAndCopyPixels(state);
+					}
 				}
 			}
 		}
@@ -206,6 +232,31 @@ namespace Services::Map::Buildings::Capture
 			state->Current.store(Status::Failed, std::memory_order_release);
 		}
 		RetireCallback(state);
+	}
+
+	/** Submits a drain-only copy if needed, waits for its real GPU fence, and releases without mapping. */
+	void BuildingSpriteReadback::ExecuteSynchronousRetirement(
+		const std::shared_ptr<State>& state,
+		FRHICommandListImmediate& commandList)
+	{
+		state->Discard.store(true, std::memory_order_release);
+		if (!state->CopySubmitted.load(std::memory_order_acquire))
+		{
+			SubmitTextureCopy(state, commandList);
+		}
+		if (!state->CopySubmitted.load(std::memory_order_acquire))
+		{
+			return;
+		}
+		if (!WaitForGpuCopy(state, commandList))
+		{
+			state->Current.store(Status::Failed, std::memory_order_release);
+			return;
+		}
+		state->GpuCompletionAcknowledged.store(true, std::memory_order_release);
+		RetireReadbackObjects(state);
+		state->ResourcesRetired.store(true, std::memory_order_release);
+		state->Current.store(Status::Failed, std::memory_order_release);
 	}
 
 	/** Acquires the handed-off resource's typed RHI reference and issues its fenced copy. */
@@ -302,6 +353,28 @@ namespace Services::Map::Buildings::Capture
 		return GetReadbackFence(readback) != nullptr && readback->IsReady();
 	}
 
+	/** Dispatches recorded RHI copy commands, waits on UE's GPU fence, then verifies IsReady(). */
+	bool BuildingSpriteReadback::WaitForGpuCopy(
+		const std::shared_ptr<State>& state,
+		FRHICommandListImmediate& commandList)
+	{
+		if (!state->Readback || !GetReadbackFence(state->Readback))
+		{
+			return false;
+		}
+		const auto* nativeApi = MiniMapNative::Get();
+		if (!nativeApi || !nativeApi->texture.immediateFlush)
+		{
+			return false;
+		}
+		nativeApi->texture.immediateFlush(
+			&commandList,
+			MiniMapNative::TextureApi::FlushRhiThreadArgument,
+			MiniMapNative::TextureApi::NoSubmitFlagsArgument);
+		state->Readback->Wait(commandList, state->Readback->GetLastCopyGPUMask());
+		return state->Readback->IsReady();
+	}
+
 	/** Locks completed staging data, validates row geometry, copies pixels, and unmaps before retirement. */
 	void BuildingSpriteReadback::PollAndCopyPixels(const std::shared_ptr<State>& state)
 	{
@@ -395,12 +468,45 @@ namespace Services::Map::Buildings::Capture
 		return state_ ? state_->PackedPixels : empty;
 	}
 
+	/** Marks existing native readback work discard-only without changing callback progress. */
+	void BuildingSpriteReadback::RequestDiscard() noexcept
+	{
+		if (state_)
+		{
+			state_->Discard.store(true, std::memory_order_release);
+		}
+	}
+
+	/** Requests the callback to finish at the actual GPU fence without mapping its pixels. */
+	void BuildingSpriteReadback::RequestSynchronousRetirement() noexcept
+	{
+		RequestDiscard();
+		if (state_)
+		{
+			state_->WaitForGpuCompletion.store(true, std::memory_order_release);
+		}
+	}
+
 	/** Reports native retirement only after callback destruction and GPU object release. */
 	bool BuildingSpriteReadback::IsRetired() const noexcept
 	{
 		return !state_ || (state_->ResourcesRetired.load(std::memory_order_acquire) &&
 			state_->CallbackRetired.load(std::memory_order_acquire) &&
-			!state_->CommandOutstanding.load(std::memory_order_acquire));
+			!state_->CommandOutstanding.load(std::memory_order_acquire) && state_.use_count() == 1);
+	}
+
+	/** Checks both callback-body state and destruction of the callable retaining its shared state. */
+	bool BuildingSpriteReadback::HasPendingCallbackOwner() const noexcept
+	{
+		return state_ && (state_->CommandOutstanding.load(std::memory_order_acquire) ||
+			state_.use_count() != 1);
+	}
+
+	/** Preserves GPU completion evidence after the callback state is released. */
+	bool BuildingSpriteReadback::HasGpuCompletionAcknowledgement() const noexcept
+	{
+		return gpuCompletionAcknowledged_ || (state_ &&
+			state_->GpuCompletionAcknowledged.load(std::memory_order_acquire));
 	}
 
 	/** Drops the completed per-pass job only after all native resource ownership is retired. */
@@ -409,6 +515,11 @@ namespace Services::Map::Buildings::Capture
 		if (!IsRetired())
 		{
 			return false;
+		}
+		if (state_)
+		{
+			gpuCompletionAcknowledged_ = gpuCompletionAcknowledged_ ||
+				state_->GpuCompletionAcknowledged.load(std::memory_order_acquire);
 		}
 		state_.reset();
 		return true;

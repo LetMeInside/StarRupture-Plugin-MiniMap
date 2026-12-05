@@ -171,7 +171,7 @@ namespace Services::Map::Terrain
         void AdvancePrivateStreaming();
         /** Withdraws native demand without discarding asynchronous ownership. */
         void RetirePrivateStreaming();
-        /** Closes private partition registration before the enclosing gameplay partition unregisters. */
+        /** Synchronously retires the matching private session before gameplay world cleanup. */
         bool BeforeGameplayWorldEnd(SDK::UWorld* world);
         /** Refuses shutdown while native resources, callbacks, fences or the admission hook retain ownership. */
         bool ShutdownPrivateStreaming();
@@ -250,8 +250,9 @@ namespace Services::Map::Terrain
         };
 
         /** Associates one cache at quiescent application startup, before cache callbacks are admitted.
+         * CacheRoot validates the shared application identity before the plugin opens this owner.
          * Repeating identical settings closes admission for startup validation; replacing settings is rejected.
-         * Session changes do not clear files. No root identity/readiness is checked.
+         * Session changes do not clear files.
          */
         bool ConfigureTerrainCache(const CacheConfiguration& configuration);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
@@ -264,7 +265,7 @@ namespace Services::Map::Terrain
          * Application shutdown calls this before exit clearing; does not inspect root metadata or delete files.
          */
         void CloseTerrainCache();
-        /** Opens the configured cache only after application root identity/invalidation has succeeded. */
+        /** Opens the configured cache only after CacheRoot compatibility and invalidation succeed. */
         void OpenTerrainCache();
         /** Clears only the configured subtree under service-owned exclusion, waiting for active terrain IO.
          * Does not reopen a closed cache or consult application root-cache management.
