@@ -57,6 +57,10 @@ namespace Services::Map::Buildings::Capture
 		bool HasPendingCallbackOwner() const noexcept;
 		/** Reports actual GPU-copy completion, including completion preserved through Reset. */
 		bool HasGpuCompletionAcknowledgement() const noexcept;
+		/** Clears the saved receipt at a new scene submission or request boundary. */
+		void ClearGpuCompletionAcknowledgement() noexcept;
+		/** Reports a fully retired failure that never entered native RHI transition or copy submission. */
+		bool CanRetryBeforeSubmission() const noexcept;
 		/** Releases CPU callback state after native resources and callable access have retired. */
 		bool Reset() noexcept;
 

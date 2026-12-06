@@ -26,6 +26,7 @@
 #include <SceneManagement.h>
 #include <ShowFlags.h>
 #include <SceneView.h>
+#include <UObject/GCObject.h>
 #include <SceneViewExtension.h>
 #include <TextureResource.h>
 #include <RenderGraphBuilder.h>
@@ -50,6 +51,59 @@ namespace MiniMapNative
     static_assert(sizeof(ERDGTextureFlags) == 1);
 
     class NativeCaptureResolutionGuard;
+    class NativeOrthographicRendererState;
+
+    /** Owns one capture's native view state and reports its complete UObject reference contract. */
+    class NativeSceneViewStateOwner final : public FGCObject
+    {
+    public:
+        /** Defers registration until the fully initialized native state is attached. */
+        NativeSceneViewStateOwner() noexcept
+            : FGCObject(EFlags::RegisterLater)
+        {
+        }
+
+        NativeSceneViewStateOwner(const NativeSceneViewStateOwner&) = delete;
+        NativeSceneViewStateOwner& operator=(const NativeSceneViewStateOwner&) = delete;
+        NativeSceneViewStateOwner(NativeSceneViewStateOwner&&) = delete;
+        NativeSceneViewStateOwner& operator=(NativeSceneViewStateOwner&&) = delete;
+
+        /** Forwards all UObject references held by the native view-state implementation. */
+        void AddReferencedObjects(FReferenceCollector& collector) override
+        {
+            if (_viewState)
+                _viewState->AddReferencedObjects(collector);
+        }
+
+        /** Returns an empty name without allocating or calling unrelated engine services. */
+        FString GetReferencerName() const override
+        {
+            return FString();
+        }
+
+    private:
+        friend class NativeOrthographicRendererState;
+
+        /** Attaches the initialized state before registration; only the renderer can change it. */
+        void AttachViewState(FSceneViewStateInterface* viewState) noexcept
+        {
+            _viewState = viewState;
+        }
+
+        /** Borrows the attached state for a renderer submission. */
+        FSceneViewStateInterface* GetViewState() const noexcept
+        {
+            return _viewState;
+        }
+
+        /** Detaches and returns the state after renderer-driven unregistration. */
+        FSceneViewStateInterface* DetachViewState() noexcept
+        {
+            return std::exchange(_viewState, nullptr);
+        }
+
+        FSceneViewStateInterface* _viewState = nullptr;
+    };
 
     /** Stores only verified Shipping entry points; all native UE types remain inside this translation unit. */
     class NativeOrthographicRendererState final
@@ -84,6 +138,7 @@ namespace MiniMapNative
         using CreateRenderTargetFn = TRefCountPtr<IPooledRenderTarget> (*)(FRHITexture*, const TCHAR*);
         using RegisterExternalTextureFn = FRDGTextureRef (*)(FRDGBuilder*,
             const TRefCountPtr<IPooledRenderTarget>&, const TCHAR*, ERDGTextureFlags);
+        using GCObjectRegistrationFn = void (*)(FGCObject*);
 
         struct Functions
         {
@@ -110,6 +165,9 @@ namespace MiniMapNative
             CreateRenderTargetFn CreatePooledRenderTarget = nullptr;
             RegisterExternalTextureFn RegisterExternalTexture = nullptr;
             UEngine** EngineGlobal = nullptr;
+            GCObjectRegistrationFn RegisterGCObject = nullptr;
+            GCObjectRegistrationFn UnregisterGCObject = nullptr;
+            const bool* EngineExitRequested = nullptr;
         };
 
         /** Publishes the complete function set atomically so no partial renderer call is possible. */
@@ -118,10 +176,13 @@ namespace MiniMapNative
         /** Validates borrowed objects and submits one ordinary non-capture view to the resident scene. */
         static bool Submit(void* worldAddress, void* sceneComponentAddress, void* targetAddress,
             const NativeOrthographicRenderRequest& request) noexcept;
-        /** Allocates a complete renderer view state from a registered scene component's feature level. */
+        /** Allocates, GC-registers and returns the opaque owner for the scene feature level. */
         static void* AllocateViewState(void* sceneComponentAddress) noexcept;
-        /** Invokes the native view state's deferred destruction operation after capture retirement. */
+        /** Unregisters and detaches the owner before requesting deferred native view-state destruction. */
         static void DestroyViewState(void* viewStateAddress) noexcept;
+        /** Forwards the FGCObject member calls to the fingerprint-resolved engine methods. */
+        static void RegisterGCObject(FGCObject* owner) noexcept;
+        static void UnregisterGCObject(FGCObject* owner) noexcept;
         /** Clears function pointers only after the native API shutdown lifecycle begins. */
         static void Shutdown() noexcept;
         /** Constructs storage with UE semantics using the validated wide name and find policy. */
@@ -320,7 +381,9 @@ namespace MiniMapNative
             !addresses.rendererViewInitOptionsConstruct || !addresses.rendererViewInitOptionsDestroy ||
             !addresses.rendererShowFlagsConstruct || !addresses.rendererWideNameConstruct ||
             !addresses.rendererEngineGlobal || !addresses.rendererAddDrawTexturePass ||
-            !addresses.rendererCreateRenderTarget || !addresses.rendererRegisterExternalTexture)
+            !addresses.rendererCreateRenderTarget || !addresses.rendererRegisterExternalTexture ||
+            !addresses.rendererRegisterGCObject || !addresses.rendererUnregisterGCObject ||
+            !addresses.rendererEngineExitRequested)
         {
             if (failureReason) *failureReason = "renderer-native-function-binding-missing";
             return false;
@@ -355,6 +418,12 @@ namespace MiniMapNative
         functions.RegisterExternalTexture = reinterpret_cast<RegisterExternalTextureFn>(
             addresses.rendererRegisterExternalTexture);
         functions.EngineGlobal = reinterpret_cast<UEngine**>(addresses.rendererEngineGlobal);
+        functions.RegisterGCObject = reinterpret_cast<GCObjectRegistrationFn>(
+            addresses.rendererRegisterGCObject);
+        functions.UnregisterGCObject = reinterpret_cast<GCObjectRegistrationFn>(
+            addresses.rendererUnregisterGCObject);
+        functions.EngineExitRequested = reinterpret_cast<const bool*>(
+            addresses.rendererEngineExitRequested);
         GetMutableFunctions() = functions;
         return true;
     }
@@ -384,15 +453,24 @@ namespace MiniMapNative
             return false;
         auto* renderTargetResource = static_cast<FTextureRenderTargetResource*>(targetAddress);
         auto* renderTarget = static_cast<FRenderTarget*>(renderTargetResource);
+        auto* owner = static_cast<NativeSceneViewStateOwner*>(request.ViewState);
+        if (!owner->GetViewState())
+            return false;
+        NativeOrthographicRenderRequest nativeRequest = request;
+        nativeRequest.ViewState = owner->GetViewState();
         return SubmitView(static_cast<UWorld*>(worldAddress),
-            static_cast<USceneComponent*>(sceneComponentAddress),
-            renderTarget, request);
+            static_cast<USceneComponent*>(sceneComponentAddress), renderTarget, nativeRequest);
     }
 
-    /** Allocates a complete view state through the existing renderer module for the scene feature level. */
+    /** Allocates and registers one stable owner around the existing renderer state for this capture. */
     void* NativeOrthographicRendererState::AllocateViewState(void* sceneComponentAddress) noexcept
     {
         const auto& functions = GetFunctions();
+        if (!functions.EngineExitRequested || !functions.RegisterGCObject ||
+            !functions.UnregisterGCObject)
+            return nullptr;
+        if (*functions.EngineExitRequested)
+            return nullptr;
         auto* component = static_cast<USceneComponent*>(sceneComponentAddress);
         if (!component || !component->IsRegistered() || !functions.GetComponentScene ||
             !functions.GetRendererModule)
@@ -400,14 +478,60 @@ namespace MiniMapNative
         FSceneInterface* scene = functions.GetComponentScene(component);
         if (!scene)
             return nullptr;
-        return functions.GetRendererModule().AllocateViewState(scene->GetFeatureLevel());
+        auto* owner = new (std::nothrow) NativeSceneViewStateOwner();
+        if (!owner)
+            return nullptr;
+        FSceneViewStateInterface* viewState =
+            functions.GetRendererModule().AllocateViewState(scene->GetFeatureLevel());
+        if (!viewState)
+        {
+            delete owner;
+            return nullptr;
+        }
+        owner->AttachViewState(viewState);
+        if (*functions.EngineExitRequested)
+        {
+            DestroyViewState(owner);
+            return nullptr;
+        }
+        owner->RegisterGCObject();
+        if (*functions.EngineExitRequested)
+        {
+            DestroyViewState(owner);
+            return nullptr;
+        }
+        return owner;
     }
 
-    /** Requests UE's deferred renderer cleanup for a state after capture submission retirement. */
+    /** Unregisters and detaches any capture owner before requesting UE's deferred renderer cleanup. */
     void NativeOrthographicRendererState::DestroyViewState(void* viewStateAddress) noexcept
     {
-        if (viewStateAddress)
-            static_cast<FSceneViewStateInterface*>(viewStateAddress)->Destroy();
+        auto* owner = static_cast<NativeSceneViewStateOwner*>(viewStateAddress);
+        if (!owner)
+            return;
+        owner->UnregisterGCObject();
+        FSceneViewStateInterface* viewState = owner->DetachViewState();
+        if (viewState)
+            viewState->Destroy();
+        delete owner;
+    }
+
+    /** Calls the fingerprint-resolved engine registration method through the approved Win64 ABI. */
+    void NativeOrthographicRendererState::RegisterGCObject(FGCObject* owner) noexcept
+    {
+        const auto function = GetFunctions().RegisterGCObject;
+        if (!function)
+            std::abort();
+        function(owner);
+    }
+
+    /** Calls the fingerprint-resolved engine unregistration method through the approved Win64 ABI. */
+    void NativeOrthographicRendererState::UnregisterGCObject(FGCObject* owner) noexcept
+    {
+        const auto function = GetFunctions().UnregisterGCObject;
+        if (!function)
+            std::abort();
+        function(owner);
     }
 
     /** Constructs and submits the native view after all input and scene prerequisites pass. */
@@ -921,7 +1045,7 @@ namespace MiniMapNative
         return NativeOrthographicRendererState::AllocateViewState(sceneComponent);
     }
 
-    /** Defers native renderer-state teardown until the capture owner releases its final render fence. */
+    /** Retires the opaque capture owner after existing render and readback receipts are complete. */
     void NativeOrthographicRenderer::DestroyViewState(void* viewState) noexcept
     {
         NativeOrthographicRendererState::DestroyViewState(viewState);
@@ -946,4 +1070,17 @@ FName::FName(const WIDECHAR* name, EFindName findType)
 {
     MiniMapNative::NativeOrthographicRendererState::ConstructWideName(this, name, findType);
 }
+
+/** Forwards the inline FGCObject lifetime call through MiniMap's validated native method binding. */
+void FGCObject::RegisterGCObject()
+{
+    MiniMapNative::NativeOrthographicRendererState::RegisterGCObject(this);
+}
+
+/** Forwards the inline FGCObject lifetime call through MiniMap's validated native method binding. */
+void FGCObject::UnregisterGCObject()
+{
+    MiniMapNative::NativeOrthographicRendererState::UnregisterGCObject(this);
+}
+
 #endif

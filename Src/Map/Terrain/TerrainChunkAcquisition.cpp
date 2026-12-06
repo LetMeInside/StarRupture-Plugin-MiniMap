@@ -83,7 +83,10 @@ namespace MiniMapTerrainSource
         return true;
     }
 
-    /** Retains the existing blocking readiness arguments and diagnostic scope for both source routes. */
+    /** Waits for texture initialization and streaming with completion events enabled.
+     * Visual mip interpolation depends on a render clock advanced by subsequent engine ticks.
+     * Waiting for it here can prevent the game thread from reaching those ticks.
+     */
     bool TerrainChunkAcquisition::WaitForTexture(SDK::UTexture2D* texture)
     {
         const auto* native = MiniMapNative::Get();
@@ -91,7 +94,7 @@ namespace MiniMapTerrainSource
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::Readiness);
 #endif
-        native->texture.waitForPendingInitOrStreaming(texture, true, true);
+        native->texture.waitForPendingInitOrStreaming(texture, false, true);
         return true;
     }
 

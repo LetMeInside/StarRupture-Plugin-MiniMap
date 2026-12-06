@@ -2618,6 +2618,9 @@ namespace MiniMapFingerprints
         destination.rendererCreateRenderTarget = source.rendererCreateRenderTarget;
         destination.rendererRegisterExternalTexture = source.rendererRegisterExternalTexture;
         destination.rendererEngineExtensionsAccess = source.rendererEngineExtensionsAccess;
+        destination.rendererRegisterGCObject = source.rendererRegisterGCObject;
+        destination.rendererUnregisterGCObject = source.rendererUnregisterGCObject;
+        destination.rendererEngineExitRequested = source.rendererEngineExitRequested;
         destination.rendererViewInitOptionsConstruct = source.rendererViewInitOptionsConstruct;
         destination.rendererViewInitOptionsDestroy = source.rendererViewInitOptionsDestroy;
         destination.rendererShowFlagsConstruct = source.rendererShowFlagsConstruct;
@@ -2667,7 +2670,9 @@ namespace MiniMapFingerprints
             {"MiniMap::Renderer::ViewInitOptionsDestroy", "40 53 48 83 EC 20 48 8B D9 48 81 C1 50 02 00 00 E8 ?? ?? ?? ?? C7 83 48 02 00 00 00 00 00 00", AddressKind::FunctionEntry, &ResolvedAddresses::rendererViewInitOptionsDestroy},
             {"MiniMap::Renderer::ShowFlagsConstruct", "48 89 5C 24 10 48 89 74 24 18 48 89 4C 24 08 57 48 83 EC 20 8B F2 48 8B D9 33 FF 48 89 79 30 89 79 38", AddressKind::FunctionEntry, &ResolvedAddresses::rendererShowFlagsConstruct},
             {"MiniMap::Renderer::WideNameConstruct", "40 53 48 83 EC 30 80 3A 00 4C 8D 42 02 4C 89 44 24", AddressKind::FunctionEntry, &ResolvedAddresses::rendererWideNameConstruct},
-            {"MiniMap::Renderer::GetComponentScene", "48 8B 81 A8 00 00 00 48 85 C0 74 08 48 8B 80 58 02 00 00 C3 C3", AddressKind::Code, &ResolvedAddresses::rendererGetComponentScene}
+            {"MiniMap::Renderer::GetComponentScene", "48 8B 81 A8 00 00 00 48 85 C0 74 08 48 8B 80 58 02 00 00 C3 C3", AddressKind::Code, &ResolvedAddresses::rendererGetComponentScene},
+            {"MiniMap::FGCObject::RegisterGCObject", "40 56 48 83 EC 60 80 3D ?? ?? ?? ?? 00 48 8B F1 0F 85 ?? ?? ?? ?? 80 79 09 00 0F 85 ?? ?? ?? ?? 48 89 5C 24 70 48 89 7C 24 78 E8 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ??", AddressKind::FunctionEntry, &ResolvedAddresses::rendererRegisterGCObject},
+            {"MiniMap::FGCObject::UnregisterGCObject", "48 89 5C 24 18 57 48 83 EC 20 48 8B 1D ?? ?? ?? ?? 48 8B F9 48 85 DB 0F 84 ?? ?? ?? ?? 80 79 09 00 0F 84 ?? ?? ?? ?? 0F B6 05 ?? ?? ?? ?? 90 48 89 74 24 30", AddressKind::FunctionEntry, &ResolvedAddresses::rendererUnregisterGCObject}
         };
         return bindings;
     }
@@ -2691,6 +2696,22 @@ namespace MiniMapFingerprints
             if (binding.Field == &ResolvedAddresses::rendererEngineGlobal)
                 value = DecodeRendererGlobal(*result.value, {0x4c, 0x39, 0x3d, 0x00}, 3, 3, 7,
                     sizeof(void*), alignof(void*));
+            else if (binding.Field == &ResolvedAddresses::rendererRegisterGCObject)
+            {
+                if (value > UINTPTR_MAX - 6)
+                {
+                    scanner.Fail(binding.Name, "RegisterGCObject exit-state instruction address overflowed");
+                    return false;
+                }
+                addresses.rendererEngineExitRequested = DecodeRendererGlobal(value + 6,
+                    {0x80, 0x3d, 0x00, 0x00}, 2, 2, 7, sizeof(bool), alignof(bool));
+                if (!addresses.rendererEngineExitRequested)
+                {
+                    scanner.Fail(binding.Name,
+                        "RegisterGCObject exit-state global failed opcode, image-range, or ABI validation");
+                    return false;
+                }
+            }
             if (!value)
             {
                 scanner.Fail(binding.Name, "renderer binding failed executable or ABI storage validation");

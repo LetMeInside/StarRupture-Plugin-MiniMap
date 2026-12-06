@@ -37,9 +37,9 @@ namespace MiniMapNative
         /** Resolves typed renderer calls inside the UE-only translation unit from startup bindings. */
         static bool Initialize(const MiniMapFingerprints::ResolvedAddresses& addresses,
             const char** failureReason = nullptr) noexcept;
-        /** Allocates the renderer-owned persistent state for a registered scene component. */
+        /** Allocates a registered capture-local owner and returns it as an opaque handle. */
         static void* AllocateViewState(void* sceneComponent) noexcept;
-        /** Starts UE's deferred view-state cleanup after all submission fences have completed. */
+        /** Retires the opaque owner after existing submission and readback receipts complete. */
         static void DestroyViewState(void* viewState) noexcept;
         /** Submits one finite normal orthographic view into the retained render target resource. */
         static bool Submit(void* world, void* sceneComponent, void* renderTargetResource,
