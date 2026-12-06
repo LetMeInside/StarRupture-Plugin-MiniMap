@@ -645,6 +645,8 @@ namespace Services::Map::Buildings::Capture
 		resultEligible_ = true;
 		finalColorPassSubmitted_ = false;
 		readbackStarted_ = false;
+		hdrReadback_.ClearGpuCompletionAcknowledgement();
+		finalReadback_.ClearGpuCompletionAcknowledgement();
 		requestSceneRetirementFenceComplete_ = false;
 		pendingPayload_.reset();
 		hdrPixels_.clear();
@@ -1884,7 +1886,8 @@ namespace Services::Map::Buildings::Capture
 	/** Retires an unsuccessful pass only when the backend proves its resources are safe. */
 	void BuildingSpriteRenderer::RetireFailedReadback(BuildingSpriteReadback& readback)
 	{
-		if (!readback.Reset())
+		if ((!readback.HasGpuCompletionAcknowledgement() && !readback.CanRetryBeforeSubmission()) ||
+			!readback.Reset())
 		{
 			return;
 		}
@@ -2009,6 +2012,11 @@ namespace Services::Map::Buildings::Capture
 		BuildingSpriteReadback& readback = finalColorPassSubmitted_ ? finalReadback_ : hdrReadback_;
 		if (!readbackStarted_)
 		{
+			// A later advancement may only need to poll the already-issued scene fence.
+			if (readback.HasGpuCompletionAcknowledgement())
+			{
+				return true;
+			}
 			if (!renderTarget_ || !readback.Start(renderTarget_, true))
 			{
 				return false;
@@ -2028,43 +2036,46 @@ namespace Services::Map::Buildings::Capture
 #else
 		readback.Advance();
 #endif
-		if (synchronous)
+		if (synchronous && !WaitForSubmittedReadback(readback))
 		{
-			while (!readback.IsRetired() || fencePurpose_ == FencePurpose::RequestRetirement)
+			return false;
+		}
+		if (!readback.IsRetired())
+		{
+			return false;
+		}
+		const bool gpuComplete = readback.HasGpuCompletionAcknowledgement();
+		if ((!gpuComplete && !readback.CanRetryBeforeSubmission()) || !readback.Reset())
+		{
+			return false;
+		}
+		readbackStarted_ = false;
+		// A retired setup failure leaves the scene owned for a later advancement.
+		return gpuComplete;
+	}
+
+	/** Waits for the selected readback and ordered RHI fence without retrying a failed readback job. */
+	bool BuildingSpriteRenderer::WaitForSubmittedReadback(BuildingSpriteReadback& readback)
+	{
+		while (!readback.IsRetired() || fencePurpose_ == FencePurpose::RequestRetirement)
+		{
+			if (fencePurpose_ == FencePurpose::None && !StartFence(FencePurpose::RequestRetirement))
 			{
-				if (fencePurpose_ == FencePurpose::None &&
-					!StartFence(FencePurpose::RequestRetirement))
-				{
-					return false;
-				}
-				if (!WaitFence(FencePurpose::RequestRetirement))
-				{
-					return false;
-				}
-				if (readback.HasPendingCallbackOwner())
-				{
-					return false;
-				}
-				if (readback.IsRetired())
-				{
-					break;
-				}
-				if (readback.Advance() != BuildingSpriteReadback::Status::Pending)
-				{
-					return false;
-				}
+				return false;
+			}
+			if (!WaitFence(FencePurpose::RequestRetirement) || readback.HasPendingCallbackOwner())
+			{
+				return false;
+			}
+			if (readback.IsRetired())
+			{
+				return true;
+			}
+			if (readback.Advance() != BuildingSpriteReadback::Status::Pending)
+			{
+				return false;
 			}
 		}
-		else if (!readback.IsRetired())
-		{
-			return false;
-		}
-		if (!readback.HasGpuCompletionAcknowledgement())
-		{
-			return false;
-		}
-		readback.Reset();
-		readbackStarted_ = false;
 		return true;
 	}
 
@@ -2154,6 +2165,8 @@ namespace Services::Map::Buildings::Capture
 		{
 			return false;
 		}
+		hdrReadback_.ClearGpuCompletionAcknowledgement();
+		finalReadback_.ClearGpuCompletionAcknowledgement();
 		sceneWorkSubmitted_ = true;
 		captureComponent_->CaptureScene();
 		return true;

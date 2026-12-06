@@ -90,6 +90,9 @@ namespace MiniMapFingerprints
         uintptr_t rendererCreateRenderTarget = 0;
         uintptr_t rendererRegisterExternalTexture = 0;
         uintptr_t rendererEngineExtensionsAccess = 0;
+        uintptr_t rendererRegisterGCObject = 0;
+        uintptr_t rendererUnregisterGCObject = 0;
+        uintptr_t rendererEngineExitRequested = 0;
         uintptr_t rendererViewInitOptionsConstruct = 0;
         uintptr_t rendererViewInitOptionsDestroy = 0;
         uintptr_t rendererShowFlagsConstruct = 0;

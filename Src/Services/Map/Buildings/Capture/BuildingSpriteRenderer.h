@@ -428,6 +428,8 @@ namespace Services::Map::Buildings::Capture
 		bool RetireSubmittedSceneBehindFence(bool synchronous = false);
 		/** Drains the selected readback, its GPU copy and its render callable owner. */
 		bool RetireSubmittedReadback(bool synchronous);
+		/** Drains the selected readback through ordered fences at Stop or Exit and reports whether it retired. */
+		bool WaitForSubmittedReadback(BuildingSpriteReadback& readback);
 		/** Marks a failed request terminal only after safe pre-submission cleanup. */
 		void FailRequest(CaptureResult::Completion::Failure failure);
 		/** Creates and registers one configured directional light. */

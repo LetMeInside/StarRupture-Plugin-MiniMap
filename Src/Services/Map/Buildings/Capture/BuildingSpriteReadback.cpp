@@ -59,7 +59,14 @@ namespace Services::Map::Buildings::Capture
 	{
 		std::atomic<Status> Current{Status::Pending};
 		std::atomic<bool> CommandOutstanding{false};
-		std::atomic<bool> CopySubmitted{false};
+		/** Tracks entry into native transitions separately from normal completion of copy submission. */
+		enum class CopySubmission : std::uint8_t
+		{
+			NotAttempted,
+			Attempted,
+			Submitted
+		};
+		std::atomic<CopySubmission> Submission{CopySubmission::NotAttempted};
 		std::atomic<bool> CallbackRetired{true};
 		std::atomic<bool> ResourcesRetired{false};
 		std::atomic<bool> Discard{false};
@@ -200,11 +207,12 @@ namespace Services::Map::Buildings::Capture
 			{
 				ExecuteSynchronousRetirement(state, commandList);
 			}
-			else if (!state->CopySubmitted.load(std::memory_order_acquire))
+			else if (state->Submission.load(std::memory_order_acquire) == State::CopySubmission::NotAttempted)
 			{
 				SubmitTextureCopy(state, commandList);
 			}
-			else if (state->Readback)
+			else if (state->Submission.load(std::memory_order_acquire) == State::CopySubmission::Submitted &&
+				state->Readback)
 			{
 				if (!GetReadbackFence(state->Readback))
 				{
@@ -240,11 +248,11 @@ namespace Services::Map::Buildings::Capture
 		FRHICommandListImmediate& commandList)
 	{
 		state->Discard.store(true, std::memory_order_release);
-		if (!state->CopySubmitted.load(std::memory_order_acquire))
+		if (state->Submission.load(std::memory_order_acquire) == State::CopySubmission::NotAttempted)
 		{
 			SubmitTextureCopy(state, commandList);
 		}
-		if (!state->CopySubmitted.load(std::memory_order_acquire))
+		if (state->Submission.load(std::memory_order_acquire) != State::CopySubmission::Submitted)
 		{
 			return;
 		}
@@ -302,7 +310,7 @@ namespace Services::Map::Buildings::Capture
 			return;
 		}
 		SubmitCopyWithTransitions(state, commandList, texture);
-		state->CopySubmitted.store(true, std::memory_order_release);
+		state->Submission.store(State::CopySubmission::Submitted, std::memory_order_release);
 	}
 
 	/** Validates the acquired float render target against the fixed 256-square capture contract. */
@@ -325,6 +333,8 @@ namespace Services::Map::Buildings::Capture
 	{
 		const auto* nativeApi = MiniMapNative::Get();
 		const FRHITransitionInfo before(texture, ERHIAccess::SRVMask, ERHIAccess::CopySrc);
+		// A transition or copy may have been recorded even if the native call fails to return normally.
+		state->Submission.store(State::CopySubmission::Attempted, std::memory_order_release);
 		// PDB evidence records Immediate-to-CommandList at +0; UE 5.6.1 declares the public nonvirtual base chain through ComputeCommandList.
 		nativeApi->texture.transitionResources(
 			reinterpret_cast<FRHIComputeCommandList*>(&commandList), MakeArrayView(&before, 1), ERHITransitionCreateFlags::None);
@@ -507,6 +517,20 @@ namespace Services::Map::Buildings::Capture
 	{
 		return gpuCompletionAcknowledged_ || (state_ &&
 			state_->GpuCompletionAcknowledged.load(std::memory_order_acquire));
+	}
+
+	/** Clears only the game-thread receipt after the preceding readback state has been reset. */
+	void BuildingSpriteReadback::ClearGpuCompletionAcknowledgement() noexcept
+	{
+		gpuCompletionAcknowledged_ = false;
+	}
+
+	/** Requires a retired failed job and positive evidence that no RHI submission was attempted. */
+	bool BuildingSpriteReadback::CanRetryBeforeSubmission() const noexcept
+	{
+		return state_ && IsRetired() &&
+			state_->Current.load(std::memory_order_acquire) == Status::Failed &&
+			state_->Submission.load(std::memory_order_acquire) == State::CopySubmission::NotAttempted;
 	}
 
 	/** Drops the completed per-pass job only after all native resource ownership is retired. */
