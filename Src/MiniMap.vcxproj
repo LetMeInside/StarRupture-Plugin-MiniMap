@@ -61,6 +61,26 @@
     <IntDir>$(SolutionDir)obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
     <TargetExt>.dll</TargetExt>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Platform)' == 'x64'">
+    <MiniMapLibConfiguration Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">Debug</MiniMapLibConfiguration>
+    <MiniMapLibConfiguration Condition="'$(Configuration)' == 'Client Release'">Release</MiniMapLibConfiguration>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MiniMapLibConfiguration)' != ''">
+    <MiniMapLibRoot Condition="'$(MiniMapLibRoot)' == ''">..\..\..\..\MiniMapLib\Solution</MiniMapLibRoot>
+    <MiniMapLibDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(MiniMapLibRoot)'))</MiniMapLibDirectory>
+    <MiniMapLibProject>$(MiniMapLibDirectory)Src\MiniMapLib.vcxproj</MiniMapLibProject>
+    <MiniMapLibBuildDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntDir)', 'MiniMapLib', '$(VCToolsVersion)'))</MiniMapLibBuildDirectory>
+    <MiniMapLibArchive>$(MiniMapLibBuildDirectory)MiniMapLib.lib</MiniMapLibArchive>
+    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(MiniMapLibConfiguration)' != ''">
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(MiniMapLibDirectory)Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <AdditionalDependencies>$(MiniMapLibArchive);%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='Client Debug' Or '$(Configuration)'=='Client Debug Experimental' Or '$(Configuration)'=='Server Debug'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
@@ -439,6 +459,16 @@
     <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassProcessor.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassProcessor.generated.h. Generate UnrealGame Win64 Shipping headers first." />
     <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassEntityQuery.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassEntityQuery.generated.h. Generate UnrealGame Win64 Shipping headers first." />
     <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassRequirements.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassRequirements.generated.h. Generate UnrealGame Win64 Shipping headers first." />
+  </Target>
+  <!-- Build the external project from the same overridable root in Visual Studio and CI. -->
+  <Target Name="BuildMiniMapLib" BeforeTargets="PrepareForBuild"
+          Condition="'$(MiniMapLibConfiguration)' != '' And '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(MiniMapLibProject)')" Text="MiniMapLib project not found: $(MiniMapLibProject). Set MiniMapLibRoot to the MiniMapLib solution directory." />
+    <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib.cpp')" Text="MiniMapLib source not found: $(MiniMapLibDirectory)Src\MiniMapLib.cpp" />
+    <Error Condition="!Exists('$(MiniMapLibDirectory)Include\MiniMapLib\MiniMapLib.h')" Text="MiniMapLib public header not found: $(MiniMapLibDirectory)Include\MiniMapLib\MiniMapLib.h" />
+    <MSBuild Projects="$(MiniMapLibProject)" Targets="Build"
+             Properties="Configuration=$(MiniMapLibConfiguration);Platform=$(Platform);PlatformToolset=$(PlatformToolset);VCToolsVersion=$(VCToolsVersion);SolutionDir=$(MiniMapLibDirectory);OutDir=$(MiniMapLibBuildDirectory);IntDir=$(MiniMapLibBuildDirectory)obj\" />
+    <Error Condition="!Exists('$(MiniMapLibArchive)')" Text="MiniMapLib build did not produce the expected static library: $(MiniMapLibArchive)" />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

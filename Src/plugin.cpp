@@ -11,6 +11,7 @@
 #include "Map/MapTransform.h"
 
 #ifdef MODLOADER_CLIENT_BUILD
+#include <MiniMapLib/MiniMapLib.h>
 #include "Native/Fingerprints.h"
 #include "Native/NativeApi.h"
 #include "Native/MassLifecycle.h"
@@ -1360,6 +1361,8 @@ namespace MiniMap
     bool Initialize()
     {
 #ifdef MODLOADER_CLIENT_BUILD
+        // Resolve the static-library symbol during the client link.
+        fnMiniMapLib();
         g_cacheRootService.Reset();
         g_cacheOwnersQuiescent = false;
 #endif

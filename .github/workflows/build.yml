@@ -48,6 +48,14 @@ jobs:
           Write-Host "Commit     : $env:GITHUB_SHA"
           Write-Host "Workspace  : $env:GITHUB_WORKSPACE"
 
+      - name: Checkout pinned MiniMapLib
+        uses: actions/checkout@v4
+        with:
+          repository: LetMeInside/MiniMapLib
+          ref: 446c023456c3fc3265b6df9818274982b032fa28
+          path: minimap-lib
+          persist-credentials: false
+
       - name: Checkout StarRupture Plugin SDK
         uses: actions/checkout@v4
         with:
@@ -530,6 +538,7 @@ jobs:
           msbuild $solution `
             /p:Configuration="$env:CLIENT_CONFIGURATION" `
             /p:Platform=x64 `
+            /p:MiniMapLibRoot="$env:GITHUB_WORKSPACE\minimap-lib" `
             /p:StarRupturePluginSDKRoot="$env:GITHUB_WORKSPACE\plugin-sdk\" `
             /p:MiniMapUnrealEngineRoot="$env:MINIMAP_UNREAL_ENGINE_ROOT" `
             /m `
