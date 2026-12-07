@@ -1,8 +1,8 @@
 // Independently loads and transactionally persists compatible version-1 sprite files.
 #pragma once
 
-#include "OwnedSpriteKey.h"
-#include "ProcessedSpritePayload.h"
+#include <MiniMapLib/Services/Map/Buildings/Cache/OwnedSpriteKey.h>
+#include <MiniMapLib/Services/Map/Buildings/Cache/ProcessedSpritePayload.h>
 
 #include <windows.h>
 

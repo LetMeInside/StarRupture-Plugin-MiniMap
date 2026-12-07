@@ -9,8 +9,8 @@
 #include <string>
 #include <vector>
 
-#include "Services/Map/Buildings/SourceContentPrecision.h"
-#include "Services/Map/Buildings/SplineProfile.h"
+#include <MiniMapLib/Services/Map/Buildings/SourceContentPrecision.h>
+#include <MiniMapLib/Services/Map/Buildings/SplineProfile.h>
 
 namespace MiniMap::BuildingAcquisition
 {

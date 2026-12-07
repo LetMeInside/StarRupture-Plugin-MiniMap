@@ -2,8 +2,8 @@
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "BuildingAcquiredFacts.h"
-#include "Services/Map/Buildings/BuildingCandidateData.h"
-#include "Services/Map/Buildings/IBuildingCollector.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingCandidateData.h>
+#include <MiniMapLib/Services/Map/Buildings/IBuildingCollector.h>
 #include <chrono>
 #include <cstdint>
 #include <memory>

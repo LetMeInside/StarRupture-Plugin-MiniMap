@@ -4,11 +4,11 @@
 // Section-owned rendering state and context.
 #include "BuildingMapSection.h"
 
-#include "Visuals/BuildingVisualsContext.h"
-#include "Visuals/PreparedBuildingGeometry.h"
+#include <MiniMapLib/Services/Map/Buildings/Visuals/BuildingVisualsContext.h>
+#include <MiniMapLib/Services/Map/Buildings/Visuals/PreparedBuildingGeometry.h>
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include "../../Log.h"
-#include "Visuals/BuildingVisualsResult.h"
+#include <MiniMapLib/Services/Map/Buildings/Visuals/BuildingVisualsResult.h>
 #endif
 
 #include <memory>

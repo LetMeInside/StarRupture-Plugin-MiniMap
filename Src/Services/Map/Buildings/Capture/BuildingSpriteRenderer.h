@@ -5,7 +5,7 @@
 #include "CaptureRequest.h"
 #include "CaptureResult.h"
 #include "BuildingSpriteReadback.h"
-#include "../Visuals/SpriteGeometry.h"
+#include <MiniMapLib/Services/Map/Buildings/Visuals/SpriteGeometry.h>
 #if defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include "CaptureFeedback.h"
 #endif

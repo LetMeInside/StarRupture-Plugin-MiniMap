@@ -3,7 +3,7 @@
 // Implements status-aware resident/cache retrieval, FIFO capture and terminal payload publication.
 #include "BuildingScheduler.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-#include "../BuildingMapPerformanceDiagnostics.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
 #endif
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS

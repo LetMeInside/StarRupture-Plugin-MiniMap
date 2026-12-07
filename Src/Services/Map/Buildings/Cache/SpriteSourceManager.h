@@ -2,8 +2,8 @@
 // deterministic packing state, the published sprite registry and shared GPU textures.
 #pragma once
 
-#include "OwnedSpriteKey.h"
-#include "ProcessedSpritePayload.h"
+#include <MiniMapLib/Services/Map/Buildings/Cache/OwnedSpriteKey.h>
+#include <MiniMapLib/Services/Map/Buildings/Cache/ProcessedSpritePayload.h>
 
 #include <cstdint>
 #include <chrono>

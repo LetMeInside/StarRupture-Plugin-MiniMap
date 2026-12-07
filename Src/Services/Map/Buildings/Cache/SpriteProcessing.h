@@ -1,7 +1,7 @@
 // Combines neutral HDR capture samples and independently produces cropped RGBA8 sprites.
 #pragma once
 
-#include "ProcessedSpritePayload.h"
+#include <MiniMapLib/Services/Map/Buildings/Cache/ProcessedSpritePayload.h>
 
 #include <algorithm>
 #include <array>

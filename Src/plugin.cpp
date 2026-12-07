@@ -28,7 +28,7 @@
 #include "Services/CacheRoot/CacheRoot.h"
 #include "Map/Terrain/ForgottenEngineCaptureConfiguration.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-#include "Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
 #include "Services/Map/Buildings/Scheduling/SectionSchedulingCoordinator.h"
 #include "Services/Map/Buildings/Cache/SpriteSourceManager.h"
 #endif
@@ -719,7 +719,8 @@ static void OnTextureServiceTick(
     if (gpuLayerDiagnosticsIntervalMs > 0.0)
     {
         BuildingPerformance::ReportGame(gpuLayerDiagnosticsIntervalMs,
-            g_buildingMapService->CountGpuSectionsAwaitingAdmission(), miniMapVisible);
+            g_buildingMapService->CountGpuSectionsAwaitingAdmission(), miniMapVisible,
+            ::MiniMap::Services::TryLog());
         MiniMapUI::BuildingLayer::DiagnosticsSnapshot presentationDiagnostics;
         if (MiniMapUI::TakeBuildingLayerDiagnosticsSnapshot(presentationDiagnostics))
         {
@@ -736,7 +737,8 @@ static void OnTextureServiceTick(
                 static_cast<unsigned long long>(presentationDiagnostics.AcquisitionHash),
                 static_cast<unsigned long long>(presentationDiagnostics.AcquisitionHashChanges));
         }
-        BuildingPerformance::ReportDraw(gpuLayerDiagnosticsIntervalMs, presentationDiagnostics.Draw);
+        BuildingPerformance::ReportDraw(gpuLayerDiagnosticsIntervalMs, presentationDiagnostics.Draw,
+            ::MiniMap::Services::TryLog());
 
         ::Services::Map::Buildings::Cache::SpriteAtlasDiagnosticsSnapshot atlasDiagnostics;
         if (g_buildingMapService != nullptr &&

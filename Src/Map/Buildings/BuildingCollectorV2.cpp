@@ -9,7 +9,7 @@
 #include "Native/MassLifecycle.h"
 #include "SplinePolicyId.h"
 #include "../Map.h"
-#include "Services/Map/Buildings/BuildingCandidatePublication.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingCandidatePublication.h>
 #include "BuildingDefinitionAcquisition.h"
 #include "BuildingSplineSource.h"
 #include "Map/RuntimeFieldAccess.h"
@@ -28,7 +28,7 @@
 #include <algorithm>
 #include <array>
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-#include "Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
 #include <array>
 #endif
 #include <cassert>

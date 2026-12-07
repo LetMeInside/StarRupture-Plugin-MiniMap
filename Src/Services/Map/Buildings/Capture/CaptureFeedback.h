@@ -3,8 +3,8 @@
 
 #include "CaptureRequest.h"
 #include "CaptureResult.h"
-#include "../Cache/OwnedSpriteKey.h"
-#include "../Cache/ProcessedSpritePayload.h"
+#include <MiniMapLib/Services/Map/Buildings/Cache/OwnedSpriteKey.h>
+#include <MiniMapLib/Services/Map/Buildings/Cache/ProcessedSpritePayload.h>
 
 #include <memory>
 

@@ -2,10 +2,10 @@
 // contexts and immutable Section presentation shared with render snapshots.
 #pragma once
 
-#include "Cache/OwnedSpriteKey.h"
-#include "Visuals/PreparedBuildingGeometry.h"
+#include <MiniMapLib/Services/Map/Buildings/Cache/OwnedSpriteKey.h>
+#include <MiniMapLib/Services/Map/Buildings/Visuals/PreparedBuildingGeometry.h>
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-#include "BuildingMapPerformanceDiagnostics.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
 #endif
 
 #include <cstddef>

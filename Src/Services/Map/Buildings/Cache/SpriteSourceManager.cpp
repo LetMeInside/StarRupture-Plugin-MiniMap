@@ -4,7 +4,7 @@
 // and service-owned GPU texture publication and retirement.
 #include "SpriteSourceManager.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-#include "../BuildingMapPerformanceDiagnostics.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
 #endif
 #if defined(_DEBUG)
 #include "Config/Config.h"

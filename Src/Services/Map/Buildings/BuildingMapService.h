@@ -1,9 +1,9 @@
 // Owns the shared Section grid, viewport registrations and image residency, and forwards demand to its coordinator.
 #pragma once
 
-#include "IBuildingCollector.h"
-#include "Coordination/FrameBudgetController.h"
-#include "SplinePolicy.h"
+#include <MiniMapLib/Services/Map/Buildings/IBuildingCollector.h>
+#include <MiniMapLib/Services/Map/Buildings/Coordination/FrameBudgetController.h>
+#include <MiniMapLib/Services/Map/Buildings/SplinePolicy.h>
 
 #include <cstddef>
 #include <cstdint>

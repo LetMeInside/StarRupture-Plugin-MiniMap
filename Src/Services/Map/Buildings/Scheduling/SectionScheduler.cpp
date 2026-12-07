@@ -9,10 +9,10 @@
 #include "../Cache/SpriteSourceManager.h"
 #include "../Cache/SpritePngCodec.h"
 #include "../../../Log.h"
-#include "../Rendering/SectionRendering.h"
-#include "../Visuals/SpriteGeometry.h"
-#include "../Visuals/SplineGeometry.h"
-#include "../Visuals/PreparedBuildingGeometry.h"
+#include <MiniMapLib/Services/Map/Buildings/Rendering/SectionRendering.h>
+#include <MiniMapLib/Services/Map/Buildings/Visuals/SpriteGeometry.h>
+#include <MiniMapLib/Services/Map/Buildings/Visuals/SplineGeometry.h>
+#include <MiniMapLib/Services/Map/Buildings/Visuals/PreparedBuildingGeometry.h>
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include <chrono>

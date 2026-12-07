@@ -1,7 +1,7 @@
 // Declares an internal scheduling capability for resolving copied independent sprite-source metadata.
 #pragma once
 
-#include "../Visuals/SpriteGeometry.h"
+#include <MiniMapLib/Services/Map/Buildings/Visuals/SpriteGeometry.h>
 
 #include <cstdint>
 #include <string_view>

@@ -143,11 +143,8 @@
     <ClInclude Include="Services\Map\Buildings\BuildingMapServiceABI.h" />
     <ClInclude Include="Map\Buildings\BuildingSpatialAdmission.h" />
     <ClInclude Include="Map\RuntimeFieldAccess.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapPerformanceDiagnostics.h" />
     <ClInclude Include="Services\Map\Buildings\BuildingMapService.h" />
     <ClInclude Include="Services\Map\Buildings\Scheduling\IBuildingSpriteMetadataSource.h" />
-    <ClInclude Include="Services\Map\Buildings\SourceContentPrecision.h" />
-    <ClInclude Include="Services\Map\Buildings\SplinePolicy.h" />
     <ClInclude Include="Services\Map\Buildings\BuildingMapViewport.h" />
     <ClInclude Include="Services\Map\Buildings\BuildingMapGpuViewport.h" />
     <ClInclude Include="Services\Map\Buildings\BuildingMapSection.h" />
@@ -164,31 +161,11 @@
     <ClInclude Include="Services\Map\Buildings\Capture\ReadbackFenceAccessor.h" />
     <ClInclude Include="Generated\Unreal\RHIGPUReadbackCompat.h" />
     <ClInclude Include="Services\Map\Buildings\Capture\BuildingSpriteRenderer.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingCandidateData.h" />
-    <ClInclude Include="Services\Map\Buildings\SplineProfile.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapRegion.h" />
-    <ClInclude Include="Services\Map\Buildings\IBuildingCollector.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingCandidatePublication.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\OwnedSpriteKey.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\ProcessedSpritePayload.h" />
     <ClInclude Include="Services\Map\Buildings\Cache\SpriteSourceManager.h" />
     <ClInclude Include="Services\Map\Buildings\Cache\SpriteProcessing.h" />
     <ClInclude Include="Services\Map\Buildings\Cache\SpritePngCodec.h" />
     <ClInclude Include="Services\Map\Buildings\Cache\SpritePngCodecApartment.h" />
     <ClInclude Include="Services\Map\Buildings\Cache\SpriteDiskCache.h" />
-    <ClInclude Include="Services\Map\Buildings\Rendering\SectionRendering.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\PreparedBuildingGeometry.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\SpriteGeometry.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\BuildingRenderSceneInput.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\BuildingVisuals.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\BuildingGeometryPreparation.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\BuildingVisualsContext.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\BuildingVisualsResult.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\SplineGeometry.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\SplineSurfaceGeometry.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\SplineOcclusionGeometry.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\SplineOcclusionPlanner.h" />
-    <ClInclude Include="Services\Map\Buildings\Coordination\FrameBudgetController.h" />
     <ClInclude Include="Services\Log.h" />
     <ClInclude Include="Services\ServiceTypes.h" />
     <ClInclude Include="Services\Configuration.h" />
@@ -285,7 +262,6 @@
   <ItemGroup>
     <ClCompile Include="Services\Map\Buildings\BuildingMapService.cpp">
     </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Coordination\FrameBudgetController.cpp" />
     <ClCompile Include="Services\Map\Buildings\Scheduling\BuildingScheduler.cpp">
     </ClCompile>
     <ClCompile Include="Services\Map\Buildings\Scheduling\SectionScheduler.cpp">
@@ -320,15 +296,6 @@
     <ClCompile Include="Adapters\AlienX\RuntimeEvents.cpp" />
     <ClCompile Include="Adapters\AlienX\NativeHooks.cpp" />
     <ClCompile Include="Adapters\AlienX\Viewport.cpp" />
-    <ClCompile Include="Services\Map\Buildings\Rendering\SectionRendering.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Visuals\BuildingVisuals.cpp">
-      <ObjectFileName>$(IntDir)BuildingMapSceneVisuals.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Visuals\BuildingGeometryPreparation.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Visuals\PreparedBuildingGeometry.cpp">
-    </ClCompile>
     <ClCompile Include="Adapters\AlienX\Textures.cpp">
     </ClCompile>
     <ClCompile Include="$(StarRuptureSDKSourceDir)Basic.cpp">
@@ -355,7 +322,6 @@
     <ClCompile Include="Map\Buildings\BuildingCollectorV2.cpp">
       <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRoot)Engine\Shaders\Shared;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreUObject\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\ApplicationCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreOnline\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Common\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\DeveloperSettings\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\PhysicsCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RenderCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Slate\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\SlateCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Sockets\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\StateStream\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\MassEntity\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\Chaos\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\ChaosCore\Public;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreUObject\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\Engine\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\ApplicationCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreOnline\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\DeveloperSettings\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\InputCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\NetCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\PhysicsCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\RenderCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\SlateCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\StateStream\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\BuildingCandidatePublication.cpp" />
     <ClCompile Include="Map\Buildings\BuildingDefinitionAcquisition.cpp" />
     <ClCompile Include="Map\Buildings\BuildingSplineSource.cpp" />
     <ClCompile Include="Native\ResidentMetadata.cpp" />

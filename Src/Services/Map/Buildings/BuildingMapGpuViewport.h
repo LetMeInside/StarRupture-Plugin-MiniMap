@@ -3,7 +3,7 @@
 
 #include "BuildingMapViewport.h"
 #include "BuildingMapSection.h"
-#include "Visuals/PreparedBuildingGeometry.h"
+#include <MiniMapLib/Services/Map/Buildings/Visuals/PreparedBuildingGeometry.h>
 
 #include <cstdint>
 #include <atomic>

@@ -2,7 +2,7 @@
 // service-owned independent Building Map capture renderer.
 #pragma once
 
-#include "../Cache/OwnedSpriteKey.h"
+#include <MiniMapLib/Services/Map/Buildings/Cache/OwnedSpriteKey.h>
 
 #include <cstdint>
 

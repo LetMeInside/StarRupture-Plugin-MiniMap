@@ -7,13 +7,13 @@
 #include "BuildingScheduler.h"
 #endif
 
-#include "../BuildingCandidatePublication.h"
-#include "../Rendering/SectionRendering.h"
-#include "../Visuals/BuildingGeometryPreparation.h"
-#include "../Visuals/BuildingRenderSceneInput.h"
-#include "../Visuals/PreparedBuildingGeometry.h"
-#include "../Cache/OwnedSpriteKey.h"
-#include "../SplinePolicy.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingCandidatePublication.h>
+#include <MiniMapLib/Services/Map/Buildings/Rendering/SectionRendering.h>
+#include <MiniMapLib/Services/Map/Buildings/Visuals/BuildingGeometryPreparation.h>
+#include <MiniMapLib/Services/Map/Buildings/Visuals/BuildingRenderSceneInput.h>
+#include <MiniMapLib/Services/Map/Buildings/Visuals/PreparedBuildingGeometry.h>
+#include <MiniMapLib/Services/Map/Buildings/Cache/OwnedSpriteKey.h>
+#include <MiniMapLib/Services/Map/Buildings/SplinePolicy.h>
 
 #include <array>
 #include <chrono>

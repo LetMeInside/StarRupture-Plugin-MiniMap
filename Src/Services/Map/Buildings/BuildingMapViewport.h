@@ -3,7 +3,7 @@
 // positive Y downward, and half-open bounds [x, right) by [y, bottom).
 #pragma once
 
-#include "IBuildingCollector.h"
+#include <MiniMapLib/Services/Map/Buildings/IBuildingCollector.h>
 
 #include <cstddef>
 #include <cstdint>

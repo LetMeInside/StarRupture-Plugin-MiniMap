@@ -16,8 +16,8 @@
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include "BuildingScheduler.h"
-#include "../BuildingMapPerformanceDiagnostics.h"
-#include "../Rendering/SectionRendering.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
+#include <MiniMapLib/Services/Map/Buildings/Rendering/SectionRendering.h>
 #endif
 
 namespace Services::Map::Buildings

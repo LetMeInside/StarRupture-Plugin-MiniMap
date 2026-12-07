@@ -5,7 +5,7 @@
 #include "BuildingMapLoadingTrace.h"
 #include "BuildingMapViewport.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-#include "BuildingMapPerformanceDiagnostics.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
 #endif
 
 #include "BuildingMapService.h"

@@ -15,7 +15,7 @@
 #include "BuildingMapViewport.h"
 #include "Cache/SpriteSourceManager.h"
 #include "Scheduling/SectionSchedulingCoordinator.h"
-#include "Visuals/PreparedBuildingGeometry.h"
+#include <MiniMapLib/Services/Map/Buildings/Visuals/PreparedBuildingGeometry.h>
 #include "Services/Runtime.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include "Services/Log.h"

@@ -2,7 +2,7 @@
 #pragma once
 
 #include "CaptureRequest.h"
-#include "../Cache/ProcessedSpritePayload.h"
+#include <MiniMapLib/Services/Map/Buildings/Cache/ProcessedSpritePayload.h>
 
 #include <cstdint>
 #include <memory>
