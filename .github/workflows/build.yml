@@ -52,7 +52,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: LetMeInside/MiniMapLib
-          ref: 446c023456c3fc3265b6df9818274982b032fa28
+          ref: 952e9cdf7ed1d2f806c2b72a8d1fb0f59dd2d505
           path: minimap-lib
           persist-credentials: false
 
@@ -530,15 +530,96 @@ jobs:
             -Append `
             -Encoding utf8
 
+      - name: Build MiniMapLib Release
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+            throw "Visual Studio locator was not found: $vswhere"
+          }
+
+          $installationPath = & $vswhere `
+            -latest `
+            -products '*' `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath
+          $vswhereExitCode = $LASTEXITCODE
+          if ($vswhereExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($installationPath)) {
+            throw 'Could not locate the Visual Studio installation with the MSVC x64 toolset.'
+          }
+
+          $toolsetVersionPath = Join-Path $installationPath 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
+          if (-not (Test-Path -LiteralPath $toolsetVersionPath -PathType Leaf)) {
+            throw "The selected Visual Studio installation is missing its default MSVC toolset version: $toolsetVersionPath"
+          }
+
+          $toolsetVersion = (Get-Content -LiteralPath $toolsetVersionPath -Raw).Trim()
+          if ($toolsetVersion -notmatch '^\d+\.\d+\.\d+$') {
+            throw "The selected MSVC toolset version is invalid: $toolsetVersion"
+          }
+
+          $msbuild = Join-Path $installationPath 'MSBuild\Current\Bin\MSBuild.exe'
+          if (-not (Test-Path -LiteralPath $msbuild -PathType Leaf)) {
+            throw "MSBuild was not found in the selected Visual Studio installation: $msbuild"
+          }
+
+          "MINIMAP_MSBUILD_PATH=$msbuild" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MINIMAP_VCTOOLS_VERSION=$toolsetVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+          $libraryRoot = Join-Path $env:GITHUB_WORKSPACE 'minimap-lib'
+          $librarySolution = Join-Path $libraryRoot 'MiniMapLib.sln'
+          if (-not (Test-Path -LiteralPath $librarySolution -PathType Leaf)) {
+            throw "MiniMapLib solution was not found: $librarySolution"
+          }
+
+          Write-Host "Building MiniMapLib Release|x64 with MSVC toolset $toolsetVersion."
+          & $msbuild $librarySolution `
+            /p:Configuration=Release `
+            /p:Platform=x64 `
+            /p:PlatformToolset=v143 `
+            "/p:VCToolsVersion=$toolsetVersion" `
+            /m `
+            /v:minimal
+
+          $buildExitCode = $LASTEXITCODE
+          if ($buildExitCode -ne 0) {
+            throw "MiniMapLib Release|x64 build failed with exit code $buildExitCode."
+          }
+
+      - name: Verify MiniMapLib build outputs
+        shell: pwsh
+        run: |
+          $libraryRoot = Join-Path $env:GITHUB_WORKSPACE 'minimap-lib'
+          $libraryArchive = Join-Path $libraryRoot 'x64\Release\MiniMapLib.lib'
+
+          if (-not (Test-Path -LiteralPath $libraryArchive -PathType Leaf)) {
+            throw "MiniMapLib Release|x64 archive was not produced: $libraryArchive"
+          }
+
+          $archiveInfo = Get-Item -LiteralPath $libraryArchive
+          if ($archiveInfo.Length -eq 0) {
+            throw "MiniMapLib Release|x64 archive is empty: $libraryArchive"
+          }
+
+          "MINIMAPLIB_RELEASE_ARCHIVE=$($archiveInfo.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "$($archiveInfo.FullName) - $($archiveInfo.Length) bytes"
+
       - name: Build Client Release
         shell: pwsh
         run: |
           $solution = Join-Path $env:GITHUB_WORKSPACE $env:SOLUTION_FILE
+          $msbuild = $env:MINIMAP_MSBUILD_PATH
+          if (-not (Test-Path -LiteralPath $msbuild -PathType Leaf)) {
+            throw "Selected MSBuild executable was not found: $msbuild"
+          }
 
-          msbuild $solution `
+          & $msbuild $solution `
             /p:Configuration="$env:CLIENT_CONFIGURATION" `
             /p:Platform=x64 `
+            /p:PlatformToolset=v143 `
+            "/p:VCToolsVersion=$env:MINIMAP_VCTOOLS_VERSION" `
             /p:MiniMapLibRoot="$env:GITHUB_WORKSPACE\minimap-lib" `
+            "/p:MiniMapLibArchive=$env:MINIMAPLIB_RELEASE_ARCHIVE" `
             /p:StarRupturePluginSDKRoot="$env:GITHUB_WORKSPACE\plugin-sdk\" `
             /p:MiniMapUnrealEngineRoot="$env:MINIMAP_UNREAL_ENGINE_ROOT" `
             /m `

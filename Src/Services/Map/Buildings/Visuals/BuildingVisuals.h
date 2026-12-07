@@ -5,7 +5,7 @@
 #include "BuildingVisualsContext.h"
 #include "PreparedBuildingGeometry.h"
 #include "SplineOcclusionGeometry.h"
-#include "../IImageDestination.h"
+#include <MiniMapLib/Services/Map/Buildings/IImageDestination.h>
 
 #include <cstddef>
 #include <chrono>

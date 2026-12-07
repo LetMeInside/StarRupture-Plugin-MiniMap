@@ -2,6 +2,10 @@
 
 These references cover StarRupture engine interfaces, MiniMap rendering and resource lifetimes, lifecycle behavior, terrain acquisition, and AlienX integration. They are maintainer references, not installation guides or specifications for new features.
 
+## Development
+
+- [Independent MiniMapLib build and consumption](Development/MiniMapLib-Build.md) — local Visual Studio build order, library output paths, MiniMap dependency properties, and the pinned CI revision update requirement.
+
 ## Engine
 
 1. [Mass Entity Identity and Building Discovery](Engine/Mass-Entity-Identity-and-Building-Discovery.md) — Mass handles, configured building identity, fragment ownership, authoritative queries, grid traversal, and persistent save IDs.

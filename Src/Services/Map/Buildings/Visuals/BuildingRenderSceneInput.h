@@ -4,7 +4,7 @@
 
 #include "SplineGeometry.h"
 #include "SplineSurfaceGeometry.h"
-#include "../IImageDestination.h"
+#include <MiniMapLib/Services/Map/Buildings/IImageDestination.h>
 
 #include <cstdint>
 #include <optional>

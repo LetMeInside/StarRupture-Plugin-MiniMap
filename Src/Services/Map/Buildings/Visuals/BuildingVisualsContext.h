@@ -2,7 +2,7 @@
 #pragma once
 
 #include "BuildingVisualsResult.h"
-#include "../IImageDestination.h"
+#include <MiniMapLib/Services/Map/Buildings/IImageDestination.h>
 
 #include <cstddef>
 #include <memory>

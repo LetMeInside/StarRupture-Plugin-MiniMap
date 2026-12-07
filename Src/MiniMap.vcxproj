@@ -65,18 +65,19 @@
     <MiniMapLibConfiguration Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">Debug</MiniMapLibConfiguration>
     <MiniMapLibConfiguration Condition="'$(Configuration)' == 'Client Release'">Release</MiniMapLibConfiguration>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(MiniMapLibConfiguration)' != ''">
+  <PropertyGroup>
     <MiniMapLibRoot Condition="'$(MiniMapLibRoot)' == ''">..\..\..\..\MiniMapLib\Solution</MiniMapLibRoot>
     <MiniMapLibDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(MiniMapLibRoot)'))</MiniMapLibDirectory>
-    <MiniMapLibProject>$(MiniMapLibDirectory)Src\MiniMapLib.vcxproj</MiniMapLibProject>
-    <MiniMapLibBuildDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(IntDir)', 'MiniMapLib', '$(VCToolsVersion)'))</MiniMapLibBuildDirectory>
-    <MiniMapLibArchive>$(MiniMapLibBuildDirectory)MiniMapLib.lib</MiniMapLibArchive>
-    <DisableFastUpToDateCheck>true</DisableFastUpToDateCheck>
   </PropertyGroup>
-  <ItemDefinitionGroup Condition="'$(MiniMapLibConfiguration)' != ''">
+  <PropertyGroup Condition="'$(MiniMapLibConfiguration)' != ''">
+    <MiniMapLibArchive Condition="'$(MiniMapLibArchive)' == ''">$(MiniMapLibDirectory)x64\$(MiniMapLibConfiguration)\MiniMapLib.lib</MiniMapLibArchive>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>$(MiniMapLibDirectory)Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(MiniMapLibDirectory)Src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(MiniMapLibConfiguration)' != ''">
     <Link>
       <AdditionalDependencies>$(MiniMapLibArchive);%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
@@ -168,7 +169,6 @@
     <ClInclude Include="Services\Map\Buildings\BuildingMapRegion.h" />
     <ClInclude Include="Services\Map\Buildings\IBuildingCollector.h" />
     <ClInclude Include="Services\Map\Buildings\BuildingCandidatePublication.h" />
-    <ClInclude Include="Services\Map\Buildings\IImageDestination.h" />
     <ClInclude Include="Services\Map\Buildings\Cache\OwnedSpriteKey.h" />
     <ClInclude Include="Services\Map\Buildings\Cache\ProcessedSpritePayload.h" />
     <ClInclude Include="Services\Map\Buildings\Cache\SpriteSourceManager.h" />
@@ -176,7 +176,6 @@
     <ClInclude Include="Services\Map\Buildings\Cache\SpritePngCodec.h" />
     <ClInclude Include="Services\Map\Buildings\Cache\SpritePngCodecApartment.h" />
     <ClInclude Include="Services\Map\Buildings\Cache\SpriteDiskCache.h" />
-    <ClInclude Include="Services\Map\Buildings\Rendering\Rgba8ImageDestination.h" />
     <ClInclude Include="Services\Map\Buildings\Rendering\SectionRendering.h" />
     <ClInclude Include="Services\Map\Buildings\Visuals\PreparedBuildingGeometry.h" />
     <ClInclude Include="Services\Map\Buildings\Visuals\SpriteGeometry.h" />
@@ -321,8 +320,6 @@
     <ClCompile Include="Adapters\AlienX\RuntimeEvents.cpp" />
     <ClCompile Include="Adapters\AlienX\NativeHooks.cpp" />
     <ClCompile Include="Adapters\AlienX\Viewport.cpp" />
-    <ClCompile Include="Services\Map\Buildings\Rendering\Rgba8ImageDestination.cpp">
-    </ClCompile>
     <ClCompile Include="Services\Map\Buildings\Rendering\SectionRendering.cpp">
     </ClCompile>
     <ClCompile Include="Services\Map\Buildings\Visuals\BuildingVisuals.cpp">
@@ -460,15 +457,12 @@
     <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassEntityQuery.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassEntityQuery.generated.h. Generate UnrealGame Win64 Shipping headers first." />
     <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassRequirements.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassRequirements.generated.h. Generate UnrealGame Win64 Shipping headers first." />
   </Target>
-  <!-- Build the external project from the same overridable root in Visual Studio and CI. -->
-  <Target Name="BuildMiniMapLib" BeforeTargets="PrepareForBuild"
+  <!-- Verify the independently built library before client configurations link it. -->
+  <Target Name="VerifyMiniMapLibDependencies" BeforeTargets="PrepareForBuild"
           Condition="'$(MiniMapLibConfiguration)' != '' And '$(DesignTimeBuild)' != 'true'">
-    <Error Condition="!Exists('$(MiniMapLibProject)')" Text="MiniMapLib project not found: $(MiniMapLibProject). Set MiniMapLibRoot to the MiniMapLib solution directory." />
-    <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib.cpp')" Text="MiniMapLib source not found: $(MiniMapLibDirectory)Src\MiniMapLib.cpp" />
-    <Error Condition="!Exists('$(MiniMapLibDirectory)Include\MiniMapLib\MiniMapLib.h')" Text="MiniMapLib public header not found: $(MiniMapLibDirectory)Include\MiniMapLib\MiniMapLib.h" />
-    <MSBuild Projects="$(MiniMapLibProject)" Targets="Build"
-             Properties="Configuration=$(MiniMapLibConfiguration);Platform=$(Platform);PlatformToolset=$(PlatformToolset);VCToolsVersion=$(VCToolsVersion);SolutionDir=$(MiniMapLibDirectory);OutDir=$(MiniMapLibBuildDirectory);IntDir=$(MiniMapLibBuildDirectory)obj\" />
-    <Error Condition="!Exists('$(MiniMapLibArchive)')" Text="MiniMapLib build did not produce the expected static library: $(MiniMapLibArchive)" />
+    <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\MiniMapLib.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\MiniMapLib.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
+    <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
+    <Error Condition="!Exists('$(MiniMapLibArchive)')" Text="MiniMapLib static library not found: $(MiniMapLibArchive). Build MiniMapLib $(MiniMapLibConfiguration)|x64 in its Visual Studio solution before building MiniMap." />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

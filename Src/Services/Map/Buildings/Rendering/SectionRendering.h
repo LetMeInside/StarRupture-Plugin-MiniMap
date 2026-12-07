@@ -7,7 +7,7 @@
 #include <memory>
 #include <optional>
 #include <vector>
-#include "../IImageDestination.h"
+#include <MiniMapLib/Services/Map/Buildings/IImageDestination.h>
 #include "../Visuals/BuildingVisualsResult.h"
 
 namespace Services::Map::Buildings::Visuals

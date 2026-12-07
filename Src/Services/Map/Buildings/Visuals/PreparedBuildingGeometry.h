@@ -3,7 +3,7 @@
 
 #include "SpriteGeometry.h"
 #include "BuildingVisualsResult.h"
-#include "../IImageDestination.h"
+#include <MiniMapLib/Services/Map/Buildings/IImageDestination.h>
 #include "../Cache/OwnedSpriteKey.h"
 
 #include <cstddef>
