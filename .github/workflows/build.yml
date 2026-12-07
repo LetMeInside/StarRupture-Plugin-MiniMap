@@ -86,6 +86,8 @@ jobs:
       - name: Regenerate Client version map
         shell: pwsh
         working-directory: Tools
+        env:
+          MINIMAP_VERSION_MAP_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           Unblock-File .\Update-VersionMap.ps1
           .\Update-VersionMap.ps1 -PluginSDKRoot "$env:GITHUB_WORKSPACE\plugin-sdk" -WorkDirectory "$env:RUNNER_TEMP\minimap-version-map"

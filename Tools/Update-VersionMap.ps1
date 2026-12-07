@@ -64,9 +64,16 @@ try {
     # of that latest revision; it is never a configured or retained version pin.
     $api = 'https://api.github.com/repos/msantoro12/starrupture-ci'
     $headers = @{ 'User-Agent' = 'MiniMap-VersionMap'; Accept = 'application/vnd.github+json' }
+    $githubToken = [Environment]::GetEnvironmentVariable('MINIMAP_VERSION_MAP_GITHUB_TOKEN')
+    Remove-Item Env:\MINIMAP_VERSION_MAP_GITHUB_TOKEN -ErrorAction SilentlyContinue
+    if (-not [string]::IsNullOrWhiteSpace($githubToken)) {
+        $headers.Authorization = "Bearer $githubToken"
+    }
     $repository = Invoke-RestMethod -Uri $api -Headers $headers
     $branch = [Uri]::EscapeDataString($repository.default_branch)
     $commit = Invoke-RestMethod -Uri "$api/commits/$branch" -Headers $headers
+    $headers.Remove('Authorization')
+    $githubToken = $null
     $revision = [string]$commit.sha
     if ($revision -notmatch '^[0-9a-f]{40}$') { throw 'GitHub returned an invalid generator revision.' }
     Write-Host "Generator revision: $revision"
@@ -76,7 +83,8 @@ try {
     $temporaryDirectory = Join-Path $workRoot ('version-map-' + [guid]::NewGuid().ToString('N'))
     [IO.Directory]::CreateDirectory($temporaryDirectory) | Out-Null
     $archive = Join-Path $temporaryDirectory 'generator.zip'
-    Invoke-WebRequest -Uri "$api/zipball/$revision" -Headers $headers -OutFile $archive
+    $downloadHeaders = @{ 'User-Agent' = 'MiniMap-VersionMap' }
+    Invoke-WebRequest -Uri "https://codeload.github.com/msantoro12/starrupture-ci/zip/$revision" -Headers $downloadHeaders -OutFile $archive
     $expanded = Join-Path $temporaryDirectory 'generator'
     Expand-Archive -LiteralPath $archive -DestinationPath $expanded
     $roots = @(Get-ChildItem -LiteralPath $expanded -Directory)
