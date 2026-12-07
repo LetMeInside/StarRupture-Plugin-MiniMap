@@ -550,23 +550,12 @@ jobs:
             throw 'Could not locate the Visual Studio installation with the MSVC x64 toolset.'
           }
 
-          $toolsetVersionPath = Join-Path $installationPath 'VC\Auxiliary\Build\Microsoft.VCToolsVersion.default.txt'
-          if (-not (Test-Path -LiteralPath $toolsetVersionPath -PathType Leaf)) {
-            throw "The selected Visual Studio installation is missing its default MSVC toolset version: $toolsetVersionPath"
-          }
-
-          $toolsetVersion = (Get-Content -LiteralPath $toolsetVersionPath -Raw).Trim()
-          if ($toolsetVersion -notmatch '^\d+\.\d+\.\d+$') {
-            throw "The selected MSVC toolset version is invalid: $toolsetVersion"
-          }
-
           $msbuild = Join-Path $installationPath 'MSBuild\Current\Bin\MSBuild.exe'
           if (-not (Test-Path -LiteralPath $msbuild -PathType Leaf)) {
             throw "MSBuild was not found in the selected Visual Studio installation: $msbuild"
           }
 
           "MINIMAP_MSBUILD_PATH=$msbuild" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
-          "MINIMAP_VCTOOLS_VERSION=$toolsetVersion" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
           $libraryRoot = Join-Path $env:GITHUB_WORKSPACE 'minimap-lib'
           $librarySolution = Join-Path $libraryRoot 'MiniMapLib.sln'
@@ -574,12 +563,11 @@ jobs:
             throw "MiniMapLib solution was not found: $librarySolution"
           }
 
-          Write-Host "Building MiniMapLib Release|x64 with MSVC toolset $toolsetVersion."
+          Write-Host "Building MiniMapLib Release|x64 with platform toolset v143."
           & $msbuild $librarySolution `
             /p:Configuration=Release `
             /p:Platform=x64 `
             /p:PlatformToolset=v143 `
-            "/p:VCToolsVersion=$toolsetVersion" `
             /m `
             /v:minimal
 
@@ -619,7 +607,6 @@ jobs:
             /p:Configuration="$env:CLIENT_CONFIGURATION" `
             /p:Platform=x64 `
             /p:PlatformToolset=v143 `
-            "/p:VCToolsVersion=$env:MINIMAP_VCTOOLS_VERSION" `
             /p:MiniMapLibRoot="$env:GITHUB_WORKSPACE\minimap-lib" `
             "/p:MiniMapLibArchive=$env:MINIMAPLIB_RELEASE_ARCHIVE" `
             /p:StarRupturePluginSDKRoot="$env:GITHUB_WORKSPACE\plugin-sdk\" `
