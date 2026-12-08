@@ -20,6 +20,20 @@ If the required public headers or prebuilt archive are missing, MiniMap's client
 
 ## GitHub Actions dependency pin
 
-The workflow keeps the existing pinned MiniMapLib checkout and builds its Release x64 solution before MiniMap. The pin must be updated to the owner's pushed MiniMapLib source revision before the next MiniMap CI verification run. The current pin remains unchanged until that source revision is committed and pushed.
+The workflow is pinned to the published MiniMapLib M3B.1 commit `fab8fa2137867bba63a8715ae7dddd542755b13a` and builds its Release x64 solution before MiniMap.
 
 The CI build and link use the same selected MSVC v143 toolset version. MiniMapLib's Release x64 archive is checked for existence and nonzero size before MiniMap consumes that exact path. The archive is not staged in MiniMap's package or uploaded as a MiniMap release asset.
+
+## Unreal Engine preparation for native consumers
+
+MiniMapLib owns the reusable UE 5.6.1 build preparation used by MiniMap and upcoming native library code. Its shared MSBuild properties and targets are in the pinned MiniMapLib checkout under `Build/Unreal`; the RHIGPUReadback and UnifiedError generators are under that checkout's `Tools` directory. Generated compatibility output is written to MiniMap's ignored `Src/Generated/Unreal` location to preserve its existing native includes; the UnifiedError overlay remains under `obj/.../UEHeaderOverlay`. MiniMapLib's default generated compatibility output is under its own `IntDir`.
+
+For local builds, install or prepare the UE 5.6.1 source tree at `MiniMapUnrealEngineRoot` (MiniMap) or `MiniMapLibUnrealEngineRoot` (MiniMapLib). MiniMapLib inherits MiniMap's root when consumed by MiniMap. A suitable default is `$(ProgramW6432)\Epic Games\UE_5.6\`. The prepared tree must include the exact bounded GitDependencies files and UnrealGame Win64 Shipping UHT outputs; Python 3.12 must be available for compatibility-header generation. Local MSBuild never downloads Unreal or installs dependencies, invokes GitHub Actions, or runs UBT/UHT. Build/verify that prepared tree separately before the two independent Visual Studio builds.
+
+CI invokes MiniMapLib's pinned `prepare-unreal` composite action once. It uses the pinned UE 5.6.1 revision, sparse checkout, exact engine validation, bounded dependency dry-run/install and one UHT call. MiniMap then checks its host-specific MassEntity generated headers. No second UHT invocation occurs. The exact current engine revision and procedure for validating another engine version are documented in the MiniMapLib README.
+
+Unreal include roots and generated headers are supplied only to translation units that need them. MiniMap's existing per-file include order and compatibility isolation are retained; MassEntity paths and validation remain MiniMap-owned. The pinned M3B.1 checkout contains the shared preparation action and build files.
+
+M3B.1 passes `MINIMAP_UNREAL_ENGINE_ROOT` explicitly as `MiniMapLibUnrealEngineRoot` to the independent MiniMapLib CI build; the following MiniMap build receives the same prepared root through `MiniMapUnrealEngineRoot`. The shared props derive `MiniMapLibUnrealEngineRootNormalized` with a trailing directory separator, so roots with or without a trailing backslash and roots containing spaces resolve consistently without overwriting global MSBuild properties. The composite action finds its preparation script relative to `GITHUB_ACTION_PATH`, independent of the MiniMapLib checkout directory. Local Client Debug, Client Debug Experimental and Client Release builds validate the six generated MassEntity headers through `VerifyUnrealMassGeneratedHeaders`; generic and Server configurations do not run that target, and local MSBuild does not invoke UHT.
+
+The shared MSBuild target passes the normalized engine root to Python generators with a final `.` path component (for example, `UE_5.6\.`). This avoids a Windows quoted-argument edge case when the normalized path ends in a backslash; it resolves to the same engine directory.
