@@ -2,7 +2,7 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 
 #include "TerrainChunks.h"
-#include "Services/Map/Terrain/Processing/TerrainBc1Codec.h"
+#include <MiniMapLib/Services/Map/Terrain/Processing/TerrainBc1Codec.h>
 #include <cmath>
 
 namespace MiniMapTerrainChunks

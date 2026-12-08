@@ -1,7 +1,8 @@
 // Implements demand-driven BC1 source inspection, private page cache coordination and immutable delivery.
 // Each advancement completes available work for one request; native/provider calls remain synchronous and application-admitted.
+#if defined(MODLOADER_CLIENT_BUILD)
 #include "TerrainImageAcquisition.h"
-#include "../Processing/TerrainBc1Codec.h"
+#include <MiniMapLib/Services/Map/Terrain/Processing/TerrainBc1Codec.h>
 #include <algorithm>
 #include <utility>
 
@@ -620,3 +621,4 @@ namespace Services::Map::Terrain::Acquisition
     }
 #endif
 }
+#endif

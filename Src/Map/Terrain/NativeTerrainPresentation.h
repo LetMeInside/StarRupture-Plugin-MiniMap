@@ -3,7 +3,7 @@
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "Services/Map/Terrain/TerrainService.h"
-#include "Services/Map/Terrain/TerrainViewport.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainViewport.h>
 #include "Map/MapTransform.h"
 #include <array>
 #include <list>

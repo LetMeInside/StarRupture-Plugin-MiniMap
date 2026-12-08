@@ -35,7 +35,7 @@
 #include <Templates/Function.h>
 #include <Stats/Stats.h>
 #include "TerrainImageReadback.h"
-#include "../TerrainImage.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainImage.h>
 #include "Native/NativeApi.h"
 #include "Native/RHITextureAcquisition.h"
 #include "Services/Map/Buildings/Capture/ReadbackFenceAccessor.h"

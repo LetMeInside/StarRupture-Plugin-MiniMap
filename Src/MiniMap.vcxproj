@@ -1,4 +1,4 @@
-﻿<?xml version="1.0" encoding="utf-8"?>
+<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -127,18 +127,9 @@
     <ClInclude Include="BuildingMapLoadingTrace.h" />
     <ClInclude Include="Services\Map\Terrain\ITerrainDataProvider.h" />
     <ClInclude Include="Services\Map\Terrain\TerrainCellImageProvider.h" />
-    <ClInclude Include="Services\Map\Terrain\ITerrainSourceRetrieval.h" />
-    <ClInclude Include="Services\Map\Terrain\TerrainImage.h" />
-    <ClInclude Include="Services\Map\Terrain\TerrainPageIdentity.h" />
-    <ClInclude Include="Services\Map\Terrain\Processing\TerrainBc1Codec.h" />
     <ClInclude Include="Services\Map\Terrain\Processing\TerrainImageProcessing.h" />
-    <ClInclude Include="Services\Map\Terrain\TerrainImageDelivery.h" />
-    <ClInclude Include="Services\Map\Terrain\TerrainViewport.h" />
     <ClInclude Include="Services\Map\Terrain\TerrainService.h" />
     <ClInclude Include="Services\Map\Terrain\Acquisition\TerrainImageAcquisition.h" />
-    <ClInclude Include="Services\Map\Terrain\Cache\TerrainFileCache.h" />
-    <ClInclude Include="Services\Map\Terrain\Cache\TerrainCacheRecord.h" />
-    <ClInclude Include="Services\Map\Terrain\Cache\TerrainCacheIdentity.h" />
     <ClInclude Include="Services\CacheRoot\CacheRoot.h" />
     <ClInclude Include="Services\Map\Buildings\BuildingMapServiceABI.h" />
     <ClInclude Include="Map\Buildings\BuildingSpatialAdmission.h" />
@@ -330,12 +321,7 @@
     <ClCompile Include="Services\Map\Terrain\TerrainService.cpp" />
     <ClCompile Include="Services\Map\Terrain\TerrainCellImageProvider.cpp" />
     <ClCompile Include="Services\Map\Terrain\Acquisition\TerrainImageAcquisition.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Processing\TerrainBc1Codec.cpp" />
     <ClCompile Include="Services\Map\Terrain\Processing\TerrainImageProcessing.cpp" />
-    <ClCompile Include="Services\Map\Terrain\TerrainImage.cpp" />
-    <ClCompile Include="Services\Map\Terrain\TerrainViewport.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Cache\TerrainFileCache.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Cache\TerrainCacheRecord.cpp" />
     <ClCompile Include="Services\CacheRoot\CacheRoot.cpp" />
     <ClCompile Include="PluginPaths.cpp" />
     <ClCompile Include="Map\Terrain\Terrain.cpp" />

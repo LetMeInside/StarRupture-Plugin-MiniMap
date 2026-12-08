@@ -1,14 +1,16 @@
 // Coordinates terrain selection, immutable encoded-image delivery and opaque private capture-session requests.
 // Native capture and residency operations remain owned by the existing capture session classes.
 #include "TerrainService.h"
+#if defined(MODLOADER_CLIENT_BUILD)
 #include "Map/Terrain/TerrainProfile.h"
 #include "Acquisition/TerrainImageAcquisition.h"
-#include "Processing/TerrainBc1Codec.h"
+#include <MiniMapLib/Services/Map/Terrain/Processing/TerrainBc1Codec.h>
 #include "Processing/TerrainImageProcessing.h"
+#endif
 #include "Services/Log.h"
 #if defined(MODLOADER_CLIENT_BUILD)
-#include "Cache/TerrainCacheRecord.h"
-#include "Cache/TerrainFileCache.h"
+#include <MiniMapLib/Services/Map/Terrain/Cache/TerrainCacheRecord.h>
+#include <MiniMapLib/Services/Map/Terrain/Cache/TerrainFileCache.h>
 #endif
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
 #include <chrono>
@@ -32,7 +34,9 @@ namespace Services::Map::Terrain
         if (imageProcessing_)
             imageProcessing_->Stop();
 #endif
+#if defined(MODLOADER_CLIENT_BUILD)
         InvalidateImageRequests();
+#endif
     }
 
 #if defined(MODLOADER_CLIENT_BUILD)
@@ -1408,6 +1412,7 @@ namespace Services::Map::Terrain
     }
 #endif
 
+#if defined(MODLOADER_CLIENT_BUILD)
     /** Shares only CPU availability/image ownership; this call never progresses acquisition. */
     TerrainImageDelivery TerrainService::ImageRequest::GetDelivery() const
     {
@@ -1600,6 +1605,7 @@ namespace Services::Map::Terrain
         if (!registration.IsValid()) return std::nullopt;
         return image.Extract(x, y, width, height, registration);
     }
+#endif
 
 #if defined(MODLOADER_CLIENT_BUILD)
     /** Installs immutable application settings before any concurrent file operation. */
@@ -1870,7 +1876,9 @@ namespace Services::Map::Terrain
         if (selectedProvider_ == registration && selectedRegionId_ == regionId) return;
         std::string nextRegionId = regionId;
         AdvanceSelectionRevision();
+#if defined(MODLOADER_CLIENT_BUILD)
         InvalidateImageRequests();
+#endif
         selectedProvider_ = std::move(registration);
         selectedRegionId_.swap(nextRegionId);
     }
@@ -1886,8 +1894,10 @@ namespace Services::Map::Terrain
     /** Invalidates all handles before releasing providers; retains no synthetic async retirement state. */
     void TerrainService::ClearSession() noexcept
     {
+#if defined(MODLOADER_CLIENT_BUILD)
         InvalidateImageRequests();
         lastRequestStamp_.reset();
+#endif
         selectedProvider_ = {};
         selectedRegionId_.clear();
         physicalPosition_.reset();

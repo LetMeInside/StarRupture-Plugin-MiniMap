@@ -2,8 +2,8 @@
 // Providers are constructed externally; retrieval capabilities are strongly owned and capture is value-only.
 #pragma once
 
-#include "ITerrainSourceRetrieval.h"
-#include "TerrainImage.h"
+#include <MiniMapLib/Services/Map/Terrain/ITerrainSourceRetrieval.h>
+#include <MiniMapLib/Services/Map/Terrain/TerrainImage.h>
 #include <array>
 #include <cmath>
 #include <cstdint>

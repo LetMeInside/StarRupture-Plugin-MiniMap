@@ -1,8 +1,9 @@
 // Owns one private, explicitly advanced BC1 request and its transient ingestion state.
 // Provider/native borrows never enter this owner; all public results remain TerrainImageDelivery.
 #pragma once
+#if defined(MODLOADER_CLIENT_BUILD)
 #include "../TerrainService.h"
-#include "../Cache/TerrainCacheIdentity.h"
+#include <MiniMapLib/Services/Map/Terrain/Cache/TerrainCacheIdentity.h>
 
 namespace Services::Map::Terrain::Acquisition
 {
@@ -97,3 +98,4 @@ namespace Services::Map::Terrain::Acquisition
         Phase phase_ = Phase::Describe;
     };
 }
+#endif

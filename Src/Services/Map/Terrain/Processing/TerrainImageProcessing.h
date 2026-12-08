@@ -2,7 +2,7 @@
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "../TerrainService.h"
-#include "../Cache/TerrainCacheIdentity.h"
+#include <MiniMapLib/Services/Map/Terrain/Cache/TerrainCacheIdentity.h>
 #include "../ITerrainDataProvider.h"
 #include <array>
 #include <atomic>

@@ -5,7 +5,8 @@
 #include <chrono>
 
 #include "ITerrainDataProvider.h"
-#include "TerrainImageDelivery.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainImageDelivery.h>
+#include <MiniMapLib/Services/Map/Terrain/TerrainCacheTypes.h>
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "Capture/PrivateStreamingSession.h"
 #endif
@@ -126,6 +127,7 @@ namespace Services::Map::Terrain
         /** Requires private native shutdown, then withdraws CPU requests and releases registrations/cache configuration. */
         ~TerrainService();
 
+#if defined(MODLOADER_CLIENT_BUILD)
         /** Admits exact packed BC1 without conversion; moves owned bytes only after metadata validation.
          * Invalid metadata/layout returns no image. Successful admission preserves every compressed byte.
          * Caller relinquishes mutable aliases as required by TerrainImage; allocation exceptions propagate.
@@ -151,6 +153,7 @@ namespace Services::Map::Terrain
          */
         static std::optional<TerrainImage> ExtractImage(const TerrainImage& image,
             std::uint32_t x, std::uint32_t y, std::uint32_t width, std::uint32_t height);
+#endif
 
 #if defined(MODLOADER_CLIENT_BUILD)
         /** Submits one internal region for the current gameplay generation through an admitted batch.
@@ -180,29 +183,9 @@ namespace Services::Map::Terrain
         /** Exposes a logical failure/cancellation explanation separately from retirement state. */
         std::string GetPrivateStreamingReason() const;
 
-        /** Application-supplied absolute Terrain subtree; all record naming remains private to the service.
-         * Application assigns this subtree to one service owner and routes subtree deletion through that owner.
-         */
-        struct CacheConfiguration
-        {
-            std::filesystem::path Root;
-            /** Allows idempotent startup association without changing an active cache. */
-            bool operator==(const CacheConfiguration&) const = default;
-        };
-
-        /** Distinguishes ordinary misses/admission failures from existing file-validation failures. */
-        enum class CacheStatus
-        {
-            Unavailable, InvalidInput, DirectoryFailure, Miss, ExistenceFailure,
-            InvalidFileSize, OpenFailure, HeaderMismatch, ReadFailure, WriteFailure, Hit, Stored
-        };
-
-        /** Contains no image ownership or jobs; error preserves filesystem existence-query diagnostics. */
-        struct CacheResult
-        {
-            CacheStatus Status = CacheStatus::Unavailable;
-            std::error_code Error;
-        };
+        using CacheConfiguration = TerrainCacheConfiguration;
+        using CacheStatus = TerrainCacheStatus;
+        using CacheResult = TerrainCacheResult;
 
         /** Reports the exact persistence outcome for the most recently consumed private capture image. */
         CacheResult GetPrivateCaptureCacheResult() const noexcept;
@@ -237,17 +220,8 @@ namespace Services::Map::Terrain
             const std::vector<ITerrainDataProvider::CaptureDefinition>& definitions,
             std::string reason);
 
-        /** Synchronous optional diagnostic phases; observers never participate in cache policy or IO. */
-        enum class CacheActivity { Load, Store, Path, Header, Read, Extraction, FileLockWait };
-
-        /** Borrows call-local diagnostic state only until the cache method returns; callbacks must not reenter.
-         * Notification must be noexcept. No pointer is retained by the service or private cache owner.
-         */
-        struct CacheTrace
-        {
-            void* Context = nullptr;
-            void (*Notify)(void* context, CacheActivity activity, bool entering) noexcept = nullptr;
-        };
+        using CacheActivity = TerrainCacheActivity;
+        using CacheTrace = TerrainCacheTrace;
 
         /** Associates one cache at quiescent application startup, before cache callbacks are admitted.
          * CacheRoot validates the shared application identity before the plugin opens this owner.
@@ -282,6 +256,7 @@ namespace Services::Map::Terrain
             const CacheTrace* trace = nullptr) const;
 #endif
 
+#if defined(MODLOADER_CLIENT_BUILD)
         /** Identifies one demanded logical pixel rectangle in the externally selected source.
          * Context must match GetSelection; RequestGeneration is application supplied and strictly
          * increases across submissions in one session. Pixel origins must be BC1-block aligned.
@@ -352,6 +327,7 @@ namespace Services::Map::Terrain
         /** Runs the same request advancement with borrowed Debug observation; no scheduling policy changes. */
         void AdvanceImageRequests(const ImageRequestTrace& trace);
 #endif
+#endif
 
         /** Begins valid session, replacing prior registrations; repeating the current session is a no-op.
          * Returns false for invalid identity. No provider is constructed or registered automatically.
@@ -388,6 +364,7 @@ namespace Services::Map::Terrain
         std::optional<SelectionCoverage> GetSelectionCoverage() const;
 
     private:
+#if defined(MODLOADER_CLIENT_BUILD)
         friend class Acquisition::TerrainImageAcquisition;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
         const ImageRequestTrace* imageRequestTrace_ = nullptr;
@@ -404,6 +381,7 @@ namespace Services::Map::Terrain
             std::shared_ptr<const TerrainImage> Image;
             ITerrainSourceRetrieval::Inspection Inspection;
         };
+#endif
         /** Owns one provider and the immutable copied coverage/identity used by the sole registry. */
         struct Entry
         {
@@ -456,11 +434,13 @@ namespace Services::Map::Terrain
         Registration selectedProvider_;
         std::string selectedRegionId_;
         std::uint64_t selectionRevision_ = 0;
+#if defined(MODLOADER_CLIENT_BUILD)
         std::list<std::shared_ptr<Acquisition::TerrainImageAcquisition>> imageRequests_;
         std::deque<std::shared_ptr<Acquisition::TerrainImageAcquisition>> pendingImageRequests_;
         std::optional<TerrainImageDelivery::Stamp> lastRequestStamp_;
         RetainedSource retainedSource_;
         bool advancingImages_ = false;
+#endif
 #if defined(MODLOADER_CLIENT_BUILD)
         /** Tracks the single finite cache-first capture collection through the existing session owner. */
         enum class CaptureBatchPhase
