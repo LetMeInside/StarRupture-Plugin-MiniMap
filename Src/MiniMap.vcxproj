@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|x64">
@@ -143,30 +143,10 @@
     <ClInclude Include="Services\Map\Buildings\BuildingMapServiceABI.h" />
     <ClInclude Include="Map\Buildings\BuildingSpatialAdmission.h" />
     <ClInclude Include="Map\RuntimeFieldAccess.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapService.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\IBuildingSpriteMetadataSource.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapViewport.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapGpuViewport.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapSection.h" />
-    <ClInclude Include="Services\Map\Buildings\Capture\CaptureRequest.h" />
-    <ClInclude Include="Services\Map\Buildings\Capture\CaptureResult.h" />
-    <ClInclude Include="Services\Map\Buildings\Capture\CaptureFeedback.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\BuildingScheduler.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\SectionScheduler.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\SectionSchedulingCoordinator.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\SpriteStatus.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\SpriteRequestQueue.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\SpriteFeedbackQueue.h" />
     <ClInclude Include="Services\Map\Buildings\Capture\BuildingSpriteReadback.h" />
     <ClInclude Include="Services\Map\Buildings\Capture\ReadbackFenceAccessor.h" />
     <ClInclude Include="Generated\Unreal\RHIGPUReadbackCompat.h" />
     <ClInclude Include="Services\Map\Buildings\Capture\BuildingSpriteRenderer.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\SpriteSourceManager.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\SpriteProcessing.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\SpritePngCodec.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\SpritePngCodecApartment.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\SpriteDiskCache.h" />
-    <ClInclude Include="Services\Log.h" />
     <ClInclude Include="Services\ServiceTypes.h" />
     <ClInclude Include="Services\Configuration.h" />
     <ClInclude Include="Services\Input.h" />
@@ -260,31 +240,11 @@
     <ClInclude Include="plugin_helpers.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Services\Map\Buildings\BuildingMapService.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Scheduling\BuildingScheduler.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Scheduling\SectionScheduler.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Scheduling\SectionSchedulingCoordinator.cpp">
-    </ClCompile>
     <ClCompile Include="Services\Map\Buildings\Capture\BuildingSpriteRenderer.cpp">
       <ObjectFileName>$(IntDir)BuildingMapCaptureSpriteRenderer.obj</ObjectFileName>
     </ClCompile>
     <ClCompile Include="Services\Map\Buildings\Capture\BuildingSpriteReadback.cpp">
       <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\BuildingMapViewport.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\BuildingMapGpuViewport.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\BuildingMapSection.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Cache\SpritePngCodec.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Cache\SpriteDiskCache.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Cache\SpriteSourceManager.cpp">
     </ClCompile>
     <ClCompile Include="Services\Runtime.cpp" />
     <ClCompile Include="Adapters\AlienX\Bootstrap.cpp" />

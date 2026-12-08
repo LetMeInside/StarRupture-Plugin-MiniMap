@@ -1,13 +1,13 @@
-// Adapts the existing CPU-image service to a polling-only C ABI. All C++ objects,
+﻿// Adapts the existing CPU-image service to a polling-only C ABI. All C++ objects,
 // native collector resources and temporary image borrows remain inside MiniMap.
 #include "BuildingMapServiceABI.h"
 
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "Map/Map.h"
 #include "Native/NativeApi.h"
-#include "Services/Map/Buildings/BuildingMapService.h"
-#include "Services/Map/Buildings/BuildingMapViewport.h"
-#include "Services/Map/Buildings/BuildingMapSection.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapService.h>
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapViewport.h>
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapSection.h>
 
 #include <cstddef>
 #include <cstring>

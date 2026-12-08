@@ -1,4 +1,4 @@
-// Presents immutable BC1 or RGBA8 deliveries through the existing texture ledger and canvas.
+﻿// Presents immutable BC1 or RGBA8 deliveries through the existing texture ledger and canvas.
 // Owns independent image slots, upload receipts and shared viewport geometry; never acquires sources or caches.
 #pragma once
 
@@ -6,6 +6,11 @@
 #include "Services/Viewport.h"
 #include <list>
 #include <atomic>
+
+namespace MiniMap::Services
+{
+    class ITextures;
+}
 
 namespace Services::Map::Terrain
 {

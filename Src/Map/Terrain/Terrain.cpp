@@ -1,5 +1,6 @@
-// Owns terrain tick admission and the shared map transform; native service and registered routes remain exclusive.
+﻿// Owns terrain tick admission and the shared map transform; native service and registered routes remain exclusive.
 #include "Services/Viewport.h"
+#include "../../Services/Textures.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 
 #include "Terrain.h"

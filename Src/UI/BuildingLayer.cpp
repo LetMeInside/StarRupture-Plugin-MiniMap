@@ -1,11 +1,11 @@
-#if defined(MODLOADER_CLIENT_BUILD)
+﻿#if defined(MODLOADER_CLIENT_BUILD)
 
 // Connects the MiniMap's game-specific collector to the shared GPU Building Map presentation.
 #include "BuildingLayer.h"
 
 #include "../Map/Buildings/BuildingCollectorV2.h"
 #include "../Map/MapTransform.h"
-#include "../Services/Map/Buildings/BuildingMapService.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapService.h>
 #include "../Native/MassLifecycle.h"
 #include "Services/Viewport.h"
 

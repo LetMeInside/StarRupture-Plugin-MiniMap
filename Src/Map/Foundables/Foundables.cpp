@@ -1,4 +1,5 @@
-#include "Services/Viewport.h"
+﻿#include "Services/Viewport.h"
+#include "../../Services/Textures.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 
 #include "Foundables.h"

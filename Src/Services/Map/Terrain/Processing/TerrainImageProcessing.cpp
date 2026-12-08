@@ -1,10 +1,10 @@
-// Runs the existing terrain pixel conversion, encoding, cache persistence and optional export off the game thread.
+﻿// Runs the existing terrain pixel conversion, encoding, cache persistence and optional export off the game thread.
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "TerrainImageProcessing.h"
 #include "TerrainBc1Codec.h"
 #include "../Cache/TerrainFileCache.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-#include "Services/Map/Buildings/Cache/SpritePngCodec.h"
+#include <MiniMapLib/Services/Map/Buildings/Cache/SpritePngCodec.h>
 #include <fstream>
 #endif
 #include <algorithm>

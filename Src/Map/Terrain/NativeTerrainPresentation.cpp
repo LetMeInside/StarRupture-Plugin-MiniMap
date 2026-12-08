@@ -1,6 +1,7 @@
-// Connects native Default and five-level FE Alternate demand to one service/viewport.
+﻿// Connects native Default and five-level FE Alternate demand to one service/viewport.
 // Application coverage and grid/affine decisions stay outside generic terrain code.
 #include "NativeTerrainPresentation.h"
+#include "../../Services/Textures.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "StarRuptureTerrainProvider.h"
 #include "TerrainSource.h"

@@ -1,4 +1,4 @@
-// Composes MiniMap services and lifecycle events around the V2 Building Map pipeline.
+﻿// Composes MiniMap services and lifecycle events around the V2 Building Map pipeline.
 #include "BuildingMapLoadingTrace.h"
 #include "plugin.h"
 #include "plugin_helpers.h"
@@ -6,6 +6,7 @@
 #include "ForgottenEngineDiagnostics.h"
 #include "Config/Config.h"
 #include "Services/Runtime.h"
+#include "Services/Textures.h"
 #include "Services/RuntimeEvents.h"
 #include "Services/NativeHooks.h"
 #include "Map/MapTransform.h"
@@ -23,14 +24,14 @@
 #include "SDK/CommonUI_classes.hpp"
 #include "SDK/ChimeraUI_classes.hpp"
 #include "plugin_map.h"
-#include "Services/Map/Buildings/BuildingMapService.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapService.h>
 #include "Services/Map/Terrain/TerrainService.h"
 #include "Services/CacheRoot/CacheRoot.h"
 #include "Map/Terrain/ForgottenEngineCaptureConfiguration.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
-#include "Services/Map/Buildings/Scheduling/SectionSchedulingCoordinator.h"
-#include "Services/Map/Buildings/Cache/SpriteSourceManager.h"
+#include <MiniMapLib/Services/Map/Buildings/Scheduling/SectionSchedulingCoordinator.h>
+#include <MiniMapLib/Services/Map/Buildings/Cache/SpriteSourceManager.h>
 #endif
 #include "Services/Map/Buildings/Capture/BuildingSpriteRenderer.h"
 #include "PluginPaths.h"
@@ -1461,6 +1462,8 @@ namespace MiniMap
             {0x000000, 1.0}, // DroneRail index 1.
             {0x80EBDD, 1.0}, // Zipline index 2.
             {0x1F1E1C, 1.0}}}; // Walkway index 3.
+        auto captureExecutor = std::make_unique<::Services::Map::Buildings::Capture::BuildingSpriteRenderer>(spriteCaptureDensityPixelsPerMapUnit);
+        auto* captureRenderer = captureExecutor.get();
         g_buildingMapService.reset(new ::Services::Map::Buildings::BuildingMapService(
             sectionSizeMapUnits,
             sectionResolutionPixels,
@@ -1489,8 +1492,16 @@ namespace MiniMap
                     return {};
                 }
                 return collector;
-            }));
-        g_buildingSpriteRenderer = g_buildingMapService->GetCapturerLifecycleTarget();
+            },
+            std::move(captureExecutor),
+            MiniMap::Services::TryTextures(),
+            MiniMap::Services::TryLog(),
+#if defined(_DEBUG)
+            &MiniMapConfig::AtlasExportEnabled));
+#else
+            nullptr));
+#endif
+        g_buildingSpriteRenderer = captureRenderer;
         if (g_buildingSpriteRenderer == nullptr || !g_buildingSpriteRenderer->RequestInitialization())
         {
             g_buildingMapService.reset();

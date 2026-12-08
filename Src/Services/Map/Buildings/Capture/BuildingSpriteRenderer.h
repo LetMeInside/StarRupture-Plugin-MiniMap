@@ -1,13 +1,14 @@
-// Owns one plugin-lifetime capture renderer, its requested lifecycle, private world and lighting rig.
+﻿// Owns one plugin-lifetime capture renderer, its requested lifecycle, private world and lighting rig.
 // Request-scoped sprite resources use the existing capture/readback retirement operations.
 #pragma once
 
-#include "CaptureRequest.h"
-#include "CaptureResult.h"
+#include <MiniMapLib/Services/Map/Buildings/Capture/ICaptureExecutor.h>
+#include <MiniMapLib/Services/Map/Buildings/Capture/CaptureRequest.h>
+#include <MiniMapLib/Services/Map/Buildings/Capture/CaptureResult.h>
 #include "BuildingSpriteReadback.h"
 #include <MiniMapLib/Services/Map/Buildings/Visuals/SpriteGeometry.h>
 #if defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
-#include "CaptureFeedback.h"
+#include <MiniMapLib/Services/Map/Buildings/Capture/CaptureFeedback.h>
 #endif
 
 #include <array>
@@ -36,7 +37,6 @@ namespace SDK
 
 namespace Services::Map::Buildings::Scheduling
 {
-	class BuildingScheduler;
 	class SpriteFeedbackQueue;
 	class SpriteRequestQueue;
 }
@@ -128,7 +128,7 @@ namespace Services::Map::Buildings::Capture
 	 * retires active request resources and the session-bound private world while preserving this renderer.
 	 * Submitted scene work remains owned until readback or an ordered retirement fence proves safety.
 	 */
-	class BuildingSpriteRenderer final
+	class BuildingSpriteRenderer final : public ICaptureExecutor
 	{
 	public:
 #if defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -194,6 +194,8 @@ namespace Services::Map::Buildings::Capture
 		bool TakeDiagnosticsSnapshot(DiagnosticsSnapshot& output) noexcept;
 #endif
 
+		/** Creates inert plugin-lifetime renderer state at the service-configured map scale. */
+		explicit BuildingSpriteRenderer(double spriteCaptureDensityPixelsPerMapUnit);
 		/** Does not perform native cleanup; lifecycle work is processed by the engine callback. */
 		~BuildingSpriteRenderer() = default;
 		/** Publishes one admission-validated immutable field contract before renderer construction. */
@@ -203,9 +205,9 @@ namespace Services::Map::Buildings::Capture
 		/** Requests one-time initialization without performing native work on the caller. */
 		bool RequestInitialization() noexcept;
 		/** Requests gameplay capture admission when no Stop command remains pending. */
-		bool RequestStart() noexcept;
+		bool RequestStart() noexcept override;
 		/** Requests nonblocking cancellation and retirement of session-owned capture resources. */
-		void RequestStop() noexcept;
+		void RequestStop() noexcept override;
 		/** Permanently requests capturer cleanup and blocks any later Start request. */
 		void RequestExit() noexcept;
 		/** Processes the requested lifecycle command on the Unreal game thread. */
@@ -228,8 +230,6 @@ namespace Services::Map::Buildings::Capture
 		};
 
 	private:
-		friend class Scheduling::BuildingScheduler;
-
 #if defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
 		/** Identifies which existing capture submission call site performed the operation. */
 		enum class CaptureSubmissionPurpose : std::uint8_t
@@ -313,8 +313,6 @@ namespace Services::Map::Buildings::Capture
 			RequestRetirement
 		};
 
-		/** Creates inert plugin-lifetime renderer state at the service-configured map scale. */
-		explicit BuildingSpriteRenderer(double spriteCaptureDensityPixelsPerMapUnit);
 		/** Prevents copies from creating ambiguous native-resource ownership. */
 		BuildingSpriteRenderer(const BuildingSpriteRenderer&) = delete;
 		/** Prevents copies from creating ambiguous native-resource ownership. */
@@ -336,7 +334,7 @@ namespace Services::Map::Buildings::Capture
 		 */
 		void AdvanceQueueDrivenCapture(
 			Scheduling::SpriteRequestQueue& requestQueue,
-			Scheduling::SpriteFeedbackQueue& feedbackQueue);
+			Scheduling::SpriteFeedbackQueue& feedbackQueue) override;
 		/** Moves an accepted request into existing retained state and resets its per-request fields.
 		 * @param request Validated owned request ready to enter the capture lifecycle.
 		 */

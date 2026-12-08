@@ -1,6 +1,7 @@
-// Implements generic multi-image BC1/RGBA8 presentation using existing texture receipts and canvas contracts.
+﻿// Implements generic multi-image BC1/RGBA8 presentation using existing texture receipts and canvas contracts.
 // BC1 decoding is temporary; backend resource retirement remains entirely with the supplied ledger.
 #include "TerrainViewport.h"
+#include "../../Textures.h"
 #include "Processing/TerrainBc1Codec.h"
 #include <algorithm>
 #include <cmath>

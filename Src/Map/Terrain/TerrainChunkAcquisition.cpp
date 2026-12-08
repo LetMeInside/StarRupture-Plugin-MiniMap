@@ -1,6 +1,7 @@
-// Acquires registered CPU images or native BC1 chunks and uploads their RGBA pixels.
+﻿// Acquires registered CPU images or native BC1 chunks and uploads their RGBA pixels.
 // Native borrows never enter resident state.
 #include "TerrainChunkAcquisition.h"
+#include "../../Services/Textures.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "RegisteredTerrainSource.h"
 #include "TerrainChunks.h"

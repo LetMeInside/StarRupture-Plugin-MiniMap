@@ -1,7 +1,7 @@
-// Adapts the game-independent GPU Building Map viewport to the MiniMap UI.
+﻿// Adapts the game-independent GPU Building Map viewport to the MiniMap UI.
 #pragma once
 
-#include "../Services/Map/Buildings/BuildingMapGpuViewport.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapGpuViewport.h>
 
 #if defined(_DEBUG)
 #include <array>

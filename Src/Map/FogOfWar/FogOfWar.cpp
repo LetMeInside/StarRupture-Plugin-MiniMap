@@ -1,4 +1,4 @@
-#include "Services/Viewport.h"
+﻿#include "Services/Viewport.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 
 #include "FogOfWar.h"
@@ -14,7 +14,7 @@
 #include "plugin_helpers.h"
 #include "Services/Runtime.h"
 #include "Services/RuntimeEvents.h"
-#include "Services/Textures.h"
+#include "../../Services/Textures.h"
 #include "Map/FogOfWar/FogCoverage.h"
 #include "plugin_interface.h"
 

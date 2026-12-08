@@ -1,12 +1,12 @@
-// Implements capturer lifecycle, persistent world/light ownership, sprite capture and asynchronous retirement.
+﻿// Implements capturer lifecycle, persistent world/light ownership, sprite capture and asynchronous retirement.
 #if defined(MODLOADER_CLIENT_BUILD)
 
 #include "BuildingSpriteRenderer.h"
 
-#include "../Cache/SpriteProcessing.h"
-#include "../Scheduling/SpriteFeedbackQueue.h"
-#include "../Scheduling/SpriteRequestQueue.h"
-#include "CaptureFeedback.h"
+#include <MiniMapLib/Services/Map/Buildings/Cache/SpriteProcessing.h>
+#include <MiniMapLib/Services/Map/Buildings/Scheduling/SpriteFeedbackQueue.h>
+#include <MiniMapLib/Services/Map/Buildings/Scheduling/SpriteRequestQueue.h>
+#include <MiniMapLib/Services/Map/Buildings/Capture/CaptureFeedback.h>
 #include "Map/RuntimeFieldAccess.h"
 #include "Native/NativeApi.h"
 #include "Native/ResidentMetadata.h"

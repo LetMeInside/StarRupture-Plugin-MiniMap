@@ -1,11 +1,11 @@
-// Maintains registered image selection and lazily decodes embedded FE floor resources.
+﻿// Maintains registered image selection and lazily decodes embedded FE floor resources.
 // Retains legacy image/resource and receipt compatibility; active FE selection belongs to TerrainService.
 #include "RegisteredTerrainSource.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "TerrainSource.h"
 #include "TerrainReconciliation.h"
 #include "Map/Map.h"
-#include "Services/Map/Buildings/Cache/SpritePngCodec.h"
+#include <MiniMapLib/Services/Map/Buildings/Cache/SpritePngCodec.h>
 #include "SDK/CoreUObject_structs.hpp"
 #include "resource.h"
 #include "plugin_helpers.h"
