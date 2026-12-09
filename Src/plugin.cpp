@@ -26,7 +26,7 @@
 #include "plugin_map.h"
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapService.h>
 #include <MiniMapLib/Services/Map/Terrain/TerrainService.h>
-#include "Services/CacheRoot/CacheRoot.h"
+#include <MiniMapLib/Services/CacheRoot/CacheRoot.h>
 #include "Map/Terrain/ForgottenEngineCaptureConfiguration.h"
 #include "Services/Map/Terrain/Host/StarRuptureTerrainHandleAdapter.h"
 #include "Services/Map/Terrain/Host/StarRuptureTerrainNativeBindings.h"

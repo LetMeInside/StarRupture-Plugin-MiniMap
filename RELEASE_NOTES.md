@@ -2,3 +2,4 @@
 - Improved the reliability of building sprite generation and cleanup.
 - Improved stability when generating Forgotten Engine terrain.
 - Moved Terrain acquisition, private-world streaming, image processing, and native orthographic rendering into MiniMapLib. Existing map behavior, cache compatibility, and MainMap interoperability are preserved.
+- Moved cache initialization, executable fingerprinting, and cache invalidation coordination into MiniMapLib while preserving existing persistent cache compatibility.

@@ -52,7 +52,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: LetMeInside/MiniMapLib
-          ref: d420a9ee5b632e262ad47be91dffc0fb54d361c3
+          ref: 7e0576e720e679a7d920cc6620bb5cdc4ee4a98b
           path: minimap-lib
           persist-credentials: false
 
@@ -344,6 +344,37 @@ jobs:
 
           "MINIMAPLIB_RELEASE_ARCHIVE=$($archiveInfo.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "$($archiveInfo.FullName) - $($archiveInfo.Length) bytes"
+
+      - name: Run MiniMapLib CacheRoot regression tests
+        shell: pwsh
+        working-directory: minimap-lib/Tests/CacheRoot
+        run: |
+          $expectedArchive = [System.IO.Path]::GetFullPath(
+            (Join-Path $env:GITHUB_WORKSPACE 'minimap-lib\x64\Release\MiniMapLib.lib')
+          )
+          $builtArchive = [System.IO.Path]::GetFullPath($env:MINIMAPLIB_RELEASE_ARCHIVE)
+          if ($expectedArchive -ne $builtArchive) {
+            throw "CacheRoot tests resolve a different MiniMapLib archive: $expectedArchive"
+          }
+
+          $runnerMsbuild = Join-Path ${env:ProgramFiles} 'Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe'
+          if (-not (Test-Path -LiteralPath $runnerMsbuild -PathType Leaf)) {
+            $runnerVswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+            if (-not (Test-Path -LiteralPath $runnerVswhere -PathType Leaf)) {
+              throw "Visual Studio locator was not found: $runnerVswhere"
+            }
+            $runnerInstallation = & $runnerVswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($runnerInstallation)) {
+              throw 'CacheRoot test runner could not locate Visual Studio MSBuild.'
+            }
+            $runnerMsbuild = Join-Path $runnerInstallation 'MSBuild\Current\Bin\MSBuild.exe'
+          }
+          if ([System.IO.Path]::GetFullPath($runnerMsbuild) -ne [System.IO.Path]::GetFullPath($env:MINIMAP_MSBUILD_PATH)) {
+            throw "CacheRoot test runner MSBuild differs from the selected build MSBuild: $runnerMsbuild"
+          }
+
+          Unblock-File .\Run-CacheRootTests.ps1
+          .\Run-CacheRootTests.ps1 -Configuration Release
 
       - name: Build Client Release
         shell: pwsh
