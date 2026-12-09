@@ -5,6 +5,7 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "Map/Map.h"
 #include "Native/NativeApi.h"
+#include "plugin_helpers.h"
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapService.h>
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapViewport.h>
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapSection.h>
@@ -54,6 +55,13 @@ namespace Services::Map::Buildings
     bool BuildingMapServiceABI::EndGameSession() noexcept
     {
         auto& state = GetState();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (state.CollectorHandle != 0)
+            LOG_INFO("MiniMap: BuildingMap external retire world=%p collector=%p collectorHandle=%llu viewportHandle=%llu",
+                static_cast<void*>(MiniMapMap::GetWorld()), static_cast<void*>(state.Collector.get()),
+                static_cast<unsigned long long>(state.CollectorHandle),
+                static_cast<unsigned long long>(state.ViewportHandle));
+#endif
         state.CollectorHandle = 0;
         state.ViewportHandle = 0;
         try
@@ -254,6 +262,13 @@ namespace Services::Map::Buildings
                 return BUILDING_MAP_ABI_FAILED;
             state.ViewportHandle = state.NextHandle++;
             *output = state.ViewportHandle;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            LOG_INFO("MiniMap: BuildingMap external open world=%p collector=%p collectorHandle=%llu viewportHandle=%llu rect=(%.0f,%.0f,%.0f,%.0f)",
+                static_cast<void*>(MiniMapMap::GetWorld()), static_cast<void*>(state.Collector.get()),
+                static_cast<unsigned long long>(state.CollectorHandle),
+                static_cast<unsigned long long>(state.ViewportHandle),
+                xMapUnits, yMapUnits, widthMapUnits, heightMapUnits);
+#endif
             return BUILDING_MAP_ABI_OK;
         }
         catch (...)
