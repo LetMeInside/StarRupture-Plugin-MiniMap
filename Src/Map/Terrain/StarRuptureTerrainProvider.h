@@ -3,7 +3,7 @@
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
 
-#include "Services/Map/Terrain/ITerrainDataProvider.h"
+#include <MiniMapLib/Services/Map/Terrain/ITerrainDataProvider.h>
 
 namespace MiniMapTerrainSource
 {

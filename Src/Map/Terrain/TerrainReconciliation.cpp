@@ -6,7 +6,7 @@
 #include "TerrainChunkAcquisition.h"
 #include "TerrainSource.h"
 #include "TerrainChunks.h"
-#include "TerrainProfile.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainProfile.h>
 #include "RegisteredTerrainSource.h"
 #include "Services/Runtime.h"
 #include "../../Services/Textures.h"

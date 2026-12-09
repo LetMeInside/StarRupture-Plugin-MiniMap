@@ -25,9 +25,11 @@
 #include "SDK/ChimeraUI_classes.hpp"
 #include "plugin_map.h"
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapService.h>
-#include "Services/Map/Terrain/TerrainService.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainService.h>
 #include "Services/CacheRoot/CacheRoot.h"
 #include "Map/Terrain/ForgottenEngineCaptureConfiguration.h"
+#include "Services/Map/Terrain/Host/StarRuptureTerrainHandleAdapter.h"
+#include "Services/Map/Terrain/Host/StarRuptureTerrainNativeBindings.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
 #include <MiniMapLib/Services/Map/Buildings/Scheduling/SectionSchedulingCoordinator.h>
@@ -1211,7 +1213,8 @@ static void OnExperienceLoadComplete()
         catch (...)
         {
             g_terrainService.RejectPrivateCaptureBatchAdmission(
-                {}, "Capture batch configuration threw before native admission.");
+                {}, "Capture batch configuration threw before native admission.",
+                MiniMapTerrainSource::Host::StarRuptureTerrainNativeBindings::DiagnosticBindings());
             LOG_ERROR("MiniMap: Forgotten Engine capture batch admission threw; gameplay remains admitted");
         }
     }
@@ -1245,7 +1248,8 @@ static void OnBeforeWorldEndPlay(SDK::UWorld* world,const char*)
     bool terrainRetired = false;
     try
     {
-        terrainRetired = g_terrainService.BeforeGameplayWorldEnd(world);
+        terrainRetired = g_terrainService.BeforeGameplayWorldEnd(
+            MiniMapTerrainSource::Host::StarRuptureTerrainHandleAdapter::ToHandle(world));
     }
     catch (...)
     {
@@ -1319,7 +1323,8 @@ static void OnAfterWorldEndPlay(
     bool terrainRetired = false;
     try
     {
-        terrainRetired = g_terrainService.BeforeGameplayWorldEnd(world);
+        terrainRetired = g_terrainService.BeforeGameplayWorldEnd(
+            MiniMapTerrainSource::Host::StarRuptureTerrainHandleAdapter::ToHandle(world));
     }
     catch (...)
     {

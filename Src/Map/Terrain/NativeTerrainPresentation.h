@@ -2,7 +2,7 @@
 // Owns request handles only; TerrainViewport remains the sole owner of active texture receipts.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
-#include "Services/Map/Terrain/TerrainService.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainService.h>
 #include <MiniMapLib/Services/Map/Terrain/TerrainViewport.h>
 #include "Map/MapTransform.h"
 #include <array>

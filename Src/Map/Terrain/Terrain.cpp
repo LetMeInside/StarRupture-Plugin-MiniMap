@@ -6,7 +6,8 @@
 #include "Terrain.h"
 #include "NativeTerrainPresentation.h"
 #include "Config/Config.h"
-#include "TerrainProfile.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainProfile.h>
+#include "Services/Map/Terrain/Host/StarRuptureTerrainNativeBindings.h"
 #include "Input/MouseWheel.h"
 #include "UI/MiniMapUI.h"
 
@@ -226,7 +227,8 @@ namespace MiniMapTerrain
 
         g_zoomWorldGeneration = MiniMapMap::GetWorldGeneration();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Reset();
+        MiniMapTerrainProfile::Reset(nullptr,
+            &MiniMapTerrainSource::Host::StarRuptureTerrainNativeBindings::LogPrivateStreamingDiagnostic);
 #endif
         g_updateAccumulator =
             kUpdateIntervalSeconds;

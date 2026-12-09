@@ -2,11 +2,10 @@
 // This low-level bridge creates no world context, partition, streaming source or gameplay state.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
+#include <MiniMapLib/Services/Map/Terrain/Native/TerrainNativeBindings.h>
 #include <cstdint>
 #include <memory>
-#include <vector>
 
-namespace SDK { class UPackage; class UObject; class UWorld; }
 namespace MiniMapNative { struct PackageLoadApi; }
 
 namespace Services::Map::Terrain::Capture
@@ -15,11 +14,11 @@ namespace Services::Map::Terrain::Capture
      * Callers supply an absent unique destination and keep native bindings/plugin code available
      * through native retirement, ownership transfer and destruction. No request is submitted automatically.
      */
-    class PackageLoadOperation final
+    class PackageLoadOperation final : public Native::IPackageLoadRequest
     {
     public:
         /** Describes the logical result separately from native callback retirement. */
-        enum class Result { Pending, Succeeded, Failed, Cancelled };
+        using Result = Native::PackageLoadResult;
 
         /** Creates an inert operation without engine allocation or loading. */
         PackageLoadOperation() = default;
@@ -36,28 +35,26 @@ namespace Services::Map::Terrain::Capture
          * False may still leave retirement debt; consult IsNativeRetired before destroying the operation.
          */
         bool Submit(std::int32_t sourceComparisonIndex, std::uint32_t sourceNumber,
-            std::int32_t instanceComparisonIndex, std::uint32_t instanceNumber);
+            std::int32_t instanceComparisonIndex, std::uint32_t instanceNumber) override;
         /** Invalidates logical delivery only; it does not cancel native async loading. */
-        void Cancel();
+        void Cancel() override;
         /** Waits for this positive native request ID only, outside reentrant engine loading callbacks.
          * Refuses suspended loading; confirms completion and destruction of all delegate captures after return.
          * May service required engine dependencies and block; never passes a global/empty request selection.
          */
-        bool WaitForNativeRetirement();
+        bool WaitForNativeRetirement() override;
         /** Observes callback destruction without flushing ordinary asynchronous acquisition. */
-        bool PollNativeRetirement() noexcept;
+        bool PollNativeRetirement() noexcept override;
         /** Reports explicit native-return/destruction acknowledgement, independently of logical result. */
-        bool IsNativeRetired() const noexcept;
+        bool IsNativeRetired() const noexcept override;
         /** Borrows the callback-owned package after retirement, including cancellation; null after transfer. */
-        SDK::UPackage* GetRetainedPackage() const noexcept;
+        Native::PackageHandle GetRetainedPackage() const noexcept override;
         /** Borrows the world discovered/retained during completion; null after transfer or for a non-world package. */
-        SDK::UWorld* GetRetainedWorld() const noexcept;
-        /** Transfers callback-acquired package/world references to the session after native retirement.
-         * Capacity allocation precedes transfer; failure leaves callback ownership intact. No SDK layout is accessed.
-         */
-        SDK::UPackage* TransferRetainedPackage(std::vector<SDK::UObject*>& nativeOwners);
+        Native::WorldHandle GetRetainedWorld() const noexcept override;
+        /** Transfers callback-acquired references after native retirement; the caller adopts their ownership. */
+        bool TransferRetainedObjects(Native::RetainedPackageObjects& objects) override;
         /** Reports the logical outcome without implying initialization, readiness or native retirement. */
-        Result GetResult() const noexcept;
+        Result GetResult() const noexcept override;
 
         /** Supplies bound genuine-header ABI entry points; missing bindings are a lifecycle violation. */
         static const MiniMapNative::PackageLoadApi& RequireNativeBindings();

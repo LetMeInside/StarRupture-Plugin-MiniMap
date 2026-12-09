@@ -1,7 +1,7 @@
 // Mutates the genuine native TMap<FName,EWorldType::Type> using the engine's hashing and allocators.
 // No generated game SDK implementation header may enter this translation unit.
 #if defined(MODLOADER_CLIENT_BUILD)
-#include "Native/PackageLoadUEConfiguration.h"
+#include <MiniMapLib/Services/Map/Native/PackageLoadUEConfiguration.h>
 #include "CoreMinimal.h"
 #include "Engine/EngineTypes.h"
 #include "Containers/Map.h"

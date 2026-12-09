@@ -41,7 +41,8 @@
 
 #include "Native/NativeApi.h"
 #include "Native/RHITextureAcquisition.h"
-#include "Services/Map/Buildings/Capture/ReadbackFenceAccessor.h"
+#include <MiniMapLib/Services/Map/Native/RHITextureAcquisition.h>
+#include <MiniMapLib/Services/Map/Native/ReadbackFenceAccessor.h>
 
 #include <RHIResources.h>
 #include <RHITransition.h>
@@ -273,7 +274,7 @@ namespace Services::Map::Buildings::Capture
 		FRHICommandListImmediate& commandList)
 	{
 		const auto* nativeApi = MiniMapNative::Get();
-		if (!MiniMapBuildingMapNative::RHITextureAcquisition::Acquire(
+		if (!Services::Map::Native::RHITextureAcquisition::Acquire(
 			state->RenderTargetResource, state->Texture))
 		{
 			state->RenderTargetResource = nullptr;
@@ -354,7 +355,7 @@ namespace Services::Map::Buildings::Capture
 			return nullptr;
 		}
 		FRHIGPUMemoryReadback& memoryReadback = *readback;
-		return ReadbackFenceAccessor::GetFenceReference(memoryReadback).GetReference();
+		return Services::Map::Native::ReadbackFenceAccessor::GetFenceReference(memoryReadback).GetReference();
 	}
 
 	/** Requires an existing native fence, then delegates pending-write and poll checks to UE IsReady(). */

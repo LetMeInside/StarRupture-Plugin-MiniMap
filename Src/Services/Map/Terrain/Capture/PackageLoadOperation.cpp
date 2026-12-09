@@ -1,10 +1,11 @@
 // Uses genuine UE 5.6.1 checked delegates in one configuration-isolated translation unit.
 // Engine-mandated bridge definitions dispatch to typed native bindings, including the engine's own TLS.
 #if defined(MODLOADER_CLIENT_BUILD)
-#include "Native/PackageLoadUEConfiguration.h"
+#include <MiniMapLib/Services/Map/Native/PackageLoadUEConfiguration.h>
 #include "UObject/UObjectGlobals.h"
 #include "Misc/PackagePath.h"
 #include "PackageLoadOperation.h"
+#include "Services/Map/Terrain/Host/StarRuptureTerrainHandleAdapter.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include "Services/Log.h"
 #include <chrono>
@@ -309,40 +310,32 @@ namespace Services::Map::Terrain::Capture
     }
 
     /** Borrows the extra retained package until the owner destroys this retired operation. */
-    SDK::UPackage* PackageLoadOperation::GetRetainedPackage() const noexcept
+    Native::PackageHandle PackageLoadOperation::GetRetainedPackage() const noexcept
     {
-        return nativeRetired_ && state_ ? state_->Package : nullptr;
+        return nativeRetired_ && state_
+            ? MiniMapTerrainSource::Host::StarRuptureTerrainHandleAdapter::ToHandle(state_->Package)
+            : Native::PackageHandle{};
     }
 
     /** A package root alone does not promise cooked export residency; completion retained this world explicitly. */
-    SDK::UWorld* PackageLoadOperation::GetRetainedWorld() const noexcept
+    Native::WorldHandle PackageLoadOperation::GetRetainedWorld() const noexcept
     {
-        return nativeRetired_ && state_ ? state_->World : nullptr;
+        return nativeRetired_ && state_
+            ? MiniMapTerrainSource::Host::StarRuptureTerrainHandleAdapter::ToHandle(state_->World)
+            : Native::WorldHandle{};
     }
 
     /** Adopts the existing native reference, avoiding a second package owner after callback destruction. */
-    SDK::UPackage* PackageLoadOperation::TransferRetainedPackage(std::vector<SDK::UObject*>& nativeOwners)
+    bool PackageLoadOperation::TransferRetainedObjects(Native::RetainedPackageObjects& objects)
     {
         if (!nativeRetired_ || !CanEnterNative() || !state_ || !state_->Package)
-            return nullptr;
-        auto* package = state_->Package;
-        auto* object = reinterpret_cast<SDK::UObject*>(package);
-        auto* worldObject = reinterpret_cast<SDK::UObject*>(state_->World);
-        nativeOwners.reserve(nativeOwners.size() + 2);
-        if (std::find(nativeOwners.begin(), nativeOwners.end(), object) == nativeOwners.end())
-            nativeOwners.push_back(object);
-        else
-            state_->Release(object);
+            return false;
+        objects = {
+            MiniMapTerrainSource::Host::StarRuptureTerrainHandleAdapter::ToHandle(state_->Package),
+            MiniMapTerrainSource::Host::StarRuptureTerrainHandleAdapter::ToHandle(state_->World)};
         state_->Package = nullptr;
-        if (worldObject)
-        {
-            if (std::find(nativeOwners.begin(), nativeOwners.end(), worldObject) == nativeOwners.end())
-                nativeOwners.push_back(worldObject);
-            else
-                state_->Release(worldObject);
-            state_->World = nullptr;
-        }
-        return package;
+        state_->World = nullptr;
+        return true;
     }
 
     /** Keeps cancellation/failure distinct from native callback and delegate lifetime. */

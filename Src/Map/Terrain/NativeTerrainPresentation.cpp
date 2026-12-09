@@ -6,10 +6,10 @@
 #include "StarRuptureTerrainProvider.h"
 #include "TerrainSource.h"
 #include "TerrainChunks.h"
-#include "TerrainProfile.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainProfile.h>
 #include "TerrainReconciliationState.h"
 #include "ForgottenEngineCaptureConfiguration.h"
-#include "Services/Map/Terrain/TerrainCellImageProvider.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainCellImageProvider.h>
 #include "UI/MiniMapUI.h"
 #include "Services/Runtime.h"
 #include "Native/NativeApi.h"
