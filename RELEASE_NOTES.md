@@ -1,3 +1,4 @@
 - Fixed a game freeze that could occur when opening and closing the main map.
 - Improved the reliability of building sprite generation and cleanup.
 - Improved stability when generating Forgotten Engine terrain.
+- Moved Terrain acquisition, private-world streaming, image processing, and native orthographic rendering into MiniMapLib. Existing map behavior, cache compatibility, and MainMap interoperability are preserved.
