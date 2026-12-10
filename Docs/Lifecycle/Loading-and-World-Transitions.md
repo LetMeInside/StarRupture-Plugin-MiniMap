@@ -243,5 +243,5 @@ Historical native transition findings, observer results, and teleport observatio
 | `Src/plugin.cpp` | Active-world bootstrap, world generation, event registration and shutdown order. |
 | `Src/Map/Map.cpp`, `Src/Map/Map.h` | Current world/session lifecycle consumers and map teardown. |
 | `Src/Native/NativeApi.cpp`, `Src/Native/NativeApi.h` | Current native binding and lifecycle interfaces. |
-| [BuildingCollectorV2](../../Src/Map/Buildings/BuildingCollectorV2.cpp), [BuildingLayer](../../Src/UI/BuildingLayer.cpp), [BuildingMapService](../../Src/Services/Map/Buildings/BuildingMapService.cpp) | Explicit collector shutdown, viewport closure, gameplay-session stop and retained resource ownership. |
+| [BuildingCollectorV2](../../Src/Map/Buildings/BuildingCollectorV2.cpp), [BuildingLayer](../../Src/UI/BuildingLayer.cpp), [BuildingMapService](https://github.com/LetMeInside/MiniMapLib/blob/develop/Src/MiniMapLib/Services/Map/Buildings/BuildingMapService.cpp) | Explicit collector shutdown, viewport closure, gameplay-session stop and retained resource ownership. |
 | [Texture Publication](../ModLoader/Texture-Publication.md) | Narrow AlienX texture-reference retirement boundary; not a UObject or DLL-lifetime contract. |

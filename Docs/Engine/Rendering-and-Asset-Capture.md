@@ -186,12 +186,12 @@ The precise negative result is: one logged Nanite primitive-filter assertion occ
 
 ## MiniMap implementation boundaries
 
-The current terrain path uses private World Partition streaming, native orthographic rendering and same-view color/depth readback. It advances supported Niagara preparation before final capture warm-up. Ordinary retirement is asynchronous. Gameplay termination and application shutdown use synchronous native retirement, including the RHI submission prerequisite and subsequent GPU completion checks. The research cases above retain their original scope. [Terrain Capture](Terrain-Capture.md)
+MiniMap supplies game-specific bindings to MiniMapLib for terrain capture. The library owns the terrain rendering and retirement stages. MiniMap still owns the Building sprite capture executor. The research cases above retain their original scope. [Terrain Capture](Terrain-Capture.md)
 
 - UObject lookup/retention does not establish StaticMesh CPU buffers, renderer readiness or a capture completion contract. The renderer-readiness investigation notes its query candidates are native/game-specific and require correct thread, receiver, identity and build validation.
 - MiniMap keeps owned CPU images, AlienX opaque handles and engine UTexture2D/RHI resources as distinct resource types. The documented LoadFromUTexture2D copy direction is Unreal-to-loader. The texture-publication reference documents interface-70 ownership/release; it does not expose a native capture/readback bridge.
 - Capture and readback use StarRupture engine objects, render-thread command scheduling, RHI ownership, GPU readback, native fences and explicit retirement. Generic UObject/reflection access does not replace MiniMap’s game-specific NativeApi capture/readback path.
-- Reuse only the fact that the current source centralizes required native functions in NativeApi and fingerprints and keeps capture/readback ownership in game-native modules. Existing current code is not evidence that new readiness probes are safe or that old PDB offsets remain valid.
+- Reuse only the fact that the current source centralizes required native functions in NativeApi and fingerprints and supplies native operations to the owning capture pipelines. Existing current code is not evidence that new readiness probes are safe or that old PDB offsets remain valid.
 - Do not use a MiniMap UI texture lifetime rule to retire native capture resources. A capture/readback job can have independent RHI and callable owners after CPU publication or UI use has ended.
 
 ## Corrections and superseded conclusions
