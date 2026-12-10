@@ -75,7 +75,7 @@
     <MiniMapLibUnrealSharedTargets>$(MiniMapLibDirectory)Build\Unreal\MiniMapLib.Unreal.targets</MiniMapLibUnrealSharedTargets>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MiniMapLibConfiguration)' != ''">
-    <MiniMapLibArchive Condition="'$(MiniMapLibArchive)' == ''">$(MiniMapLibDirectory)x64\$(MiniMapLibConfiguration)\MiniMapLib.lib</MiniMapLibArchive>
+    <MiniMapLibArchive Condition="'$(MiniMapLibArchive)' == ''">$(MiniMapLibDirectory)bin\$(Platform)\$(MiniMapLibConfiguration)\MiniMapLib.lib</MiniMapLibArchive>
   </PropertyGroup>
   <Import Project="$(MiniMapLibUnrealSharedProps)" Condition="Exists('$(MiniMapLibUnrealSharedProps)') And ('$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release')" />
   <ItemDefinitionGroup>

@@ -52,7 +52,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: LetMeInside/MiniMapLib
-          ref: 7e0576e720e679a7d920cc6620bb5cdc4ee4a98b
+          ref: 2ada2929d9a997cfb1e31f71169bbcdffac605d5
           path: minimap-lib
           persist-credentials: false
 
@@ -331,7 +331,13 @@ jobs:
         shell: pwsh
         run: |
           $libraryRoot = Join-Path $env:GITHUB_WORKSPACE 'minimap-lib'
-          $libraryArchive = Join-Path $libraryRoot 'x64\Release\MiniMapLib.lib'
+          # The pinned revision's build and test runner still share the legacy layout.
+          $archiveRelativePath = if (Test-Path -LiteralPath (Join-Path $libraryRoot 'Build\MiniMapLib.OutputPaths.props') -PathType Leaf) {
+            'bin\x64\Release\MiniMapLib.lib'
+          } else {
+            'x64\Release\MiniMapLib.lib'
+          }
+          $libraryArchive = Join-Path $libraryRoot $archiveRelativePath
 
           if (-not (Test-Path -LiteralPath $libraryArchive -PathType Leaf)) {
             throw "MiniMapLib Release|x64 archive was not produced: $libraryArchive"
@@ -342,6 +348,7 @@ jobs:
             throw "MiniMapLib Release|x64 archive is empty: $libraryArchive"
           }
 
+          "MINIMAPLIB_ARCHIVE_RELATIVE_PATH=$archiveRelativePath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "MINIMAPLIB_RELEASE_ARCHIVE=$($archiveInfo.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Write-Host "$($archiveInfo.FullName) - $($archiveInfo.Length) bytes"
 
@@ -350,7 +357,7 @@ jobs:
         working-directory: minimap-lib/Tests/CacheRoot
         run: |
           $expectedArchive = [System.IO.Path]::GetFullPath(
-            (Join-Path $env:GITHUB_WORKSPACE 'minimap-lib\x64\Release\MiniMapLib.lib')
+            (Join-Path (Join-Path $env:GITHUB_WORKSPACE 'minimap-lib') $env:MINIMAPLIB_ARCHIVE_RELATIVE_PATH)
           )
           $builtArchive = [System.IO.Path]::GetFullPath($env:MINIMAPLIB_RELEASE_ARCHIVE)
           if ($expectedArchive -ne $builtArchive) {
