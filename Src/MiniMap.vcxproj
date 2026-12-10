@@ -139,9 +139,9 @@
     <ClInclude Include="Services\Map\Buildings\BuildingMapServiceABI.h" />
     <ClInclude Include="Map\Buildings\BuildingSpatialAdmission.h" />
     <ClInclude Include="Map\RuntimeFieldAccess.h" />
-    <ClInclude Include="Services\Map\Buildings\Capture\BuildingSpriteReadback.h" />
+    <ClInclude Include="Services\Map\Buildings\Capture\StarRuptureBuildingSpriteReadbackBindings.h" />
+    <ClInclude Include="Services\Map\Buildings\Capture\StarRuptureBuildingSpriteRendererBindings.h" />
     <ClInclude Include="Generated\Unreal\RHIGPUReadbackCompat.h" />
-    <ClInclude Include="Services\Map\Buildings\Capture\BuildingSpriteRenderer.h" />
     <ClInclude Include="Services\ServiceTypes.h" />
     <ClInclude Include="Services\Configuration.h" />
     <ClInclude Include="Services\Input.h" />
@@ -235,10 +235,11 @@
     <ClInclude Include="plugin_helpers.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Services\Map\Buildings\Capture\BuildingSpriteRenderer.cpp">
-      <ObjectFileName>$(IntDir)BuildingMapCaptureSpriteRenderer.obj</ObjectFileName>
+    <ClCompile Include="Services\Map\Buildings\Capture\StarRuptureBuildingSpriteRendererBindings.cpp">
+      <WholeProgramOptimization>false</WholeProgramOptimization>
     </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Capture\BuildingSpriteReadback.cpp">
+    <ClCompile Include="Services\Map\Buildings\Capture\StarRuptureBuildingSpriteReadbackBindings.cpp">
+      <WholeProgramOptimization>false</WholeProgramOptimization>
       <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">$(MiniMapLibUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapLibUnrealEngineRootNormalized)Engine\Source\Runtime\RHI\Public;$(MiniMapLibUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapLibUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapLibUnrealEngineRootNormalized)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="Services\Runtime.cpp" />

@@ -35,7 +35,8 @@
 #include <MiniMapLib/Services/Map/Buildings/Scheduling/SectionSchedulingCoordinator.h>
 #include <MiniMapLib/Services/Map/Buildings/Cache/SpriteSourceManager.h>
 #endif
-#include "Services/Map/Buildings/Capture/BuildingSpriteRenderer.h"
+#include <MiniMapLib/Services/Map/Buildings/Capture/BuildingSpriteRenderer.h>
+#include "Services/Map/Buildings/Capture/StarRuptureBuildingSpriteRendererBindings.h"
 #include "PluginPaths.h"
 #include <array>
 #include <atomic>
@@ -1467,7 +1468,16 @@ namespace MiniMap
             {0x000000, 1.0}, // DroneRail index 1.
             {0x80EBDD, 1.0}, // Zipline index 2.
             {0x1F1E1C, 1.0}}}; // Walkway index 3.
-        auto captureExecutor = std::make_unique<::Services::Map::Buildings::Capture::BuildingSpriteRenderer>(spriteCaptureDensityPixelsPerMapUnit);
+        auto captureBindings = MiniMapBuildingMapNative::Host::
+            StarRuptureBuildingSpriteRendererBindings::Create();
+        if (!captureBindings.IsComplete())
+        {
+            LOG_ERROR("MiniMap: Building capture bindings are incomplete");
+            return false;
+        }
+        auto captureExecutor = std::make_unique<
+            ::Services::Map::Buildings::Capture::BuildingSpriteRenderer>(
+                std::move(captureBindings), spriteCaptureDensityPixelsPerMapUnit);
         auto* captureRenderer = captureExecutor.get();
         g_buildingMapService.reset(new ::Services::Map::Buildings::BuildingMapService(
             sectionSizeMapUnits,

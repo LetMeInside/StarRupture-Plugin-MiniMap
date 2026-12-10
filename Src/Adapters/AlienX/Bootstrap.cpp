@@ -15,7 +15,7 @@
 #include "Map/Terrain/TerrainSource.h"
 #include "Map/Buildings/BuildingDefinitionAcquisition.h"
 #include "Map/Buildings/BuildingSplineSource.h"
-#include "Services/Map/Buildings/Capture/BuildingSpriteRenderer.h"
+#include <MiniMapLib/Services/Map/Buildings/Capture/BuildingSpriteRenderer.h>
 #include "Services/RuntimeBinding.h"
 #include "plugin.h"
 #include "plugin_helpers.h"
