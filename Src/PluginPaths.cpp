@@ -2,7 +2,7 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 
 #include "PluginPaths.h"
-#include "Services/CacheRoot/CacheRoot.h"
+#include <MiniMapLib/Services/CacheRoot/CacheRoot.h>
 
 #include <string>
 

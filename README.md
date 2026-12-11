@@ -10,7 +10,9 @@ MiniMap adds a persistent, resizable HUD map showing the surrounding terrain, yo
 
 MiniMap is a client-side, display-only plugin for StarRupture. It reads live game state and does not change saved game data or world progression.
 
-## What's New in MiniMap
+## What's New in MiniMap 1.4.2
+
+MiniMap 1.4.2 is built for StarRupture game build CL-131596 and completes the integration with reusable MiniMapLib. The owner accepted runtime verification on CL-131596 with ModLoader 1.28.1 and plugin interface 78. MiniMap's minimum remains ModLoader 1.25.0 with interface 78; see the [release notes](RELEASE_NOTES.md) and [compatibility details](Docs/ModLoader/Compatibility-and-Version-Resolution.md).
 
 ### Forgotten Engine Terrain
 

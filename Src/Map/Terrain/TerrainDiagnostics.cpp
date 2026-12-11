@@ -1,4 +1,4 @@
-// Preserves the existing F8 native terrain diagnostic.
+﻿// Preserves the existing F8 native terrain diagnostic.
 #include "DiagnosticExports.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
 
@@ -20,7 +20,7 @@
 #include "plugin.h"
 #include "plugin_helpers.h"
 #include "Services/Runtime.h"
-#include "Services/Textures.h"
+#include "../../Services/Textures.h"
 #include "Services/RuntimeEvents.h"
 #include "Services/Input.h"
 #include "Native/MapMenuDevSettingsLookup.h"

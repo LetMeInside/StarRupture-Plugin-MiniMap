@@ -1,8 +1,8 @@
-// Shared synchronous BC1/CPU registered-image acquisition and RGBA texture upload.
+﻿// Shared synchronous BC1/CPU registered-image acquisition and RGBA texture upload.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "TerrainSource.h"
-#include "Services/Textures.h"
+#include "../../Services/Textures.h"
 #include "Native/TextureAccess.h"
 #include <vector>
 

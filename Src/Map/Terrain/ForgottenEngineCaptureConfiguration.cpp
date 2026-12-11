@@ -2,7 +2,9 @@
 #include "ForgottenEngineCaptureConfiguration.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "SDK/Chimera_classes.hpp"
-#include "Services/Map/Terrain/TerrainService.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainService.h>
+#include "Services/Map/Terrain/Host/StarRuptureTerrainHandleAdapter.h"
+#include "Services/Map/Terrain/Host/StarRuptureTerrainNativeBindings.h"
 #endif
 #include <array>
 #include <cstdint>
@@ -247,16 +249,21 @@ namespace MiniMapTerrainSource
         if (!hooks || !gameplayWorld || definitions.size() != 5)
         {
             terrainService.RejectPrivateCaptureBatchAdmission(
-                definitions, "Capture batch world or native hooks are unavailable.");
+                definitions, "Capture batch world or native hooks are unavailable.",
+                Host::StarRuptureTerrainNativeBindings::DiagnosticBindings());
             return false;
         }
         for (auto& definition : definitions)
         {
-            definition.AdditionalPrivateWorldSubsystemClasses.push_back(SDK::UCrWeatherSubsystem::StaticClass());
             definition.AdditionalPrivateWorldSubsystemClasses.push_back(
-                SDK::UCrEnviroWaveVisualsWorldSubsystem::StaticClass());
+                Host::StarRuptureTerrainHandleAdapter::ToHandle(SDK::UCrWeatherSubsystem::StaticClass()));
+            definition.AdditionalPrivateWorldSubsystemClasses.push_back(
+                Host::StarRuptureTerrainHandleAdapter::ToHandle(
+                    SDK::UCrEnviroWaveVisualsWorldSubsystem::StaticClass()));
         }
-        return terrainService.RequestPrivateCaptureBatch(definitions, gameplayWorld, *hooks);
+        return terrainService.RequestPrivateCaptureBatch(
+            definitions, Host::StarRuptureTerrainHandleAdapter::ToHandle(gameplayWorld),
+            Host::StarRuptureTerrainNativeBindings::Bind(*hooks));
     }
 #endif
 }

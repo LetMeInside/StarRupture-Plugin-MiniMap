@@ -8,8 +8,16 @@
 #include <cstdint>
 #include <span>
 
+#if defined(MODLOADER_CLIENT_BUILD)
+#include <MiniMapLib/Services/Map/Native/NativeOrthographicRenderer.h>
+#endif
+
 namespace MiniMapFingerprints
 {
+#if defined(MODLOADER_CLIENT_BUILD)
+    using RendererMemberLayout = MiniMapNative::RendererMemberLayout;
+    using RendererAbiLayout = MiniMapNative::RendererAbiLayout;
+#else
     /** Describes one native member required by the orthographic renderer contract. */
     struct RendererMemberLayout
     {
@@ -61,6 +69,7 @@ namespace MiniMapFingerprints
         uint16_t SharedPointerSize = 0;
         uint16_t SharedPointerAlignment = 0;
     };
+#endif
 
     struct ResolvedAddresses
     {

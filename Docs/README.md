@@ -1,15 +1,19 @@
 # MiniMap Technical Documentation
 
-These references cover StarRupture engine interfaces, MiniMap rendering and resource lifetimes, lifecycle behavior, terrain acquisition, and AlienX integration. They are maintainer references, not installation guides or specifications for new features.
+These references cover StarRupture acquisition, MiniMap lifecycle and the AlienX presentation backend. The [MiniMapLib documentation](https://github.com/LetMeInside/MiniMapLib/blob/develop/Docs/README.md) covers the reusable services.
+
+## Development
+
+- [Independent MiniMapLib build and consumption](Development/MiniMapLib-Build.md) — local Visual Studio build order, library output paths, MiniMap dependency properties, and the pinned CI revision update requirement.
 
 ## Engine
 
 1. [Mass Entity Identity and Building Discovery](Engine/Mass-Entity-Identity-and-Building-Discovery.md) — Mass handles, configured building identity, fragment ownership, authoritative queries, grid traversal, and persistent save IDs.
 2. [Rendering and Asset Capture](Engine/Rendering-and-Asset-Capture.md) — Asset readiness, StaticMesh CPU data, scene capture, GPU readback, and resource lifetime.
-3. [Spline Payloads, Geometry, and Occlusion](Engine/Spline-Payloads-Geometry-and-Occlusion.md) — Native spline payload ABI and ownership, geometry conversion, category limitations, clipping, and render ordering.
+3. [Spline Payloads, Geometry, and Occlusion](Engine/Spline-Payloads-Geometry-and-Occlusion.md) — Native spline payload ABI and ownership, StarRupture category policy and historical geometry evidence.
 4. [Story-Item Identity and Collection State](Engine/Story-Item-Identity-and-Collection-State.md) — Story-object identity, placed actors, GUID relationships, collection status, read state, playback state, and save paths.
-5. [Terrain Acquisition and Cache Identity](Engine/Terrain-Acquisition-and-Cache-Identity.md) — Outdoor texture acquisition, terrain identity, and the sparse terrain cache v3 format.
-6. [Native Terrain Capture](Engine/Terrain-Capture.md) — Private-world streaming, orthographic rendering, Niagara preparation, GPU readback, and retirement.
+5. [Terrain Acquisition and Cache Identity](Engine/Terrain-Acquisition-and-Cache-Identity.md) — Outdoor texture acquisition, terrain identity, and game-specific page keys.
+6. [Native Terrain Capture](Engine/Terrain-Capture.md) — StarRupture native bindings, Forgotten Engine capture definitions and the historical view-state incident.
 
 ## Lifecycle
 
@@ -22,10 +26,10 @@ These references cover StarRupture engine interfaces, MiniMap rendering and reso
 
 ## Architecture
 
-- [Map Service Architecture](Architecture/Map-Service-Architecture.md) — Current building acquisition, immutable Section publications, scheduling, GPU presentation, numerical images, and ownership in the MiniMap building layer.
+- [Map Service Architecture](Architecture/Map-Service-Architecture.md) — StarRupture building acquisition, HUD integration and the CPU-image ABI.
 
-- [Terrain Service Architecture](Architecture/Terrain-Service-Architecture.md) — Providers, logical pages, sparse images, composition, presentation and service lifetime.
-- [CacheRoot Architecture](Architecture/CacheRoot-Architecture.md) — Shared compatibility admission, cache-owner quiescence and exit clearing.
+- [Terrain Service Architecture](Architecture/Terrain-Service-Architecture.md) — Game providers, binding ownership and Forgotten Engine evaluation evidence.
+- [CacheRoot Architecture](Architecture/CacheRoot-Architecture.md) — Host cache configuration, owner quiescence and exit clearing.
 
 MiniMap uses internal C++ service contracts and exposes a separate versioned Building Map ABI for external CPU-image consumers. See the [ABI declaration](../Src/Services/Map/Buildings/BuildingMapServiceABI.h).
 

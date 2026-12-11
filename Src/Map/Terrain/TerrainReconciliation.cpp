@@ -1,4 +1,4 @@
-// Preserves registered-image demand, acquisition and resident rendering; ordinary native terrain uses the service route.
+﻿// Preserves registered-image demand, acquisition and resident rendering; ordinary native terrain uses the service route.
 #include "TerrainReconciliation.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "TerrainReconciliationState.h"
@@ -6,10 +6,10 @@
 #include "TerrainChunkAcquisition.h"
 #include "TerrainSource.h"
 #include "TerrainChunks.h"
-#include "TerrainProfile.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainProfile.h>
 #include "RegisteredTerrainSource.h"
 #include "Services/Runtime.h"
-#include "Services/Textures.h"
+#include "../../Services/Textures.h"
 #include "Map/MapTransform.h"
 #include "UI/MiniMapUI.h"
 #include "plugin_helpers.h"

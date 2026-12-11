@@ -1,13 +1,15 @@
-#if defined(MODLOADER_CLIENT_BUILD)
+﻿#if defined(MODLOADER_CLIENT_BUILD)
 
 // Connects the MiniMap's game-specific collector to the shared GPU Building Map presentation.
 #include "BuildingLayer.h"
 
 #include "../Map/Buildings/BuildingCollectorV2.h"
 #include "../Map/MapTransform.h"
-#include "../Services/Map/Buildings/BuildingMapService.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapService.h>
 #include "../Native/MassLifecycle.h"
 #include "Services/Viewport.h"
+#include "../Map/Map.h"
+#include "plugin_helpers.h"
 
 #if defined(_DEBUG)
 #include <algorithm>
@@ -98,6 +100,10 @@ namespace MiniMapUI
 		{
 			std::lock_guard<std::mutex> lock(diagnosticsMutex_);
 			++diagnostics_.OpenSuccesses;
+			LOG_INFO("MiniMap: BuildingMap internal open world=%p collector=%p viewport=%p",
+				static_cast<void*>(MiniMapMap::GetWorld()),
+				static_cast<void*>(static_cast<Services::Map::Buildings::IBuildingCollector*>(buildingCollector_.get())),
+				static_cast<void*>(gpuViewport_.get()));
 		}
 	#endif
 		return true;
@@ -376,7 +382,7 @@ namespace MiniMapUI
 			return false;
 		}
 		std::size_t nearest = 0;
-		float nearestDistance = std::numeric_limits<float>::max();
+		float nearestDistance = (std::numeric_limits<float>::max)();
 		for (std::size_t index = 0; index < count; ++index)
 		{
 			const float dx = polygon[index].x - originalTopLeft.x;

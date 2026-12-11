@@ -1,4 +1,4 @@
-// Presents MiniMap layers and handles widget/input visibility, including the V2 building layer.
+﻿// Presents MiniMap layers and handles widget/input visibility, including the V2 building layer.
 #include "BuildingMapLoadingTrace.h"
 #include "Services/Viewport.h"
 #include "../Map/Map.h"
@@ -17,7 +17,7 @@
 #include "Map/Terrain/Terrain.h"
 #include "Map/Terrain/NativeTerrainPresentation.h"
 #include "BuildingLayer.h"
-#include "Services/Map/Buildings/BuildingMapService.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapService.h>
 
 #include "plugin.h"
 #include "plugin_helpers.h"
@@ -326,7 +326,7 @@ namespace MiniMapUI
         g_buildingLayer = std::move(layer);
         g_buildingLayerViewportOpened = false;
 #if defined(_DEBUG) && defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        ::MiniMap::Diagnostics::BuildingMapLoadingTrace::Arm();
+        ::MiniMap::Diagnostics::BuildingMapLoadingTrace::Arm(&MiniMap::Services::TryLog);
 #endif
         return true;
     }

@@ -1,13 +1,13 @@
-// Adapts the existing CPU-image service to a polling-only C ABI. All C++ objects,
+﻿// Adapts the existing CPU-image service to a polling-only C ABI. All C++ objects,
 // native collector resources and temporary image borrows remain inside MiniMap.
 #include "BuildingMapServiceABI.h"
 
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "Map/Map.h"
 #include "Native/NativeApi.h"
-#include "Services/Map/Buildings/BuildingMapService.h"
-#include "Services/Map/Buildings/BuildingMapViewport.h"
-#include "Services/Map/Buildings/BuildingMapSection.h"
+#include "plugin_helpers.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapService.h>
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapViewport.h>
 
 #include <cstddef>
 #include <cstring>
@@ -54,6 +54,13 @@ namespace Services::Map::Buildings
     bool BuildingMapServiceABI::EndGameSession() noexcept
     {
         auto& state = GetState();
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        if (state.CollectorHandle != 0)
+            LOG_INFO("MiniMap: BuildingMap external retire world=%p collector=%p collectorHandle=%llu viewportHandle=%llu",
+                static_cast<void*>(MiniMapMap::GetWorld()), static_cast<void*>(state.Collector.get()),
+                static_cast<unsigned long long>(state.CollectorHandle),
+                static_cast<unsigned long long>(state.ViewportHandle));
+#endif
         state.CollectorHandle = 0;
         state.ViewportHandle = 0;
         try
@@ -254,6 +261,13 @@ namespace Services::Map::Buildings
                 return BUILDING_MAP_ABI_FAILED;
             state.ViewportHandle = state.NextHandle++;
             *output = state.ViewportHandle;
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            LOG_INFO("MiniMap: BuildingMap external open world=%p collector=%p collectorHandle=%llu viewportHandle=%llu rect=(%.0f,%.0f,%.0f,%.0f)",
+                static_cast<void*>(MiniMapMap::GetWorld()), static_cast<void*>(state.Collector.get()),
+                static_cast<unsigned long long>(state.CollectorHandle),
+                static_cast<unsigned long long>(state.ViewportHandle),
+                xMapUnits, yMapUnits, widthMapUnits, heightMapUnits);
+#endif
             return BUILDING_MAP_ABI_OK;
         }
         catch (...)
@@ -329,9 +343,8 @@ namespace Services::Map::Buildings
         image.SectionSizeMapUnits = state.Service->GetSectionSizeMapUnits();
         image.XMapUnits = static_cast<double>(image.GridX) * image.SectionSizeMapUnits;
         image.YMapUnits = static_cast<double>(image.GridY) * image.SectionSizeMapUnits;
-        const auto* section = state.Viewport->GetSectionAt(localX, localY);
-        ::Services::Map::Buildings::BuildingMapSection::CompletedImageView borrowed;
-        if (section == nullptr || !section->TryBorrowCompletedImage(borrowed))
+        ::Services::Map::Buildings::BuildingSectionImageView borrowed;
+        if (!state.Viewport->TryGetCompletedImage(localX, localY, borrowed))
             return BUILDING_MAP_ABI_NO_IMAGE;
         image.Width = borrowed.PixelWidth;
         image.Height = borrowed.PixelHeight;

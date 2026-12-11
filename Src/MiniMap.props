@@ -2,6 +2,9 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <MiniMapUnrealEngineRoot Condition="'$(MiniMapUnrealEngineRoot)' == ''">$(ProgramW6432)\Epic Games\UE_5.6\</MiniMapUnrealEngineRoot>
+    <MiniMapLibUnrealEngineRoot Condition="'$(MiniMapLibUnrealEngineRoot)' == ''">$(MiniMapUnrealEngineRoot)</MiniMapLibUnrealEngineRoot>
+    <MiniMapUnrealEngineRootNormalized>$([MSBuild]::NormalizeDirectory('$(MiniMapLibUnrealEngineRoot)'))</MiniMapUnrealEngineRootNormalized>
+    <StarRupturePluginSDKRoot Condition="'$(StarRupturePluginSDKRoot)' == '' And '$(Configuration)' == 'Client Debug Experimental'">$(SolutionDir)..\..\AlienX\StarRupture-Plugin-SDK-CL131596\</StarRupturePluginSDKRoot>
     <StarRupturePluginSDKRoot Condition="'$(StarRupturePluginSDKRoot)' == ''">$(SolutionDir)..\..\StarRupture-Plugin-SDK\</StarRupturePluginSDKRoot>
     <GameSDKRoot Condition="'$(GameSDKRoot)' == ''">$(StarRupturePluginSDKRoot)StarRupture SDK</GameSDKRoot>
   </PropertyGroup>
@@ -41,7 +44,7 @@
     <ClCompile><PreprocessorDefinitions>PLUGIN_NEEDS_INTERFACE=78;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">
-    <ClCompile><PreprocessorDefinitions>MODLOADER_CLIENT_BUILD;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
+    <ClCompile><PreprocessorDefinitions>MINIMAP_BUILDING_PIPELINE;MODLOADER_CLIENT_BUILD;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)' == 'Server Debug' Or '$(Configuration)' == 'Server Release'">
     <ClCompile><PreprocessorDefinitions>MODLOADER_SERVER_BUILD;%(PreprocessorDefinitions)</PreprocessorDefinitions></ClCompile>

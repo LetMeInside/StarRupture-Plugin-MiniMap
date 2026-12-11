@@ -7,6 +7,14 @@
 
 namespace MiniMap
 {
+    /** Reports whether shared loader bindings may be released after host cleanup. */
+    class RuntimeLifecycle final
+    {
+    public:
+        /** Defers loader teardown while a retained Building service still borrows its bindings. */
+        static bool CanReleaseRuntime() noexcept;
+    };
+
     bool Initialize();
     void Shutdown();
 }

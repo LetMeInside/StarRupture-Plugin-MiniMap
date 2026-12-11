@@ -4,7 +4,7 @@
 #include "Bootstrap.h"
 #include "Native/NativeApi.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-#include "Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
 #endif
 #include <objbase.h>
 #include <cstring>

@@ -9,7 +9,7 @@
 #include "Native/MassLifecycle.h"
 #include "SplinePolicyId.h"
 #include "../Map.h"
-#include "Services/Map/Buildings/BuildingCandidatePublication.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingCandidatePublication.h>
 #include "BuildingDefinitionAcquisition.h"
 #include "BuildingSplineSource.h"
 #include "Map/RuntimeFieldAccess.h"
@@ -22,13 +22,13 @@
 #include <SDK/CoreUObject_classes.hpp>
 #include <SDK/CoreUObject_structs.hpp>
 #include <SDK/MassEntity_structs.hpp>
-#include "Native/ReadbackUEConfiguration.h"
+#include <MiniMapLib/Services/Map/Native/ReadbackUEConfiguration.h>
 #include <MassExecutionContext.h>
 #include <MassArchetypeTypes.h>
 #include <algorithm>
 #include <array>
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-#include "Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
 #include <array>
 #endif
 #include <cassert>
@@ -2593,6 +2593,19 @@ namespace MiniMap::BuildingAcquisition
             return true;
         }
 
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        /** Records a changed committed coverage request or dataset for correlation with viewport ownership. */
+        void ReportCoverageCommit(const Context& context, std::uint64_t revision) const noexcept
+        {
+            LOG_INFO("MiniMap: BuildingMap collection commit state=%p world=%p manager=%p generation=%llu request=%llu mutation=%llu hash=%016llx",
+                static_cast<const void*>(this), static_cast<void*>(context.World), context.Manager,
+                static_cast<unsigned long long>(context.Session),
+                static_cast<unsigned long long>(context.Request),
+                static_cast<unsigned long long>(revision),
+                static_cast<unsigned long long>(AcquisitionContentHash));
+        }
+#endif
+
         /** Executes one selected scan and acknowledges only its captured revision after a current commit. */
         void ExecuteAcquisition(
             const Native& native,
@@ -2602,6 +2615,8 @@ namespace MiniMap::BuildingAcquisition
         {
             bool complete = false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+            const auto priorCoverageRequest = CoverageRequest;
+            const auto priorContentHash = AcquisitionContentHash;
             MembershipTiming timing{*this};
             timing.Reason = reason;
             AcquiredFactChangeSummary changes;
@@ -2636,6 +2651,8 @@ namespace MiniMap::BuildingAcquisition
                 RetryNotBefore = {};
                 ImmediateScanRequired = false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+                if (priorCoverageRequest != CoverageRequest || priorContentHash != AcquisitionContentHash)
+                    ReportCoverageCommit(context, startRevision);
                 ReportAcquiredFactChanges(reason, changes);
 #endif
             }
@@ -4185,6 +4202,11 @@ namespace MiniMap::BuildingAcquisition
         if (!BuildingSplineSource::CopyRuntimeFieldContract(state_->RuntimeFields))
             return false;
         state_->Types = std::move(types);
+#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
+        LOG_INFO("MiniMap: BuildingMap collection initialized collector=%p state=%p",
+            static_cast<void*>(static_cast<::Services::Map::Buildings::IBuildingCollector*>(this)),
+            static_cast<void*>(state_.get()));
+#endif
         return true;
     }
 

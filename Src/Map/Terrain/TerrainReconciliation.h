@@ -1,4 +1,4 @@
-// Internal terrain demand/publication helpers; all mutation stays on the game thread.
+﻿// Internal terrain demand/publication helpers; all mutation stays on the game thread.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "RegisteredTerrainImage.h"
@@ -6,7 +6,7 @@
 #include "Map/MapTransform.h"
 #include "Services/Viewport.h"
 #include "SDK/CoreUObject_structs.hpp"
-#include "Services/Textures.h"
+#include "../../Services/Textures.h"
 #include <memory>
 #include <vector>
 

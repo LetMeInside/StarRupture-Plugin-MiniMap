@@ -15,7 +15,7 @@
 #include "Map/Terrain/TerrainSource.h"
 #include "Map/Buildings/BuildingDefinitionAcquisition.h"
 #include "Map/Buildings/BuildingSplineSource.h"
-#include "Services/Map/Buildings/Capture/BuildingSpriteRenderer.h"
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapService.h>
 #include "Services/RuntimeBinding.h"
 #include "plugin.h"
 #include "plugin_helpers.h"
@@ -1159,8 +1159,7 @@ namespace
                 return false;
             }
             offsets.IsValid = true;
-            return Services::Map::Buildings::Capture::BuildingSpriteRenderer::
-                PublishCaptureFieldOffsets(offsets);
+            return Services::Map::Buildings::BuildingMapService::PublishCaptureMetadata(offsets);
         }
     };
 
@@ -2197,12 +2196,17 @@ namespace
     {
         // Called only after the existing core cleanup/rollback has returned.
 #if defined(MODLOADER_CLIENT_BUILD)
+        if (!::MiniMap::RuntimeLifecycle::CanReleaseRuntime())
+        {
+            LOG_ERROR("MiniMap: retained Building owner keeps runtime bindings and capture metadata active");
+            return;
+        }
         if (!g_textures.Stop())
         {
             LOG_ERROR("MiniMap: texture drain incomplete; runtime retained");
             return;
         }
-        Services::Map::Buildings::Capture::BuildingSpriteRenderer::ResetCaptureFieldOffsets();
+        Services::Map::Buildings::BuildingMapService::ResetCaptureMetadata();
         g_buildingMassFieldsResolved = false;
         MiniMap::BuildingAcquisition::BuildingSplineSource::ResetRuntimeFieldContract();
         MiniMap::BuildingAcquisition::BuildingSplineSource::SetPointArrayContract(-1, -1, -1, 0);
@@ -2281,7 +2285,7 @@ extern "C" __declspec(dllexport) void OnPluginLoadHooks(
     g_playerTextureFieldsResolved = false;
     g_captureFieldsResolved = false;
     MiniMap::BuildingAcquisition::BuildingDefinitionAcquisition::ResetRuntimeFieldOffsets();
-    Services::Map::Buildings::Capture::BuildingSpriteRenderer::ResetCaptureFieldOffsets();
+    Services::Map::Buildings::BuildingMapService::ResetCaptureMetadata();
     g_fowDataClassSize.offset = -1;
     g_fowDataClassSize.resolvedSize = 0;
     g_playerCharacterClassSize.offset = -1;

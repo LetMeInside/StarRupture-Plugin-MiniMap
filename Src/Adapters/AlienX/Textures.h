@@ -1,5 +1,5 @@
-#pragma once
-#include "Services/Textures.h"
+﻿#pragma once
+#include "../../Services/Textures.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "Services/Viewport.h"
 #include "plugin_interface.h"

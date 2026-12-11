@@ -1,7 +1,7 @@
 // Accesses the genuine inline ULevelStreaming getter with checked delegate and cooked object configuration.
 // No generated game SDK implementation header is included here.
 #if defined(MODLOADER_CLIENT_BUILD)
-#include "Native/PackageLoadUEConfiguration.h"
+#include <MiniMapLib/Services/Map/Native/PackageLoadUEConfiguration.h>
 #include "CoreMinimal.h"
 #include "Engine/EngineTypes.h"
 #include "Engine/LevelStreaming.h"

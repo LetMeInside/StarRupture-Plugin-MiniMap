@@ -1,7 +1,7 @@
 // Builds the five application-owned Forgotten Engine capture definitions from accepted cooked residency metadata.
 #pragma once
 
-#include "Services/Map/Terrain/ITerrainDataProvider.h"
+#include <MiniMapLib/Services/Map/Terrain/ITerrainDataProvider.h>
 #include <vector>
 
 namespace SDK { class UWorld; }

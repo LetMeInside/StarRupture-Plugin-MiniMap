@@ -2,7 +2,7 @@
 // Selection, canonical image ownership, caching and GPU presentation belong to other owners.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
-#include "Services/Map/Terrain/ITerrainDataProvider.h"
+#include <MiniMapLib/Services/Map/Terrain/ITerrainDataProvider.h>
 
 namespace MiniMapTerrainSource
 {

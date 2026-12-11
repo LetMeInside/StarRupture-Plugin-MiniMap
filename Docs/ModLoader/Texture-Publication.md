@@ -51,7 +51,7 @@ The historical CPU-side evidence is a per-call timing scope around `LoadFromRGBA
 
 There is no public in-place whole-texture or subregion update operation. Reusing a live name shares its existing image; changed pixels with that name do not replace it. A unique name can acquire another loader-owned texture, but replacement and retirement sequencing belong to the caller. `LoadFromUTexture2D` is a blocking copy into loader ownership, not a changing view of its source.
 
-MiniMap uses **consumer-managed replacement**. [SpriteSourceManager](../../Src/Services/Map/Buildings/Cache/SpriteSourceManager.cpp) incrementally packs a persistent CPU atlas, then uploads a complete replacement through [ITextures](../../Src/Services/Textures.h). It adopts the validated texture, dimensions and matching sprite registry as one publication. Failed upload preserves the prior valid publication. Atlas publication batching is separate from Section geometry publication; historical per-sprite atlas measurements below do not describe current batching.
+MiniMap’s AlienX adapter supports consumer-managed texture replacement. The library’s atlas publication and binding rules are documented in [BuildingMap architecture](https://github.com/LetMeInside/MiniMapLib/blob/develop/Docs/Architecture/Map-Service-Architecture.md).
 
 ## Resource ownership and lifetime
 
@@ -65,7 +65,7 @@ MiniMap uses **consumer-managed replacement**. [SpriteSourceManager](../../Src/S
 
 V70 retirement is the loader's resource-lifetime contract. It does not transfer ownership of the loader fence or let a plugin retire arbitrary resources through it. There is no public release-completion callback or retirement token. A one-time successful cleanup observation would not extend the documented contract.
 
-Terrain presentation stages occupied chunks through ITextures. BC1 chunks are decoded for upload and RGBA8 chunks can be uploaded directly. An empty Ready delivery can replace the prior presentation without a texture upload. Retired terrain receipts are released after the viewport's draw detachment or render-frame eligibility check. The adapter tracks uncertain receipt ownership separately. These CPU publication and draw boundaries are distinct from backend GPU retirement and private capture readback retirement. [TerrainViewport](../../Src/Services/Map/Terrain/TerrainViewport.cpp), [Terrain Capture](../Engine/Terrain-Capture.md)
+MiniMap supplies the texture backend for the library’s [Terrain presentation lifecycle](https://github.com/LetMeInside/MiniMapLib/blob/develop/Docs/Architecture/Terrain-Service-Architecture.md). Loader receipt ownership and backend GPU retirement remain separate from native capture retirement.
 
 ## Shutdown and retirement
 
@@ -123,5 +123,5 @@ The public SDK header supports the interface declarations and documented v70 con
 |---|---|
 | [StarRupture Plugin SDK interface header](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK/blob/main/include/plugin_interface.h) | Public declarations and interface-70 contract; mutable branch, not installed-binary identity or licensing evidence. |
 | [AlienX Textures](../../Src/Adapters/AlienX/Textures.cpp), [ITextures](../../Src/Services/Textures.h) | Adapter loads/releases, receipt ledger and ownership outcomes. |
-| [SpriteSourceManager](../../Src/Services/Map/Buildings/Cache/SpriteSourceManager.cpp), [BuildingMapGpuViewport](../../Src/Services/Map/Buildings/BuildingMapGpuViewport.cpp) | Atlas packing, replacement, leases and revision-matched bindings. |
+| [SpriteSourceManager](https://github.com/LetMeInside/MiniMapLib/blob/develop/Src/MiniMapLib/Services/Map/Buildings/Cache/SpriteSourceManager.cpp), [BuildingMapGpuViewport](https://github.com/LetMeInside/MiniMapLib/blob/develop/Src/MiniMapLib/Services/Map/Buildings/BuildingMapGpuViewport.cpp) | Atlas packing, replacement, leases and revision-matched bindings. |
 | [Rendering and Asset Capture](../Engine/Rendering-and-Asset-Capture.md) | Separate capture/readback resource ownership; not an AlienX texture bridge. |

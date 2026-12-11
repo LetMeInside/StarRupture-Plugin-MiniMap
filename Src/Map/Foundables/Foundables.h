@@ -2,7 +2,7 @@
 #include "Services/Viewport.h"
 
 #if defined(MODLOADER_CLIENT_BUILD)
-#include "Services/Map/Terrain/TerrainService.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainService.h>
 
 #include "Map/MapTransform.h"
 #include <cstdint>

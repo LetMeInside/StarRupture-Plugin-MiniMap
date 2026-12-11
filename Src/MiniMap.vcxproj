@@ -61,6 +61,27 @@
     <IntDir>$(SolutionDir)obj\$(ProjectName)\$(Platform)\$(Configuration)\</IntDir>
     <TargetExt>.dll</TargetExt>
   </PropertyGroup>
+  <PropertyGroup Condition="'$(Platform)' == 'x64'">
+    <MiniMapLibConfiguration Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">Debug</MiniMapLibConfiguration>
+    <MiniMapLibConfiguration Condition="'$(Configuration)' == 'Client Release'">Release</MiniMapLibConfiguration>
+  </PropertyGroup>
+  <PropertyGroup>
+    <MiniMapLibRoot Condition="'$(MiniMapLibRoot)' == ''">..\..\..\..\MiniMapLib\Solution</MiniMapLibRoot>
+    <MiniMapLibDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(MiniMapLibRoot)'))</MiniMapLibDirectory>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MiniMapLibConfiguration)' != ''">
+    <MiniMapLibArchive Condition="'$(MiniMapLibArchive)' == ''">$(MiniMapLibDirectory)bin\$(Platform)\$(MiniMapLibConfiguration)\MiniMapLib.lib</MiniMapLibArchive>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(MiniMapLibDirectory)Src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(MiniMapLibConfiguration)' != ''">
+    <Link>
+      <AdditionalDependencies>$(MiniMapLibArchive);%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='Client Debug' Or '$(Configuration)'=='Client Debug Experimental' Or '$(Configuration)'=='Server Debug'">
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
@@ -104,73 +125,16 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="BuildingMapLoadingTrace.h" />
-    <ClInclude Include="Services\Map\Terrain\ITerrainDataProvider.h" />
-    <ClInclude Include="Services\Map\Terrain\TerrainCellImageProvider.h" />
-    <ClInclude Include="Services\Map\Terrain\ITerrainSourceRetrieval.h" />
-    <ClInclude Include="Services\Map\Terrain\TerrainImage.h" />
-    <ClInclude Include="Services\Map\Terrain\TerrainPageIdentity.h" />
-    <ClInclude Include="Services\Map\Terrain\Processing\TerrainBc1Codec.h" />
-    <ClInclude Include="Services\Map\Terrain\Processing\TerrainImageProcessing.h" />
-    <ClInclude Include="Services\Map\Terrain\TerrainImageDelivery.h" />
-    <ClInclude Include="Services\Map\Terrain\TerrainViewport.h" />
-    <ClInclude Include="Services\Map\Terrain\TerrainService.h" />
-    <ClInclude Include="Services\Map\Terrain\Acquisition\TerrainImageAcquisition.h" />
-    <ClInclude Include="Services\Map\Terrain\Cache\TerrainFileCache.h" />
-    <ClInclude Include="Services\Map\Terrain\Cache\TerrainCacheRecord.h" />
-    <ClInclude Include="Services\Map\Terrain\Cache\TerrainCacheIdentity.h" />
-    <ClInclude Include="Services\CacheRoot\CacheRoot.h" />
+    <ClInclude Include="Services\Map\Terrain\Host\StarRuptureTerrainHandleAdapter.h" />
+    <ClInclude Include="Services\Map\Terrain\Host\StarRuptureTerrainHookBackend.h" />
+    <ClInclude Include="Services\Map\Terrain\Host\StarRuptureTerrainPackageLoad.h" />
+    <ClInclude Include="Services\Map\Terrain\Host\StarRuptureTerrainNativeBindings.h" />
+    <ClInclude Include="Services\Map\Terrain\Host\StarRuptureTerrainReadbackBindings.h" />
     <ClInclude Include="Services\Map\Buildings\BuildingMapServiceABI.h" />
     <ClInclude Include="Map\Buildings\BuildingSpatialAdmission.h" />
     <ClInclude Include="Map\RuntimeFieldAccess.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapPerformanceDiagnostics.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapService.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\IBuildingSpriteMetadataSource.h" />
-    <ClInclude Include="Services\Map\Buildings\SourceContentPrecision.h" />
-    <ClInclude Include="Services\Map\Buildings\SplinePolicy.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapViewport.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapGpuViewport.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapSection.h" />
-    <ClInclude Include="Services\Map\Buildings\Capture\CaptureRequest.h" />
-    <ClInclude Include="Services\Map\Buildings\Capture\CaptureResult.h" />
-    <ClInclude Include="Services\Map\Buildings\Capture\CaptureFeedback.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\BuildingScheduler.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\SectionScheduler.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\SectionSchedulingCoordinator.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\SpriteStatus.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\SpriteRequestQueue.h" />
-    <ClInclude Include="Services\Map\Buildings\Scheduling\SpriteFeedbackQueue.h" />
-    <ClInclude Include="Services\Map\Buildings\Capture\BuildingSpriteReadback.h" />
-    <ClInclude Include="Services\Map\Buildings\Capture\ReadbackFenceAccessor.h" />
-    <ClInclude Include="Generated\Unreal\RHIGPUReadbackCompat.h" />
-    <ClInclude Include="Services\Map\Buildings\Capture\BuildingSpriteRenderer.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingCandidateData.h" />
-    <ClInclude Include="Services\Map\Buildings\SplineProfile.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingMapRegion.h" />
-    <ClInclude Include="Services\Map\Buildings\IBuildingCollector.h" />
-    <ClInclude Include="Services\Map\Buildings\BuildingCandidatePublication.h" />
-    <ClInclude Include="Services\Map\Buildings\IImageDestination.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\OwnedSpriteKey.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\ProcessedSpritePayload.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\SpriteSourceManager.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\SpriteProcessing.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\SpritePngCodec.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\SpritePngCodecApartment.h" />
-    <ClInclude Include="Services\Map\Buildings\Cache\SpriteDiskCache.h" />
-    <ClInclude Include="Services\Map\Buildings\Rendering\Rgba8ImageDestination.h" />
-    <ClInclude Include="Services\Map\Buildings\Rendering\SectionRendering.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\PreparedBuildingGeometry.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\SpriteGeometry.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\BuildingRenderSceneInput.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\BuildingVisuals.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\BuildingGeometryPreparation.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\BuildingVisualsContext.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\BuildingVisualsResult.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\SplineGeometry.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\SplineSurfaceGeometry.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\SplineOcclusionGeometry.h" />
-    <ClInclude Include="Services\Map\Buildings\Visuals\SplineOcclusionPlanner.h" />
-    <ClInclude Include="Services\Map\Buildings\Coordination\FrameBudgetController.h" />
-    <ClInclude Include="Services\Log.h" />
+    <ClInclude Include="Services\Map\Buildings\Capture\StarRuptureBuildingSpriteReadbackBindings.h" />
+    <ClInclude Include="Services\Map\Buildings\Capture\StarRuptureBuildingSpriteRendererBindings.h" />
     <ClInclude Include="Services\ServiceTypes.h" />
     <ClInclude Include="Services\Configuration.h" />
     <ClInclude Include="Services\Input.h" />
@@ -198,32 +162,32 @@
     <ClInclude Include="DebugText.h" />
     <ClInclude Include="DiagnosticExports.h" />
     <ClInclude Include="Map\MarkerIconSizing.h" />
-    <ClInclude Include="Map\Terrain\TerrainProfile.h" />
     <ClInclude Include="Native\BC3Decode.h" />
     <ClInclude Include="Native\DefinitionAcquisitionCore.h" />
     <ClInclude Include="Native\MapMenuDevSettingsLookup.h" />
     <ClInclude Include="PluginPaths.h" />
-    <ClInclude Include="Native\ReadbackUEConfiguration.h" />
     <ClInclude Include="Native\RHITextureAcquisition.h" />
     <ClInclude Include="Native\CaptureRetirementCore.h" />
     <ClInclude Include="Native\CaptureAdmissionApi.h" />
     <ClInclude Include="Native\PackageLoadApi.h" />
-    <ClInclude Include="Native\PackageLoadUEConfiguration.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\PackageLoadOperation.h" />
-    <ClInclude Include="Native\PrivateStreamingUEConfiguration.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\PreloadWorldTypeAssociation.h" />
     <ClInclude Include="Services\Map\Terrain\Capture\LevelStreamingRequests.h" />
-    <ClInclude Include="Services\Map\Terrain\Capture\PrivateStreamingLevels.h" />
-    <ClInclude Include="Services\Map\Terrain\Capture\PrivateWorldNative.h" />
-    <ClInclude Include="Services\Map\Terrain\Capture\PrivateWorldNiagara.h" />
-    <ClInclude Include="Services\Map\Terrain\Capture\TerrainImageCapture.h" />
-    <ClInclude Include="Services\Map\Terrain\Capture\TerrainImageReadback.h" />
-    <ClInclude Include="Services\Map\Terrain\Capture\PrivateStreamingSession.h" />
-    <ClInclude Include="Services\Map\Terrain\Capture\PrivateStreamingDefinition.h" />
-    <ClInclude Include="Services\Map\Terrain\Capture\WorldPartitionAdmissionHook.h" />
-    <ClInclude Include="Services\Map\Terrain\Capture\WorldPartitionUnregistration.h" />
-    <ClInclude Include="Services\Map\Terrain\Capture\WorldPartitionEnumeration.h" />
-    <ClInclude Include="Services\Map\Terrain\Capture\WorldPartitionAdmissionScope.h" />
+    <ClCompile Include="Services\Map\Terrain\Host\StarRuptureTerrainHandleAdapter.cpp" />
+    <ClCompile Include="Services\Map\Terrain\Host\StarRuptureTerrainHookBackend.cpp" />
+    <ClCompile Include="Services\Map\Terrain\Host\StarRuptureTerrainPackageLoad.cpp" />
+    <ClCompile Include="Services\Map\Terrain\Host\StarRuptureTerrainNativeBindings.cpp">
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <ClCompile Include="Services\Map\Terrain\Host\StarRuptureTerrainReadbackBindings.cpp">
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <ClCompile Include="Services\Map\Terrain\Host\StarRuptureTerrainWorldPartitionEnumeration.cpp">
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
     <ClInclude Include="Map\Map.h" />
     <ClInclude Include="Map\MapTransform.h" />
     <ClInclude Include="Map\FogOfWar\FogOfWar.h" />
@@ -264,32 +228,12 @@
     <ClInclude Include="plugin_helpers.h" />
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="Services\Map\Buildings\BuildingMapService.cpp">
+    <ClCompile Include="Services\Map\Buildings\Capture\StarRuptureBuildingSpriteRendererBindings.cpp">
+      <WholeProgramOptimization>false</WholeProgramOptimization>
     </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Coordination\FrameBudgetController.cpp" />
-    <ClCompile Include="Services\Map\Buildings\Scheduling\BuildingScheduler.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Scheduling\SectionScheduler.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Scheduling\SectionSchedulingCoordinator.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Capture\BuildingSpriteRenderer.cpp">
-      <ObjectFileName>$(IntDir)BuildingMapCaptureSpriteRenderer.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Capture\BuildingSpriteReadback.cpp">
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\BuildingMapViewport.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\BuildingMapGpuViewport.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\BuildingMapSection.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Cache\SpritePngCodec.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Cache\SpriteDiskCache.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Cache\SpriteSourceManager.cpp">
+    <ClCompile Include="Services\Map\Buildings\Capture\StarRuptureBuildingSpriteReadbackBindings.cpp">
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="Services\Runtime.cpp" />
     <ClCompile Include="Adapters\AlienX\Bootstrap.cpp" />
@@ -301,17 +245,6 @@
     <ClCompile Include="Adapters\AlienX\RuntimeEvents.cpp" />
     <ClCompile Include="Adapters\AlienX\NativeHooks.cpp" />
     <ClCompile Include="Adapters\AlienX\Viewport.cpp" />
-    <ClCompile Include="Services\Map\Buildings\Rendering\Rgba8ImageDestination.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Rendering\SectionRendering.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Visuals\BuildingVisuals.cpp">
-      <ObjectFileName>$(IntDir)BuildingMapSceneVisuals.obj</ObjectFileName>
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Visuals\BuildingGeometryPreparation.cpp">
-    </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\Visuals\PreparedBuildingGeometry.cpp">
-    </ClCompile>
     <ClCompile Include="Adapters\AlienX\Textures.cpp">
     </ClCompile>
     <ClCompile Include="$(StarRuptureSDKSourceDir)Basic.cpp">
@@ -325,10 +258,10 @@
     <ClCompile Include="dllmain.cpp" />
     <ClCompile Include="Native\UnrealRuntimeBindings.cpp">
       <WholeProgramOptimization>false</WholeProgramOptimization>
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="Native\RHITextureAcquisition.cpp">
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="Config\Config.cpp" />
     <ClCompile Include="Map\Map.cpp" />
@@ -336,64 +269,29 @@
     <ClCompile Include="Map\Foundables\Foundables.cpp" />
     <ClCompile Include="Map\AlienActors\AlienActors.cpp" />
     <ClCompile Include="Map\Buildings\BuildingCollectorV2.cpp">
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRoot)Engine\Shaders\Shared;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreUObject\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\ApplicationCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreOnline\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Common\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\DeveloperSettings\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\PhysicsCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RenderCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Slate\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\SlateCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Sockets\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\StateStream\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\MassEntity\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\Chaos\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\ChaosCore\Public;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreUObject\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\Engine\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\ApplicationCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreOnline\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\DeveloperSettings\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\InputCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\NetCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\PhysicsCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\RenderCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\SlateCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\StateStream\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRootNormalized)Engine\Shaders\Shared;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\CoreUObject\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Engine\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Engine\Classes;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\ApplicationCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\CoreOnline\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Net\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Net\Common\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\DeveloperSettings\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\InputCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\InputCore\Classes;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\PhysicsCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RenderCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Slate\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\SlateCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Sockets\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\StateStream\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\MassEntity\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Experimental\Chaos\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Experimental\ChaosCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreUObject\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\Engine\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\ApplicationCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreOnline\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\DeveloperSettings\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\InputCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\NetCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\PhysicsCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\RenderCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\SlateCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\StateStream\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
-    <ClCompile Include="Services\Map\Buildings\BuildingCandidatePublication.cpp" />
     <ClCompile Include="Map\Buildings\BuildingDefinitionAcquisition.cpp" />
     <ClCompile Include="Map\Buildings\BuildingSplineSource.cpp" />
     <ClCompile Include="Native\ResidentMetadata.cpp" />
     <ClCompile Include="Map\PointsOfInterest\PointsOfInterest.cpp" />
     <ClCompile Include="Input\MouseWheel.cpp" />
     <ClCompile Include="Native\NativeApi.cpp" />
-    <ClCompile Include="Native\NativeOrthographicRenderer.cpp">
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(IntDir)UEHeaderOverlay;$(MiniMapUnrealEngineRoot)Engine\Source;$(MiniMapUnrealEngineRoot)Engine\Shaders\Shared;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreUObject\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\ApplicationCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreOnline\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Common\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\DeveloperSettings\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\PhysicsCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RenderCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Renderer\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TypedElementFramework\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Slate\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\SlateCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Sockets\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\StateStream\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\MassEntity\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\Chaos\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\ChaosCore\Public;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreUObject\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\Engine\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\ApplicationCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreOnline\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\DeveloperSettings\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\InputCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\NetCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\PhysicsCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\RenderCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\SlateCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\StateStream\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
     <ClCompile Include="Native\MassLifecycle.cpp" />
     <ClCompile Include="Native\TexturePublication.cpp" />
     <ClCompile Include="Native\Fingerprints.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Capture\WorldPartitionAdmissionScope.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Capture\WorldPartitionAdmissionHook.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Capture\WorldPartitionUnregistration.cpp">
-      <WholeProgramOptimization>false</WholeProgramOptimization>
-    </ClCompile>
-    <ClCompile Include="Services\Map\Terrain\Capture\WorldPartitionEnumeration.cpp">
-      <WholeProgramOptimization>false</WholeProgramOptimization>
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
     <ClCompile Include="Services\Map\Terrain\Capture\PackageLoadOperation.cpp">
       <WholeProgramOptimization>false</WholeProgramOptimization>
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreUObject\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\CoreUObject\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="Services\Map\Terrain\Capture\PreloadWorldTypeAssociation.cpp">
       <WholeProgramOptimization>false</WholeProgramOptimization>
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRoot)Engine\Source;$(MiniMapUnrealEngineRoot)Engine\Shaders\Shared;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreUObject\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\ApplicationCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreOnline\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Common\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\DeveloperSettings\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\PhysicsCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RenderCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Slate\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\SlateCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Sockets\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\StateStream\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\MassEntity\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\Chaos\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\ChaosCore\Public;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreUObject\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\Engine\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\ApplicationCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreOnline\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\DeveloperSettings\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\InputCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\NetCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\PhysicsCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\RenderCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\SlateCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\StateStream\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRootNormalized)Engine\Source;$(MiniMapUnrealEngineRootNormalized)Engine\Shaders\Shared;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\CoreUObject\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Engine\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Engine\Classes;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\ApplicationCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\CoreOnline\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Net\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Net\Common\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\DeveloperSettings\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\InputCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\InputCore\Classes;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\PhysicsCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RenderCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Slate\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\SlateCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Sockets\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\StateStream\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\MassEntity\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Experimental\Chaos\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Experimental\ChaosCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreUObject\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\Engine\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\ApplicationCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreOnline\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\DeveloperSettings\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\InputCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\NetCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\PhysicsCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\RenderCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\SlateCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\StateStream\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="Services\Map\Terrain\Capture\LevelStreamingRequests.cpp">
       <WholeProgramOptimization>false</WholeProgramOptimization>
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRoot)Engine\Source;$(MiniMapUnrealEngineRoot)Engine\Shaders\Shared;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreUObject\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\ApplicationCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreOnline\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Common\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\DeveloperSettings\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\PhysicsCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RenderCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Slate\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\SlateCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Sockets\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\StateStream\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\MassEntity\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\Chaos\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\ChaosCore\Public;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreUObject\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\Engine\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\ApplicationCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreOnline\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\DeveloperSettings\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\InputCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\NetCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\PhysicsCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\RenderCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\SlateCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\StateStream\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRootNormalized)Engine\Source;$(MiniMapUnrealEngineRootNormalized)Engine\Shaders\Shared;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\CoreUObject\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Engine\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Engine\Classes;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\ApplicationCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\CoreOnline\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Net\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Net\Common\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\DeveloperSettings\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\InputCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\InputCore\Classes;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\PhysicsCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RenderCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Slate\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\SlateCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Sockets\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\StateStream\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\MassEntity\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Experimental\Chaos\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Experimental\ChaosCore\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreUObject\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\Engine\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\ApplicationCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreOnline\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\DeveloperSettings\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\InputCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\NetCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\PhysicsCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\RenderCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\SlateCore\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\StateStream\UHT;$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
-    <ClCompile Include="Services\Map\Terrain\Capture\PrivateStreamingLevels.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Capture\PrivateWorldNative.cpp">
-      <WholeProgramOptimization>false</WholeProgramOptimization>
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(IntDir)UEHeaderOverlay;$(MiniMapUnrealEngineRoot)Engine\Source;$(MiniMapUnrealEngineRoot)Engine\Shaders\Shared;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreUObject\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Engine\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\ApplicationCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\CoreOnline\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Net\Common\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\DeveloperSettings\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\InputCore\Classes;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\PhysicsCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RenderCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Slate\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\SlateCore\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Sockets\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\StateStream\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\MassEntity\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\Chaos\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Experimental\ChaosCore\Public;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreUObject\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\Engine\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\ApplicationCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreOnline\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\DeveloperSettings\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\InputCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\NetCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\PhysicsCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\RenderCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\SlateCore\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\StateStream\UHT;$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
-    <ClCompile Include="Services\Map\Terrain\Capture\PrivateWorldNiagara.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Capture\PrivateStreamingSession.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Capture\PrivateStreamingDefinition.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Capture\TerrainImageCapture.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Capture\TerrainImageReadback.cpp">
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRoot)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
-    <ClCompile Include="Services\Map\Terrain\TerrainService.cpp" />
-    <ClCompile Include="Services\Map\Terrain\TerrainCellImageProvider.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Acquisition\TerrainImageAcquisition.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Processing\TerrainBc1Codec.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Processing\TerrainImageProcessing.cpp" />
-    <ClCompile Include="Services\Map\Terrain\TerrainImage.cpp" />
-    <ClCompile Include="Services\Map\Terrain\TerrainViewport.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Cache\TerrainFileCache.cpp" />
-    <ClCompile Include="Services\Map\Terrain\Cache\TerrainCacheRecord.cpp" />
-    <ClCompile Include="Services\CacheRoot\CacheRoot.cpp" />
     <ClCompile Include="PluginPaths.cpp" />
     <ClCompile Include="Map\Terrain\Terrain.cpp" />
     <ClCompile Include="Map\Terrain\NativeTerrainPresentation.cpp" />
@@ -426,19 +324,20 @@
     <None Include="Resources\ForgottenEngine\FloorCandidate_6274.bc1" />
     <None Include="Resources\ForgottenEngine\FloorCandidate_7474.bc1" />
   </ItemGroup>
-  <Target Name="GenerateUnrealReadbackCompatibility" BeforeTargets="ClCompile" Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">
-    <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Build\Build.version')" Text="MiniMapUnrealEngineRoot must identify a UE 5.6.1 source tree before client compilation." />
-    <Exec Command="python &quot;$(ProjectDir)..\Tools\Extract-RHIGPUReadbackCompat.py&quot; --unreal-root &quot;$(MiniMapUnrealEngineRoot).&quot; --output &quot;$(ProjectDir)Generated\Unreal\RHIGPUReadbackCompat.h&quot;" />
-    <Exec Command="python &quot;$(ProjectDir)..\Tools\Generate-UnifiedErrorCompat.py&quot; --unreal-root &quot;$(MiniMapUnrealEngineRoot).&quot; --output &quot;$(IntDir)UEHeaderOverlay\Experimental\UnifiedError\UnifiedError.h&quot;" />
+  <!-- Verify host-specific generated MassEntity declarations for client configurations only. -->
+  <Target Name="VerifyUnrealMassGeneratedHeaders" BeforeTargets="PrepareForBuild" Condition="('$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release') And '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassEntityHandle.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassEntityHandle.generated.h. Prepare UnrealGame Win64 Shipping headers first." />
+    <Error Condition="!Exists('$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassEntityTypes.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassEntityTypes.generated.h. Prepare UnrealGame Win64 Shipping headers first." />
+    <Error Condition="!Exists('$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassProcessingTypes.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassProcessingTypes.generated.h. Prepare UnrealGame Win64 Shipping headers first." />
+    <Error Condition="!Exists('$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassProcessor.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassProcessor.generated.h. Prepare UnrealGame Win64 Shipping headers first." />
+    <Error Condition="!Exists('$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassEntityQuery.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassEntityQuery.generated.h. Prepare UnrealGame Win64 Shipping headers first." />
+    <Error Condition="!Exists('$(MiniMapUnrealEngineRootNormalized)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassRequirements.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassRequirements.generated.h. Prepare UnrealGame Win64 Shipping headers first." />
   </Target>
-  <Target Name="VerifyUnrealMassGeneratedHeaders" BeforeTargets="ClCompile" Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">
-    <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\CoreUObject\UHT\InstancedStruct.generated.h')" Text="Missing UE 5.6.1 CoreUObject UHT dependency InstancedStruct.generated.h. Generate UnrealGame Win64 Shipping headers first." />
-    <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassEntityHandle.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassEntityHandle.generated.h. Generate UnrealGame Win64 Shipping headers first." />
-    <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassEntityTypes.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassEntityTypes.generated.h. Generate UnrealGame Win64 Shipping headers first." />
-    <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassProcessingTypes.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassProcessingTypes.generated.h. Generate UnrealGame Win64 Shipping headers first." />
-    <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassProcessor.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassProcessor.generated.h. Generate UnrealGame Win64 Shipping headers first." />
-    <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassEntityQuery.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassEntityQuery.generated.h. Generate UnrealGame Win64 Shipping headers first." />
-    <Error Condition="!Exists('$(MiniMapUnrealEngineRoot)Engine\Intermediate\Build\Win64\UnrealGame\Inc\MassEntity\UHT\MassRequirements.generated.h')" Text="Missing UE 5.6.1 MassEntity UHT output MassRequirements.generated.h. Generate UnrealGame Win64 Shipping headers first." />
+  <!-- Verify the independently built library before client configurations link it. -->
+  <Target Name="VerifyMiniMapLibDependencies" BeforeTargets="PrepareForBuild" Condition="'$(MiniMapLibConfiguration)' != '' And '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\MiniMapLib.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\MiniMapLib.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
+    <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
+    <Error Condition="!Exists('$(MiniMapLibArchive)')" Text="MiniMapLib static library not found: $(MiniMapLibArchive). Build MiniMapLib $(MiniMapLibConfiguration)|x64 in its Visual Studio solution before building MiniMap." />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

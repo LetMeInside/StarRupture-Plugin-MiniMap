@@ -135,7 +135,7 @@ Use these milestone names precisely:
 
 **OBSERVED, historical experiment.** The repeated-capture experiment records six PNG captures and matching logs: a Foundation capture kept the same alpha mask across C0/C1/C2; a Smelter capture changed between C0 and C1 and C1/C2 matched. This proves image output changed across that experiment’s capture sequence; it does not identify Nanite page demand, prove C0 caused the transition, or establish a universal tick delay. The Nanite view-readiness investigation preserves the limitations and confirms no page-identity completion signal was associated with those images.
 
-**Current-source reconciliation.** [BuildingSpriteRenderer](../../Src/Services/Map/Buildings/Capture/BuildingSpriteRenderer.h) owns the plugin-lifetime capture lifecycle, private world and lighting rig, plus request-scoped actors, components and targets. [BuildingSpriteReadback](../../Src/Services/Map/Buildings/Capture/BuildingSpriteReadback.h) manages asynchronous RGBA16F readback with callback-owned state and typed RHI retention. Complete pixels, retired readback resources/callbacks, request scene retirement and private-world cleanup are separate transitions. The retired `ReadbackNativeAdapter` is not the active owner. Source inspection does not prove intended native view/mesh/material selection.
+**Current-source reconciliation.** `BuildingMapService` constructs and owns the private [BuildingSpriteRenderer](../../Src/Services/Map/Buildings/Capture/BuildingSpriteRenderer.h), which owns the plugin-lifetime capture lifecycle, private world and lighting rig, plus request-scoped actors, components and targets. [BuildingSpriteReadback](../../Src/Services/Map/Buildings/Capture/BuildingSpriteReadback.h) manages asynchronous RGBA16F readback with callback-owned state and typed RHI retention. Complete pixels, retired readback resources/callbacks, request scene retirement and private-world cleanup are separate transitions. The retired `ReadbackNativeAdapter` is not the active owner. Source inspection does not prove intended native view/mesh/material selection.
 
 ## Native rendering resource ownership
 
@@ -186,12 +186,12 @@ The precise negative result is: one logged Nanite primitive-filter assertion occ
 
 ## MiniMap implementation boundaries
 
-The current terrain path uses private World Partition streaming, native orthographic rendering and same-view color/depth readback. It advances supported Niagara preparation before final capture warm-up. Ordinary retirement is asynchronous. Gameplay termination and application shutdown use synchronous native retirement, including the RHI submission prerequisite and subsequent GPU completion checks. The research cases above retain their original scope. [Terrain Capture](Terrain-Capture.md)
+MiniMap supplies game-specific bindings to MiniMapLib for terrain capture. The library owns the terrain rendering and retirement stages. MiniMap still owns the Building sprite capture executor. The research cases above retain their original scope. [Terrain Capture](Terrain-Capture.md)
 
 - UObject lookup/retention does not establish StaticMesh CPU buffers, renderer readiness or a capture completion contract. The renderer-readiness investigation notes its query candidates are native/game-specific and require correct thread, receiver, identity and build validation.
 - MiniMap keeps owned CPU images, AlienX opaque handles and engine UTexture2D/RHI resources as distinct resource types. The documented LoadFromUTexture2D copy direction is Unreal-to-loader. The texture-publication reference documents interface-70 ownership/release; it does not expose a native capture/readback bridge.
 - Capture and readback use StarRupture engine objects, render-thread command scheduling, RHI ownership, GPU readback, native fences and explicit retirement. Generic UObject/reflection access does not replace MiniMap’s game-specific NativeApi capture/readback path.
-- Reuse only the fact that the current source centralizes required native functions in NativeApi and fingerprints and keeps capture/readback ownership in game-native modules. Existing current code is not evidence that new readiness probes are safe or that old PDB offsets remain valid.
+- Reuse only the fact that the current source centralizes required native functions in NativeApi and fingerprints and supplies native operations to the owning capture pipelines. Existing current code is not evidence that new readiness probes are safe or that old PDB offsets remain valid.
 - Do not use a MiniMap UI texture lifetime rule to retire native capture resources. A capture/readback job can have independent RHI and callable owners after CPU publication or UI use has ended.
 
 ## Corrections and superseded conclusions
@@ -230,7 +230,7 @@ Current MiniMap behavior was checked read-only against repository source. This e
 | Current repository source | Relevance |
 |---|---|
 | [BuildingDefinitionAcquisition](../../Src/Map/Buildings/BuildingDefinitionAcquisition.cpp) | Authored mesh/profile metadata, not native mesh triangle/UV extraction. |
-| [BuildingSpriteRenderer](../../Src/Services/Map/Buildings/Capture/BuildingSpriteRenderer.cpp) | Private-world and request ownership, capture scheduling and retirement. |
+| [BuildingSpriteRenderer](../../Src/Services/Map/Buildings/Capture/BuildingSpriteRenderer.cpp) | Service-owned private-world and request ownership, capture scheduling and retirement. |
 | [BuildingSpriteReadback](../../Src/Services/Map/Buildings/Capture/BuildingSpriteReadback.cpp), [RHITextureAcquisition](../../Src/Native/RHITextureAcquisition.cpp) | Callback-owned readback state, typed RHI ownership and retirement. |
 | `Src/Native/NativeApi.h`, `Src/Native/Fingerprints.cpp` | Centralized typed game-native readback/fence/texture functions; not proof that new mesh APIs exist. |
 | [Texture Publication](../ModLoader/Texture-Publication.md), [Loading and World Transitions](../Lifecycle/Loading-and-World-Transitions.md) | Published explanations of the separate AlienX texture and UObject/world lifetime boundaries. |

@@ -616,7 +616,36 @@ namespace MiniMapNative
             return false;
         }
         const char* rendererFailureReason = nullptr;
-        if (!NativeOrthographicRenderer::Initialize(addresses, &rendererFailureReason))
+        NativeOrthographicRendererBindings rendererBindings{};
+        rendererBindings.rendererGetRendererModule = addresses.rendererGetRendererModule;
+        rendererBindings.rendererFamilyValuesConstruct = addresses.rendererFamilyValuesConstruct;
+        rendererBindings.rendererFamilyConstruct = addresses.rendererFamilyConstruct;
+        rendererBindings.rendererFamilyDestroy = addresses.rendererFamilyDestroy;
+        rendererBindings.rendererViewConstruct = addresses.rendererViewConstruct;
+        rendererBindings.rendererCanvasConstruct = addresses.rendererCanvasConstruct;
+        rendererBindings.rendererCanvasDestroy = addresses.rendererCanvasDestroy;
+        rendererBindings.rendererFixedScreenPercentageConstruct =
+            addresses.rendererFixedScreenPercentageConstruct;
+        rendererBindings.rendererShowFlagOverride = addresses.rendererShowFlagOverride;
+        rendererBindings.rendererGatherExtensions = addresses.rendererGatherExtensions;
+        rendererBindings.rendererGetComponentScene = addresses.rendererGetComponentScene;
+        rendererBindings.rendererGetWorldSettings = addresses.rendererGetWorldSettings;
+        rendererBindings.rendererStartPostProcess = addresses.rendererStartPostProcess;
+        rendererBindings.rendererEndPostProcess = addresses.rendererEndPostProcess;
+        rendererBindings.rendererEngineGlobal = addresses.rendererEngineGlobal;
+        rendererBindings.rendererAddDrawTexturePass = addresses.rendererAddDrawTexturePass;
+        rendererBindings.rendererCreateRenderTarget = addresses.rendererCreateRenderTarget;
+        rendererBindings.rendererRegisterExternalTexture = addresses.rendererRegisterExternalTexture;
+        rendererBindings.rendererRegisterGCObject = addresses.rendererRegisterGCObject;
+        rendererBindings.rendererUnregisterGCObject = addresses.rendererUnregisterGCObject;
+        rendererBindings.rendererEngineExitRequested = addresses.rendererEngineExitRequested;
+        rendererBindings.rendererViewInitOptionsConstruct = addresses.rendererViewInitOptionsConstruct;
+        rendererBindings.rendererViewInitOptionsDestroy = addresses.rendererViewInitOptionsDestroy;
+        rendererBindings.rendererShowFlagsConstruct = addresses.rendererShowFlagsConstruct;
+        rendererBindings.rendererWideNameConstruct = addresses.rendererWideNameConstruct;
+        rendererBindings.rendererAbi = addresses.rendererAbi;
+        rendererBindings.memoryMalloc = g_nativeApi.asset.memoryMalloc;
+        if (!NativeOrthographicRenderer::Initialize(rendererBindings, &rendererFailureReason))
         {
             if (failureReason) *failureReason = rendererFailureReason
                 ? rendererFailureReason : "renderer-initialization-rejected";

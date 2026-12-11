@@ -8,7 +8,7 @@
 namespace VersionMap
 {
 inline constexpr uint32_t kFormatVersion = 2;
-inline constexpr uint32_t kBuiltCL = 130045;
+inline constexpr uint32_t kBuiltCL = 131596;
 
 struct Build { uint32_t gameCL, imageStamp, imageSize; const char* source; };
 struct Index { const char* key; uint16_t first, count; };

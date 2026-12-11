@@ -5,7 +5,7 @@
 #include "TerrainSource.h"
 #include "TerrainChunkAcquisition.h"
 #include "TerrainChunks.h"
-#include "TerrainProfile.h"
+#include <MiniMapLib/Services/Map/Terrain/TerrainProfile.h>
 #include "Map/Map.h"
 #include "Native/NativeApi.h"
 #include "SDK/Engine_classes.hpp"

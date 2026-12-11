@@ -2,10 +2,11 @@
 #pragma once
 
 #include "CaptureAdmissionApi.h"
-#include "NativeOrthographicRenderer.h"
 #include "PackageLoadApi.h"
 
 #if defined(MODLOADER_CLIENT_BUILD)
+
+#include <MiniMapLib/Services/Map/Native/NativeOrthographicRenderer.h>
 
 #include <cstdint>
 #include <cstddef>

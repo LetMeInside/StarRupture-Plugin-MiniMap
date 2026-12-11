@@ -1248,14 +1248,14 @@ namespace MiniMapFingerprints
         if (!addresses.payloadHandleDestruct) return false;
 
         // Warm the exact type cache used by GetValue during NativeApi initialization.
-        // The fixed name-string LEA displacement distinguishes this generated
-        // StaticStruct body in verified CL-130045; older builds use loader-map rows.
+        // The package call and registration callback displacements distinguish this
+        // StaticStruct body on CL-130045 and CL-131596 when the map cannot supply it.
         RequiredScan splinePayloadTypeRequest{};
         splinePayloadTypeRequest.name = "MiniMap::SplinePayload::StaticStruct";
         splinePayloadTypeRequest.versionMapKey = "FAuAPSplineActorPayloadData::StaticStruct";
         splinePayloadTypeRequest.idaPattern =
-            "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 75 ?? E8 ?? ?? ?? ?? "
-            "48 8B D0 4C 8D 05 21 F9 C0 05 48 8D 0D ?? ?? ?? ?? "
+            "48 83 EC 28 48 8B 05 ?? ?? ?? ?? 48 85 C0 75 ?? E8 1B DF FF FF "
+            "48 8B D0 4C 8D 05 ?? ?? ?? ?? 48 8D 0D CA F9 FF FF "
             "E8 ?? ?? ?? ?? 48 89 05 ?? ?? ?? ?? 48 83 C4 28 C3";
         splinePayloadTypeRequest.kind = AddressKind::FunctionEntry;
 

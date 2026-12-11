@@ -48,6 +48,14 @@ jobs:
           Write-Host "Commit     : $env:GITHUB_SHA"
           Write-Host "Workspace  : $env:GITHUB_WORKSPACE"
 
+      - name: Checkout pinned MiniMapLib
+        uses: actions/checkout@v4
+        with:
+          repository: LetMeInside/MiniMapLib
+          ref: 950323c43ae491c1b8210319aa32b75c403c9a95
+          path: minimap-lib
+          persist-credentials: false
+
       - name: Checkout StarRupture Plugin SDK
         uses: actions/checkout@v4
         with:
@@ -78,6 +86,8 @@ jobs:
       - name: Regenerate Client version map
         shell: pwsh
         working-directory: Tools
+        env:
+          MINIMAP_VERSION_MAP_GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           Unblock-File .\Update-VersionMap.ps1
           .\Update-VersionMap.ps1 -PluginSDKRoot "$env:GITHUB_WORKSPACE\plugin-sdk" -WorkDirectory "$env:RUNNER_TEMP\minimap-version-map"
@@ -86,229 +96,15 @@ jobs:
         shell: pwsh
         run: git config --global core.longpaths true
 
-      - name: Checkout pinned Unreal Engine source
-        id: unreal-source
-        uses: actions/checkout@v4
+      - name: Prepare required Unreal Engine inputs
+        uses: ./minimap-lib/.github/actions/prepare-unreal
         with:
-          repository: EpicGames/UnrealEngine
-          ref: 6978b63c8951e57d97048d8424a0bebd637dde1d
-          token: ${{ secrets.EPIC_UNREAL_TOKEN }}
-          path: epic-unreal-source
-          sparse-checkout: |
-            Engine/Build
-            Engine/Binaries/DotNET
-            Engine/Config
-            Engine/Platforms
-            Engine/Plugins
-            Engine/Source
-            Engine/Shaders
-            Engine/Programs/UnrealHeaderTool/Config
-          sparse-checkout-cone-mode: true
-          lfs: false
-          submodules: false
-          persist-credentials: false
+          epic-unreal-token: ${{ secrets.EPIC_UNREAL_TOKEN }}
 
-      - name: Validate pinned Unreal source version
-        shell: pwsh
-        env:
-          UNREAL_CHECKOUT_COMMIT: ${{ steps.unreal-source.outputs.commit }}
-        run: |
-          $expectedCommit = '6978b63c8951e57d97048d8424a0bebd637dde1d'
-          if ($env:UNREAL_CHECKOUT_COMMIT -ne $expectedCommit) {
-            throw "Unreal source revision mismatch: expected pinned UE 5.6.1 commit $expectedCommit."
-          }
-
-          $ueRoot = Join-Path $env:GITHUB_WORKSPACE 'epic-unreal-source'
-          $buildVersionPath = Join-Path $ueRoot 'Engine/Build/Build.version'
-          if (-not (Test-Path -LiteralPath $buildVersionPath -PathType Leaf)) {
-            throw 'Pinned Unreal source is missing Engine/Build/Build.version.'
-          }
-
-          try {
-            $buildVersion = Get-Content -LiteralPath $buildVersionPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
-          }
-          catch {
-            throw "Pinned Unreal source Build.version could not be read or parsed: $buildVersionPath. $($_.Exception.Message)"
-          }
-
-          Write-Host "Build.version MajorVersion: $($buildVersion.MajorVersion)"
-          Write-Host "Build.version MinorVersion: $($buildVersion.MinorVersion)"
-          Write-Host "Build.version PatchVersion: $($buildVersion.PatchVersion)"
-          Write-Host "Build.version Changelist: $($buildVersion.Changelist)"
-          Write-Host "Build.version CompatibleChangelist: $($buildVersion.CompatibleChangelist)"
-          Write-Host "Build.version BranchName: $($buildVersion.BranchName)"
-
-          if (
-            $buildVersion.MajorVersion -ne 5 -or
-            $buildVersion.MinorVersion -ne 6 -or
-            $buildVersion.PatchVersion -ne 1
-          ) {
-            throw 'Pinned Unreal source Build.version does not identify UE 5.6.1.'
-          }
-
-          "MINIMAP_UNREAL_ENGINE_ROOT=$ueRoot\" | Out-File `
-            -FilePath $env:GITHUB_ENV `
-            -Append `
-            -Encoding utf8
-
-          Write-Host "Validated pinned Unreal revision and UE 5.6.1 Build.version at $ueRoot."
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Setup .NET for UnrealBuildTool
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-
-      - name: Generate Unreal readback compatibility header
-        shell: pwsh
-        run: |
-          $generator = Join-Path $env:GITHUB_WORKSPACE 'Tools/Extract-RHIGPUReadbackCompat.py'
-          $output = Join-Path $env:GITHUB_WORKSPACE 'Src/Generated/Unreal/RHIGPUReadbackCompat.h'
-          python $generator --unreal-root $env:MINIMAP_UNREAL_ENGINE_ROOT --output $output
-
-      - name: Install required Unreal shared build files
+      - name: Verify MiniMap-specific MassEntity headers
         shell: pwsh
         run: |
           $ueRoot = [System.IO.Path]::GetFullPath($env:MINIMAP_UNREAL_ENGINE_ROOT)
-          $gitDependencies = Join-Path $ueRoot 'Engine/Binaries/DotNET/GitDependencies/win-x64/GitDependencies.exe'
-          if (-not (Test-Path -LiteralPath $gitDependencies -PathType Leaf)) {
-            throw "Pinned GitDependencies executable is missing: $gitDependencies"
-          }
-
-          $ignorePath = Join-Path $ueRoot '.gitdepsignore'
-          $ignoreRules = @(
-            '**',
-            '!/Engine/Source/Programs/Shared/UnrealEngine.csproj.props',
-            '!/Engine/Source/Programs/Shared/UnrealEngine.CSharp.targets',
-            '!/Engine/Source/Programs/Shared/EpicGames.UBA/Library.props',
-            '!/Engine/Source/Programs/Shared/EpicGames.Oodle/Sdk/2.9.10/win/redist/oo2core_9_win64.dll',
-            '!/Engine/Source/Programs/Shared/EpicGames.Oodle/Sdk/2.9.10/win/redist/oo2core_9_win32.dll',
-            '!/Engine/Source/Programs/Shared/EpicGames.Oodle/Sdk/2.9.10/winuwp/redist/oo2core_9_winuwparm64.dll',
-            '!/Engine/Source/Programs/Shared/EpicGames.Horde/Protos/horde/log_rpc.proto',
-            '!/Engine/Source/Programs/Shared/EpicGames.Horde/Protos/horde/log_rpc_messages.proto',
-            '!/Engine/Binaries/DotNET/Ionic.Zip.Reduced.dll',
-            '!/Engine/Plugins/Interchange/Runtime/Source/ThirdParty/Draco/lib/Win64/draco.lib'
-          )
-          [System.IO.File]::WriteAllText(
-            $ignorePath,
-            (($ignoreRules -join "`n") + "`n"),
-            [System.Text.UTF8Encoding]::new($false)
-          )
-
-          $expectedPaths = @(
-            'Engine/Source/Programs/Shared/UnrealEngine.csproj.props',
-            'Engine/Source/Programs/Shared/UnrealEngine.CSharp.targets',
-            'Engine/Source/Programs/Shared/EpicGames.UBA/Library.props',
-            'Engine/Source/Programs/Shared/EpicGames.Oodle/Sdk/2.9.10/win/redist/oo2core_9_win64.dll',
-            'Engine/Source/Programs/Shared/EpicGames.Oodle/Sdk/2.9.10/win/redist/oo2core_9_win32.dll',
-            'Engine/Source/Programs/Shared/EpicGames.Oodle/Sdk/2.9.10/winuwp/redist/oo2core_9_winuwparm64.dll',
-            'Engine/Source/Programs/Shared/EpicGames.Horde/Protos/horde/log_rpc.proto',
-            'Engine/Source/Programs/Shared/EpicGames.Horde/Protos/horde/log_rpc_messages.proto',
-            'Engine/Binaries/DotNET/Ionic.Zip.Reduced.dll',
-            'Engine/Plugins/Interchange/Runtime/Source/ThirdParty/Draco/lib/Win64/draco.lib'
-          )
-
-          $dryRunOutput = @(& $gitDependencies "--root=$ueRoot" '--dry-run' '--no-cache' 2>&1)
-          $dryRunExitCode = $LASTEXITCODE
-          foreach ($line in $dryRunOutput) {
-            Write-Host "$line"
-          }
-
-          if ($dryRunExitCode -ne 0) {
-            throw "GitDependencies dry-run failed with exit code $dryRunExitCode."
-          }
-
-          $plannedActions = @(
-            foreach ($line in $dryRunOutput) {
-              $match = [regex]::Match("$line", '^(Add|Update|Remove) (.+)$')
-              if ($match.Success) {
-                [pscustomobject]@{
-                  Action = $match.Groups[1].Value
-                  Path = $match.Groups[2].Value
-                }
-              }
-            }
-          )
-
-          $actualPaths = @($plannedActions | ForEach-Object { $_.Path } | Sort-Object -CaseSensitive)
-          $sortedExpectedPaths = @($expectedPaths | Sort-Object -CaseSensitive)
-          $plannedSummary = @($plannedActions | ForEach-Object { "$($_.Action) $($_.Path)" }) -join '; '
-          if (
-            $plannedActions.Count -ne $expectedPaths.Count -or
-            @($plannedActions | Where-Object { $_.Action -cne 'Add' }).Count -ne 0 -or
-            (@($actualPaths) -join "`n") -cne (@($sortedExpectedPaths) -join "`n")
-          ) {
-            throw "GitDependencies dry-run did not unambiguously select exactly the expected files. Planned actions: $plannedSummary"
-          }
-
-          $checkoutVolume = [System.IO.Path]::GetPathRoot($ueRoot)
-          $availableBytes = ([System.IO.DriveInfo]::new($checkoutVolume)).AvailableFreeSpace
-          $minimumFreeBytes = 4GB
-          Write-Host "Available space on Unreal checkout volume $checkoutVolume`: $availableBytes bytes"
-          if ($availableBytes -lt $minimumFreeBytes) {
-            throw "Insufficient free space for bounded GitDependencies installation: require at least $minimumFreeBytes bytes."
-          }
-
-          & $gitDependencies "--root=$ueRoot" '--no-cache'
-          $installExitCode = $LASTEXITCODE
-          if ($installExitCode -ne 0) {
-            throw "GitDependencies installation failed with exit code $installExitCode."
-          }
-
-          foreach ($relativePath in $expectedPaths) {
-            $dependencyPath = Join-Path $ueRoot $relativePath
-            if (-not (Test-Path -LiteralPath $dependencyPath -PathType Leaf)) {
-              throw "GitDependencies did not install required file: $dependencyPath"
-            }
-
-            $dependency = Get-Item -LiteralPath $dependencyPath
-            if ($dependency.Length -eq 0) {
-              throw "GitDependencies installed an empty file: $dependencyPath"
-            }
-
-            Write-Host "$($dependency.FullName) - $($dependency.Length) bytes"
-          }
-
-      - name: Generate Unreal MassEntity headers
-        shell: pwsh
-        run: |
-          $ueRoot = [System.IO.Path]::GetFullPath($env:MINIMAP_UNREAL_ENGINE_ROOT)
-          $buildScript = Join-Path $ueRoot 'Engine/Build/BatchFiles/Build.bat'
-          if (-not (Test-Path -LiteralPath $buildScript -PathType Leaf)) {
-            throw "UnrealBuildTool entry point is missing: $buildScript"
-          }
-
-          Push-Location $ueRoot
-          try {
-            & $buildScript '-Mode=UnrealHeaderTool' '-Target=UnrealGame Win64 Shipping'
-            $uhtExitCode = $LASTEXITCODE
-            if ($uhtExitCode -ne 0) {
-              $uhtLogPath = Join-Path $ueRoot 'Engine/Programs/UnrealHeaderTool/Saved/Logs/UnrealHeaderTool.log'
-              if (Test-Path -LiteralPath $uhtLogPath -PathType Leaf) {
-                Write-Host "UnrealHeaderTool diagnostic log: $uhtLogPath"
-                try {
-                  $uhtLogContents = Get-Content -LiteralPath $uhtLogPath -Raw -ErrorAction Stop
-                  Write-Host $uhtLogContents
-                }
-                catch {
-                  Write-Warning "Could not read UnrealHeaderTool diagnostic log: $($_.Exception.Message)"
-                }
-              }
-              else {
-                Write-Warning "UnrealHeaderTool diagnostic log was not found: $uhtLogPath"
-              }
-
-              throw "UnrealHeaderTool development mode failed with exit code $uhtExitCode."
-            }
-          }
-          finally {
-            Pop-Location
-          }
-
           $generatedDirectory = Join-Path $ueRoot 'Engine/Intermediate/Build/Win64/UnrealGame/Inc/MassEntity/UHT'
           $requiredHeaders = @(
             'MassEntityHandle.generated.h',
@@ -322,47 +118,11 @@ jobs:
           foreach ($header in $requiredHeaders) {
             $headerPath = Join-Path $generatedDirectory $header
             if (-not (Test-Path -LiteralPath $headerPath -PathType Leaf)) {
-              throw "UnrealHeaderTool did not produce required MassEntity output: $headerPath"
+              throw "UnrealHeaderTool did not produce required MiniMap MassEntity output: $headerPath"
             }
           }
 
-          $coreUObjectHeader = Join-Path $ueRoot 'Engine/Intermediate/Build/Win64/UnrealGame/Inc/CoreUObject/UHT/InstancedStruct.generated.h'
-          if (-not (Test-Path -LiteralPath $coreUObjectHeader -PathType Leaf)) {
-            throw "UnrealHeaderTool did not produce required CoreUObject dependency: $coreUObjectHeader"
-          }
-
-          $inputCoreHeader = Join-Path $ueRoot 'Engine/Intermediate/Build/Win64/UnrealGame/Inc/InputCore/UHT/InputCoreTypes.generated.h'
-          if (-not (Test-Path -LiteralPath $inputCoreHeader -PathType Leaf)) {
-            throw "UnrealHeaderTool did not produce required InputCore dependency: $inputCoreHeader"
-          }
-
-          $coreOnlineHeader = Join-Path $ueRoot 'Engine/Intermediate/Build/Win64/UnrealGame/Inc/CoreOnline/UHT/CoreOnline.generated.h'
-          if (-not (Test-Path -LiteralPath $coreOnlineHeader -PathType Leaf)) {
-            throw "UnrealHeaderTool did not produce required CoreOnline dependency: $coreOnlineHeader"
-          }
-
-          $stateStreamHeader = Join-Path $ueRoot 'Engine/Intermediate/Build/Win64/UnrealGame/Inc/StateStream/UHT/StateStreamHandle.generated.h'
-          if (-not (Test-Path -LiteralPath $stateStreamHeader -PathType Leaf)) {
-            throw "UnrealHeaderTool did not produce required StateStream dependency: $stateStreamHeader"
-          }
-
-          $physicsCoreHeader = Join-Path $ueRoot 'Engine/Intermediate/Build/Win64/UnrealGame/Inc/PhysicsCore/UHT/ChaosEngineInterface.generated.h'
-          if (-not (Test-Path -LiteralPath $physicsCoreHeader -PathType Leaf)) {
-            throw "UnrealHeaderTool did not produce required PhysicsCore dependency: $physicsCoreHeader"
-          }
-
-          $netCoreHeader = Join-Path $ueRoot 'Engine/Intermediate/Build/Win64/UnrealGame/Inc/NetCore/UHT/NetEnums.generated.h'
-          if (-not (Test-Path -LiteralPath $netCoreHeader -PathType Leaf)) {
-            throw "UnrealHeaderTool did not produce required NetCore dependency: $netCoreHeader"
-          }
-
-          $slateCoreHeader = Join-Path $ueRoot 'Engine/Intermediate/Build/Win64/UnrealGame/Inc/SlateCore/UHT/SlateEnums.generated.h'
-          if (-not (Test-Path -LiteralPath $slateCoreHeader -PathType Leaf)) {
-            throw "UnrealHeaderTool did not produce required SlateCore dependency: $slateCoreHeader"
-          }
-
-          Write-Host "Verified required generated MassEntity headers in $generatedDirectory."
-
+          Write-Host "Verified MiniMap-specific MassEntity headers in $generatedDirectory."
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
 
@@ -522,14 +282,172 @@ jobs:
             -Append `
             -Encoding utf8
 
+      - name: Build MiniMapLib Release
+        shell: pwsh
+        run: |
+          $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+          if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) {
+            throw "Visual Studio locator was not found: $vswhere"
+          }
+
+          $installationPath = & $vswhere `
+            -latest `
+            -products '*' `
+            -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+            -property installationPath
+          $vswhereExitCode = $LASTEXITCODE
+          if ($vswhereExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($installationPath)) {
+            throw 'Could not locate the Visual Studio installation with the MSVC x64 toolset.'
+          }
+
+          $msbuild = Join-Path $installationPath 'MSBuild\Current\Bin\MSBuild.exe'
+          if (-not (Test-Path -LiteralPath $msbuild -PathType Leaf)) {
+            throw "MSBuild was not found in the selected Visual Studio installation: $msbuild"
+          }
+
+          "MINIMAP_MSBUILD_PATH=$msbuild" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+          $libraryRoot = Join-Path $env:GITHUB_WORKSPACE 'minimap-lib'
+          $librarySolution = Join-Path $libraryRoot 'MiniMapLib.sln'
+          if (-not (Test-Path -LiteralPath $librarySolution -PathType Leaf)) {
+            throw "MiniMapLib solution was not found: $librarySolution"
+          }
+
+          Write-Host "Building MiniMapLib Release|x64 with platform toolset v143."
+          & $msbuild $librarySolution `
+            /p:Configuration=Release `
+            /p:Platform=x64 `
+            /p:PlatformToolset=v143 `
+            /p:MiniMapLibUnrealEngineRoot="$env:MINIMAP_UNREAL_ENGINE_ROOT" `
+            /m `
+            /v:minimal
+
+          $buildExitCode = $LASTEXITCODE
+          if ($buildExitCode -ne 0) {
+            throw "MiniMapLib Release|x64 build failed with exit code $buildExitCode."
+          }
+
+      - name: Verify MiniMapLib build outputs
+        shell: pwsh
+        run: |
+          $libraryRoot = Join-Path $env:GITHUB_WORKSPACE 'minimap-lib'
+          # Resolve the archive path exposed by the checked-out MiniMapLib layout.
+          $archiveRelativePath = if (Test-Path -LiteralPath (Join-Path $libraryRoot 'Build\MiniMapLib.OutputPaths.props') -PathType Leaf) {
+            'bin\x64\Release\MiniMapLib.lib'
+          } else {
+            'x64\Release\MiniMapLib.lib'
+          }
+          $libraryArchive = Join-Path $libraryRoot $archiveRelativePath
+
+          if (-not (Test-Path -LiteralPath $libraryArchive -PathType Leaf)) {
+            throw "MiniMapLib Release|x64 archive was not produced: $libraryArchive"
+          }
+
+          $archiveInfo = Get-Item -LiteralPath $libraryArchive
+          if ($archiveInfo.Length -eq 0) {
+            throw "MiniMapLib Release|x64 archive is empty: $libraryArchive"
+          }
+
+          "MINIMAPLIB_ARCHIVE_RELATIVE_PATH=$archiveRelativePath" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "MINIMAPLIB_RELEASE_ARCHIVE=$($archiveInfo.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "$($archiveInfo.FullName) - $($archiveInfo.Length) bytes"
+
+      - name: Run MiniMapLib CacheRoot regression tests
+        shell: pwsh
+        working-directory: minimap-lib/Tests/CacheRoot
+        run: |
+          $expectedArchive = [System.IO.Path]::GetFullPath(
+            (Join-Path (Join-Path $env:GITHUB_WORKSPACE 'minimap-lib') $env:MINIMAPLIB_ARCHIVE_RELATIVE_PATH)
+          )
+          $builtArchive = [System.IO.Path]::GetFullPath($env:MINIMAPLIB_RELEASE_ARCHIVE)
+          if ($expectedArchive -ne $builtArchive) {
+            throw "CacheRoot tests resolve a different MiniMapLib archive: $expectedArchive"
+          }
+
+          $runnerMsbuild = Join-Path ${env:ProgramFiles} 'Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe'
+          if (-not (Test-Path -LiteralPath $runnerMsbuild -PathType Leaf)) {
+            $runnerVswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+            if (-not (Test-Path -LiteralPath $runnerVswhere -PathType Leaf)) {
+              throw "Visual Studio locator was not found: $runnerVswhere"
+            }
+            $runnerInstallation = & $runnerVswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($runnerInstallation)) {
+              throw 'CacheRoot test runner could not locate Visual Studio MSBuild.'
+            }
+            $runnerMsbuild = Join-Path $runnerInstallation 'MSBuild\Current\Bin\MSBuild.exe'
+          }
+          if ([System.IO.Path]::GetFullPath($runnerMsbuild) -ne [System.IO.Path]::GetFullPath($env:MINIMAP_MSBUILD_PATH)) {
+            throw "CacheRoot test runner MSBuild differs from the selected build MSBuild: $runnerMsbuild"
+          }
+
+          Unblock-File .\Run-CacheRootTests.ps1
+          .\Run-CacheRootTests.ps1 -Configuration Release
+
+      - name: Run MiniMapLib Building sprite row tests Debug
+        shell: pwsh
+        working-directory: minimap-lib/Tests/BuildingSpriteReadback
+        env:
+          PreferredToolArchitecture: x64
+        run: |
+          $runnerMsbuild = Join-Path ${env:ProgramFiles} 'Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe'
+          if (-not (Test-Path -LiteralPath $runnerMsbuild -PathType Leaf)) {
+            $runnerVswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+            if (-not (Test-Path -LiteralPath $runnerVswhere -PathType Leaf)) {
+              throw "Visual Studio locator was not found: $runnerVswhere"
+            }
+            $runnerInstallation = & $runnerVswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($runnerInstallation)) {
+              throw 'Building sprite row test runner could not locate Visual Studio MSBuild.'
+            }
+            $runnerMsbuild = Join-Path $runnerInstallation 'MSBuild\Current\Bin\MSBuild.exe'
+          }
+          if ([System.IO.Path]::GetFullPath($runnerMsbuild) -ne [System.IO.Path]::GetFullPath($env:MINIMAP_MSBUILD_PATH)) {
+            throw "Building sprite row test runner MSBuild differs from the selected build MSBuild: $runnerMsbuild"
+          }
+
+          Unblock-File .\Run-BuildingSpriteReadbackRowsTests.ps1
+          .\Run-BuildingSpriteReadbackRowsTests.ps1 -Configuration Debug
+
+      - name: Run MiniMapLib Building sprite row tests Release
+        shell: pwsh
+        working-directory: minimap-lib/Tests/BuildingSpriteReadback
+        env:
+          PreferredToolArchitecture: x64
+        run: |
+          $runnerMsbuild = Join-Path ${env:ProgramFiles} 'Microsoft Visual Studio\2022\Community\MSBuild\Current\Bin\MSBuild.exe'
+          if (-not (Test-Path -LiteralPath $runnerMsbuild -PathType Leaf)) {
+            $runnerVswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+            if (-not (Test-Path -LiteralPath $runnerVswhere -PathType Leaf)) {
+              throw "Visual Studio locator was not found: $runnerVswhere"
+            }
+            $runnerInstallation = & $runnerVswhere -latest -products '*' -requires Microsoft.Component.MSBuild -property installationPath
+            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($runnerInstallation)) {
+              throw 'Building sprite row test runner could not locate Visual Studio MSBuild.'
+            }
+            $runnerMsbuild = Join-Path $runnerInstallation 'MSBuild\Current\Bin\MSBuild.exe'
+          }
+          if ([System.IO.Path]::GetFullPath($runnerMsbuild) -ne [System.IO.Path]::GetFullPath($env:MINIMAP_MSBUILD_PATH)) {
+            throw "Building sprite row test runner MSBuild differs from the selected build MSBuild: $runnerMsbuild"
+          }
+
+          Unblock-File .\Run-BuildingSpriteReadbackRowsTests.ps1
+          .\Run-BuildingSpriteReadbackRowsTests.ps1 -Configuration Release
+
       - name: Build Client Release
         shell: pwsh
         run: |
           $solution = Join-Path $env:GITHUB_WORKSPACE $env:SOLUTION_FILE
+          $msbuild = $env:MINIMAP_MSBUILD_PATH
+          if (-not (Test-Path -LiteralPath $msbuild -PathType Leaf)) {
+            throw "Selected MSBuild executable was not found: $msbuild"
+          }
 
-          msbuild $solution `
+          & $msbuild $solution `
             /p:Configuration="$env:CLIENT_CONFIGURATION" `
             /p:Platform=x64 `
+            /p:PlatformToolset=v143 `
+            /p:MiniMapLibRoot="$env:GITHUB_WORKSPACE\minimap-lib" `
+            "/p:MiniMapLibArchive=$env:MINIMAPLIB_RELEASE_ARCHIVE" `
             /p:StarRupturePluginSDKRoot="$env:GITHUB_WORKSPACE\plugin-sdk\" `
             /p:MiniMapUnrealEngineRoot="$env:MINIMAP_UNREAL_ENGINE_ROOT" `
             /m `
