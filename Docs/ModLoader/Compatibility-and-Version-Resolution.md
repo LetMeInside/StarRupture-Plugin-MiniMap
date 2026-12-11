@@ -4,7 +4,7 @@
 
 MiniMap requires **StarRupture ModLoader 1.25.0 or newer**, providing **plugin interface 78 or newer**. It cannot load with an older plugin interface. The canonical upstream repositories are [StarRupture-ModLoader](https://github.com/StarRupture-ModLoader/StarRupture-ModLoader) and [StarRupture-Plugin-SDK](https://github.com/StarRupture-ModLoader/StarRupture-Plugin-SDK).
 
-## MiniMap 1.4.1 release qualification
+## MiniMap 1.4.2 release qualification
 
 The installed production Client and Server SDK `build_cl.txt` files both report **131596**. MiniMap's production Client SDK selection remains derived from the normal SDK root; the generated version map identifies CL-131596, and the SDK's `PluginGameBuild.props` supplies the compiled `PLUGIN_GAME_BUILT_CL` from the selected Client SDK marker. MiniMap still declares interface 78, and BuildingMap external ABI remains v1. The owner reports successful production builds and runtime acceptance on game CL-131596 with ModLoader 1.28.1; that tested loader version is distinct from MiniMap's declared minimum of 1.25.0 / interface 78. The actual CI release binary remains subject to a non-publishing CI build and artifact review. This qualification does not claim support for every game build or ModLoader version.
 
