@@ -2,7 +2,7 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 
 #include "TerrainChunks.h"
-#include <MiniMapLib/Services/Map/Terrain/Processing/TerrainBc1Codec.h>
+#include <MiniMapLib/Services/Map/Terrain/TerrainImage.h>
 #include <cmath>
 
 namespace MiniMapTerrainChunks
@@ -46,7 +46,7 @@ namespace MiniMapTerrainChunks
             chunkY > (sourceHeight - kChunkSizePixels) / kChunkSizePixels) return false;
         const auto bytes = Services::Map::Terrain::TerrainImage::CalculateByteCount(sourceWidth, sourceHeight);
         if (!bytes) return false;
-        return Services::Map::Terrain::Processing::TerrainBc1Codec::Extract(
+        return Services::Map::Terrain::TerrainImage::ExtractBc1Region(
             std::span<const uint8_t>(source, *bytes), sourceWidth, sourceHeight,
             static_cast<uint32_t>(chunkX) * kChunkSizePixels,
             static_cast<uint32_t>(chunkY) * kChunkSizePixels,
@@ -56,7 +56,7 @@ namespace MiniMapTerrainChunks
     /** Preserves legacy RGB and alpha for the active renderer; M3 reviews opaque presentation cutover. */
     bool DecodeBC1Chunk(const std::vector<uint8_t>& compressedChunk, std::vector<uint8_t>& rgbaChunk)
     {
-        return Services::Map::Terrain::Processing::TerrainBc1Codec::Decode(
+        return Services::Map::Terrain::TerrainImage::DecodeBc1(
             compressedChunk, kChunkSizePixels, kChunkSizePixels, rgbaChunk, false);
     }
 }

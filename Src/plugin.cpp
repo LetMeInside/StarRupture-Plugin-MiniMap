@@ -1,4 +1,4 @@
-﻿// Composes MiniMap services and lifecycle events around the V2 Building Map pipeline.
+// Composes MiniMap services and lifecycle events around the V2 Building Map pipeline.
 #include "BuildingMapLoadingTrace.h"
 #include "plugin.h"
 #include "plugin_helpers.h"
@@ -32,10 +32,7 @@
 #include "Services/Map/Terrain/Host/StarRuptureTerrainNativeBindings.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
-#include <MiniMapLib/Services/Map/Buildings/Scheduling/SectionSchedulingCoordinator.h>
-#include <MiniMapLib/Services/Map/Buildings/Cache/SpriteSourceManager.h>
 #endif
-#include <MiniMapLib/Services/Map/Buildings/Capture/BuildingSpriteRenderer.h>
 #include "Services/Map/Buildings/Capture/StarRuptureBuildingSpriteRendererBindings.h"
 #include "PluginPaths.h"
 #include <array>
@@ -48,12 +45,11 @@
 #ifdef MODLOADER_CLIENT_BUILD
 static MiniMapFingerprints::ResolvedAddresses g_resolvedAddresses = {};
 namespace S = MiniMap::Services;
-static std::unique_ptr<Services::Map::Buildings::BuildingMapService> g_buildingMapService;
-// Owns terrain cache and private streaming; gameplay admission submits the finite capture batch.
-static Services::Map::Terrain::TerrainService g_terrainService;
-// Owns shared root metadata and admits service caches after startup compatibility succeeds.
-static Services::CacheRoot::CacheRoot g_cacheRootService;
-static Services::Map::Buildings::Capture::BuildingSpriteRenderer* g_buildingSpriteRenderer = nullptr;
+static MiniMapLib::Library g_library;
+static Services::Map::Buildings::BuildingMapService* g_buildingMapService = nullptr;
+// Borrowed from Library; owns terrain cache and private streaming for this composition.
+static Services::Map::Terrain::TerrainService& g_terrainService =
+	g_library.Terrain();
 static S::Hook g_commonUIActivatedHook{};
 static S::Hook g_commonUIDeactivatedHook{};
 static S::Registration g_rendererTick{}, g_beforeEnd{}, g_afterEnd{}, g_gameplayBegan{}, g_experienceReady{};
@@ -326,19 +322,13 @@ static bool InstallCommonUIHooks()
 #endif
 
 #ifdef MODLOADER_CLIENT_BUILD
-// Clears building files through the application-owned BuildingMapService instance.
-static bool ClearBuildingsCache()
-{
-    return g_buildingMapService != nullptr && g_buildingMapService->ClearCache();
-}
-
 static bool ClearPersistentCaches()
 {
-    const bool terrainCleared = g_terrainService.ClearTerrainCache();
-    const bool buildingsCleared = ClearBuildingsCache();
-    if (!terrainCleared || !buildingsCleared)
-        LOG_ERROR("MiniMap: persistent cache clearing failed (terrain=%d, buildings=%d)", terrainCleared, buildingsCleared);
-    return terrainCleared && buildingsCleared;
+    const auto result = g_library.ClearOwnedCaches();
+    if (!result.Succeeded())
+        LOG_ERROR("MiniMap: persistent cache clearing failed (terrain=%d, buildings=%d)",
+            result.TerrainCleared, result.BuildingsCleared);
+    return result.Succeeded();
 }
 
 #endif
@@ -399,7 +389,7 @@ static void SetServicesAdmitted(bool ready)
     {
         ready = false;
     }
-    if (ready && !g_cacheRootService.IsAdmitted())
+    if (ready && !g_library.IsCacheAdmitted())
     {
         LOG_ERROR("MiniMap: gameplay services cannot be admitted before shared cache compatibility succeeds");
         ready = false;
@@ -410,41 +400,24 @@ static void SetServicesAdmitted(bool ready)
     if(changed)MiniMapUI::RefreshVisibility();
 }
 
-// Advances V2 capture, Building Map scheduling, and native texture publication on the existing game-thread event.
-static void OnTextureServiceTick(
-    Services::Map::Buildings::Capture::BuildingSpriteRenderer* renderer,
+// Forwards the engine tick to Library-owned advancement, then runs host presentation work.
+static void OnEngineTick(
+	MiniMapLib::Library* library,
     float deltaTime)
 {
-#if defined(MODLOADER_CLIENT_BUILD)
-    try
+#if defined(_DEBUG) && defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
+    const bool traceCallback = ::MiniMap::Diagnostics::BuildingMapLoadingTrace::ClaimCallback();
+    ::MiniMap::Diagnostics::BuildingMapLoadingTrace::Run("Library engine tick", [&]()
     {
-        // A tick after exit admission closes can still advance outstanding retirement.
-        if (g_engineShutdownStarted.load())
-            g_terrainService.RetirePrivateStreaming();
-        g_terrainService.AdvancePrivateStreaming();
-    }
-    catch (...)
-    {
-        // The service records terminal batch failures; keep retirement errors from aborting this shared tick.
-    }
+        if (library != nullptr) library->OnEngineTick(deltaTime);
+    }, traceCallback);
+#else
+    if (library != nullptr)
+        library->OnEngineTick(deltaTime);
 #endif
 #if defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
     MiniMapMassLifecycle::MassLifecycle::ReportHookStatusIfDue();
 #endif
-#if defined(_DEBUG) && defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    const bool traceCallback = ::MiniMap::Diagnostics::BuildingMapLoadingTrace::ClaimCallback();
-    ::MiniMap::Diagnostics::BuildingMapLoadingTrace::Run("renderer lifecycle", [&]()
-    {
-        if (renderer != nullptr) renderer->ProcessLifecycle();
-    }, traceCallback);
-#else
-    if (renderer != nullptr)
-        renderer->ProcessLifecycle();
-#endif
-	if (g_buildingMapService != nullptr)
-	{
-		g_buildingMapService->OnGameTick(deltaTime);
-	}
 #if defined(_DEBUG) && defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
     ::MiniMap::Diagnostics::BuildingMapLoadingTrace::Run("UpdateBuildingLayerSession", [&]()
     {
@@ -457,7 +430,7 @@ static void OnTextureServiceTick(
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
     if (g_buildingMapService != nullptr)
     {
-        ::Services::Map::Buildings::Scheduling::SectionSchedulingDiagnosticsSnapshot diagnostics;
+        ::Services::Map::Buildings::BuildingSectionSchedulingDiagnosticsSnapshot diagnostics;
         if (g_buildingMapService->TakeSectionSchedulingDiagnosticsSnapshot(diagnostics))
         {
             const auto meanMs = [](const auto& duration)
@@ -618,7 +591,7 @@ static void OnTextureServiceTick(
                 }
             }
         }
-        ::Services::Map::Buildings::Scheduling::BuildingScheduler::DiagnosticsSnapshot spriteDiagnostics;
+        ::Services::Map::Buildings::BuildingSpriteAcquisitionDiagnosticsSnapshot spriteDiagnostics;
         if (g_buildingMapService->TakeSpriteAcquisitionDiagnosticsSnapshot(spriteDiagnostics))
         {
             const auto meanMs = [](const auto& duration)
@@ -744,7 +717,7 @@ static void OnTextureServiceTick(
         BuildingPerformance::ReportDraw(gpuLayerDiagnosticsIntervalMs, presentationDiagnostics.Draw,
             ::MiniMap::Services::TryLog());
 
-        ::Services::Map::Buildings::Cache::SpriteAtlasDiagnosticsSnapshot atlasDiagnostics;
+        ::Services::Map::Buildings::BuildingSpriteAtlasDiagnosticsSnapshot atlasDiagnostics;
         if (g_buildingMapService != nullptr &&
             g_buildingMapService->TakeSpriteAtlasDiagnosticsSnapshot(atlasDiagnostics))
         {
@@ -782,10 +755,10 @@ static void OnTextureServiceTick(
     }
 #endif
 
-    if (renderer != nullptr)
+    if (g_buildingMapService != nullptr)
     {
-        ::Services::Map::Buildings::Capture::BuildingSpriteRenderer::DiagnosticsSnapshot captureDiagnostics;
-        if (renderer->TakeDiagnosticsSnapshot(captureDiagnostics))
+        ::Services::Map::Buildings::BuildingCaptureDiagnosticsSnapshot captureDiagnostics;
+        if (g_buildingMapService != nullptr && g_buildingMapService->TakeCaptureDiagnosticsSnapshot(captureDiagnostics))
         {
             const auto meanMs = [](const auto& duration)
             {
@@ -919,29 +892,21 @@ static bool StopBuildingMapGameplaySession(bool synchronousNativeRetirement = fa
         ::Services::Map::Buildings::BuildingMapServiceABI::EndGameSession();
     if (!externalViewportStopComplete)
         LOG_ERROR("MiniMap: external Building Map viewport cleanup remains incomplete");
-    const bool serviceStopComplete =
-        g_buildingMapService == nullptr || g_buildingMapService->StopGameSession();
-    if (g_buildingSpriteRenderer != nullptr)
-    {
-        if (synchronousNativeRetirement)
-        {
-            g_buildingSpriteRenderer->RequestStop();
-            if (!g_buildingSpriteRenderer->RetireLifecycleSynchronously())
-            {
-                return false;
-            }
-        }
-        else
-        {
-            g_buildingSpriteRenderer->ProcessLifecycle();
-        }
-    }
-    return layerStopComplete && externalViewportStopComplete && serviceStopComplete &&
-        (g_buildingSpriteRenderer == nullptr || g_buildingSpriteRenderer->IsStopComplete());
+    const bool serviceRetired = g_library.StopBuildingGameplaySession(synchronousNativeRetirement);
+    return layerStopComplete && externalViewportStopComplete && serviceRetired;
 }
 
 namespace MiniMap
 {
+bool RuntimeLifecycle::CanReleaseRuntime() noexcept
+{
+#ifdef MODLOADER_CLIENT_BUILD
+    return g_buildingMapService == nullptr;
+#else
+    return true;
+#endif
+}
+
 namespace
 {
     /** Keeps plugin lifecycle coordination local while sharing one engine/final-shutdown path. */
@@ -1000,26 +965,6 @@ bool CacheOwnerShutdown::CloseBuildingMapConsumers()
     {
         complete = false;
     }
-    try
-    {
-        complete = (g_buildingMapService == nullptr || g_buildingMapService->StopGameSession()) && complete;
-    }
-    catch (...)
-    {
-        complete = false;
-    }
-    if (g_buildingSpriteRenderer != nullptr)
-    {
-        try
-        {
-            g_buildingSpriteRenderer->RequestExit();
-            complete = g_buildingSpriteRenderer->RetireLifecycleSynchronously() && complete;
-        }
-        catch (...)
-        {
-            complete = false;
-        }
-    }
     return complete;
 }
 
@@ -1027,7 +972,7 @@ void CacheOwnerShutdown::ClearOwnerCaches(bool clearRequested,
     bool cacheWasAdmitted)
 {
     bool clearAttempted = false;
-    const bool clearSucceeded = g_cacheRootService.ClearOnExit(
+    const bool clearSucceeded = g_library.ClearCachesOnExit(
         clearRequested && cacheWasAdmitted,
         true, &ClearPersistentCaches, clearAttempted);
     if (clearAttempted && clearSucceeded)
@@ -1039,7 +984,7 @@ void CacheOwnerShutdown::ClearOwnerCaches(bool clearRequested,
 bool CacheOwnerShutdown::QuiesceAndClear()
 {
     const bool clearRequested = MiniMapConfig::ClearCache();
-    const bool cacheWasAdmitted = g_cacheRootService.IsAdmitted();
+    const bool cacheWasAdmitted = g_library.IsCacheAdmitted();
     if (g_cacheOwnersQuiescent)
     {
         ClearOwnerCaches(clearRequested, cacheWasAdmitted);
@@ -1064,33 +1009,29 @@ bool CacheOwnerShutdown::QuiesceAndClear()
             "native game-thread retirement is unavailable");
     }
 
-    bool buildingRetired = false;
+    bool hostConsumersClosed = false;
     try
     {
-        buildingRetired = CloseBuildingMapConsumers();
+        hostConsumersClosed = CloseBuildingMapConsumers();
     }
     catch (...)
     {
-        buildingRetired = false;
+        hostConsumersClosed = false;
     }
 
-    bool terrainRetired = false;
+    bool libraryRetired = false;
     try
     {
-        terrainRetired = g_terrainService.ShutdownPrivateStreaming();
-        if (terrainRetired)
-        {
-            g_terrainService.CloseTerrainCache();
-        }
+        libraryRetired = g_library.OnEngineShutdown();
     }
     catch (...)
     {
-        terrainRetired = false;
+        libraryRetired = false;
     }
 
-    if (!buildingRetired || !terrainRetired)
+    if (!hostConsumersClosed || !libraryRetired)
         return DeferExitCacheClear(clearRequested, cacheWasAdmitted,
-            "one or both service cache owners remain unretired");
+            "host consumers or Library service owners remain unretired");
 
     if (!RemoveEventRegistration(g_rendererTick))
         return DeferExitCacheClear(clearRequested, cacheWasAdmitted,
@@ -1148,7 +1089,7 @@ static bool TryStartBuildingMapSession()
         SetServicesAdmitted(false);
         return false;
     }
-    if (!g_buildingMapService->StartGameSession(mapWidthMapUnits, mapHeightMapUnits))
+    if (!g_library.StartBuildingGameplaySession(mapWidthMapUnits, mapHeightMapUnits))
     {
         LOG_ERROR("MiniMap: Building Map session start was rejected; gameplay remains unadmitted");
         SetServicesAdmitted(false);
@@ -1249,7 +1190,7 @@ static void OnBeforeWorldEndPlay(SDK::UWorld* world,const char*)
     bool terrainRetired = false;
     try
     {
-        terrainRetired = g_terrainService.BeforeGameplayWorldEnd(
+        terrainRetired = g_library.RetireTerrainWorld(
             MiniMapTerrainSource::Host::StarRuptureTerrainHandleAdapter::ToHandle(world));
     }
     catch (...)
@@ -1324,7 +1265,7 @@ static void OnAfterWorldEndPlay(
     bool terrainRetired = false;
     try
     {
-        terrainRetired = g_terrainService.BeforeGameplayWorldEnd(
+        terrainRetired = g_library.RetireTerrainWorld(
             MiniMapTerrainSource::Host::StarRuptureTerrainHandleAdapter::ToHandle(world));
     }
     catch (...)
@@ -1372,7 +1313,7 @@ namespace MiniMap
 #ifdef MODLOADER_CLIENT_BUILD
         // Resolve the static-library symbol during the client link.
         fnMiniMapLib();
-        g_cacheRootService.Reset();
+        g_library.ResetCacheAdmission();
         g_cacheOwnersQuiescent = false;
 #endif
         auto* pluginSelf = GetSelf();
@@ -1470,16 +1411,7 @@ namespace MiniMap
             {0x1F1E1C, 1.0}}}; // Walkway index 3.
         auto captureBindings = MiniMapBuildingMapNative::Host::
             StarRuptureBuildingSpriteRendererBindings::Create();
-        if (!captureBindings.IsComplete())
-        {
-            LOG_ERROR("MiniMap: Building capture bindings are incomplete");
-            return false;
-        }
-        auto captureExecutor = std::make_unique<
-            ::Services::Map::Buildings::Capture::BuildingSpriteRenderer>(
-                std::move(captureBindings), spriteCaptureDensityPixelsPerMapUnit);
-        auto* captureRenderer = captureExecutor.get();
-        g_buildingMapService.reset(new ::Services::Map::Buildings::BuildingMapService(
+        auto buildingMapService = std::make_unique<::Services::Map::Buildings::BuildingMapService>(
             sectionSizeMapUnits,
             sectionResolutionPixels,
 			spriteCaptureDensityPixelsPerMapUnit,
@@ -1508,19 +1440,25 @@ namespace MiniMap
                 }
                 return collector;
             },
-            std::move(captureExecutor),
+			std::move(captureBindings),
             MiniMap::Services::TryTextures(),
             MiniMap::Services::TryLog(),
 #if defined(_DEBUG)
-            &MiniMapConfig::AtlasExportEnabled));
+			&MiniMapConfig::AtlasExportEnabled);
 #else
-            nullptr));
+            nullptr);
 #endif
-        g_buildingSpriteRenderer = captureRenderer;
-        if (g_buildingSpriteRenderer == nullptr || !g_buildingSpriteRenderer->RequestInitialization())
+        g_buildingMapService = &g_library.InstallBuildingService(std::move(buildingMapService));
+        if (!g_library.RequestBuildingInitialization())
         {
-            g_buildingMapService.reset();
-            g_buildingSpriteRenderer = nullptr;
+            if (g_library.RemoveBuildingService(g_buildingMapService))
+            {
+                g_buildingMapService = nullptr;
+            }
+            else
+            {
+                LOG_ERROR("MiniMap: failed initialization retained its Building service owner and native integration");
+            }
             LOG_ERROR("MiniMap: capturer lifecycle initialization request failed");
             return false;
         }
@@ -1538,13 +1476,16 @@ namespace MiniMap
                     {
                         return;
                     }
-                    if (g_buildingSpriteRenderer != nullptr)
+                    if (g_buildingMapService != nullptr)
                     {
-                        g_buildingSpriteRenderer->RequestExit();
-                        g_buildingSpriteRenderer->ProcessLifecycle();
+                        if (!g_library.RetireBuildingAfterInitializationFailure(g_buildingMapService))
+                        {
+                            LOG_ERROR("MiniMap: early rollback retained the Building owner because native retirement is incomplete");
+                            return;
+                        }
+
+                        g_buildingMapService = nullptr;
                     }
-                    g_buildingSpriteRenderer = nullptr;
-                    g_buildingMapService.reset();
                 }
             }
         } buildingMapServiceInitGuard;
@@ -1556,7 +1497,7 @@ namespace MiniMap
 
         std::filesystem::path executablePath;
         MiniMap::PluginPaths::PluginPaths::GetExecutablePath(executablePath, &cacheFailure);
-        if (!g_cacheRootService.Initialize(cacheRoot, executablePath,
+        if (!g_library.InitializeCaches(cacheRoot, executablePath,
                 MiniMapConfig::ClearCache(), &ClearPersistentCaches, cacheFailure))
         {
             LOG_ERROR("MiniMap: persistent cache initialization failed: %s",
@@ -1565,15 +1506,13 @@ namespace MiniMap
             return false;
         }
 
-        g_terrainService.OpenTerrainCache();
-
         if (!MiniMapUI::Initialize(
             pluginSelf))
         {
             LOG_ERROR(
                 "MiniMap: UI initialization failed");
 
-            g_cacheRootService.Reset();
+            g_library.ResetCacheAdmission();
             RemoveCommonUIHooks();
 
             return false;
@@ -1597,10 +1536,10 @@ namespace MiniMap
         if (!AcceptEventRegistration(g_rendererTick, events->OnTick(
             [](void* user, float delta)
             {
-                OnTextureServiceTick(
-                    static_cast<::Services::Map::Buildings::Capture::BuildingSpriteRenderer*>(user),
+                OnEngineTick(
+                    static_cast<MiniMapLib::Library*>(user),
                     delta);
-            }, g_buildingSpriteRenderer)))
+            }, &g_library)))
         {
             Shutdown();
             return false;
@@ -1846,8 +1785,15 @@ namespace MiniMap
         }
         MiniMapMap::Shutdown();
 
-        g_buildingMapService.reset();
-        g_buildingSpriteRenderer = nullptr;
+        if (g_library.RemoveBuildingService(g_buildingMapService))
+        {
+            g_buildingMapService = nullptr;
+        }
+        else
+        {
+            LOG_ERROR("MiniMap: Building service owner rejected removal; native integration remains active");
+            throw std::runtime_error("Building service removal was rejected; retain native integration.");
+        }
 
         // NativeApi should be the last subsystem torn down.
         // Other subsystems depend on it for their own shutdown paths.

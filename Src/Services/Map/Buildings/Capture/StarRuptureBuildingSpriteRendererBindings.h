@@ -1,8 +1,8 @@
-﻿// Declares the narrow StarRupture adapters for reusable Building capture operations.
+// Declares the narrow StarRupture adapters for reusable Building capture operations.
 #pragma once
 
 #if defined(MODLOADER_CLIENT_BUILD)
-#include <MiniMapLib/Services/Map/Buildings/Capture/BuildingSpriteRendererBindings.h>
+#include <MiniMapLib/Services/Map/Buildings/BuildingMapNativeIntegration.h>
 
 #include <cstddef>
 #include <cstdint>

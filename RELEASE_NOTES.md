@@ -1,5 +1,6 @@
-- Fixed a game freeze that could occur when opening and closing the main map.
-- Improved the reliability of building sprite generation and cleanup.
-- Improved stability when generating Forgotten Engine terrain.
-- Moved Terrain acquisition, private-world streaming, image processing, and native orthographic rendering into MiniMapLib. Existing map behavior, cache compatibility, and MainMap interoperability are preserved.
-- Moved cache initialization, executable fingerprinting, and cache invalidation coordination into MiniMapLib while preserving existing persistent cache compatibility.
+# MiniMap 1.4.1
+
+- Supports StarRupture game build CL-131596. The accepted runtime used ModLoader 1.28.1 and plugin interface 78.
+- Completes MiniMap's integration with reusable MiniMapLib. The library owns map-service tick orchestration and shutdown progression; MiniMap retains game-specific SDK, native, UI and host texture-publication integration.
+- Preserves the external BuildingMap ABI v1 for supported consumers.
+- Owner runtime verification generated and persisted all five Forgotten Engine Terrain images from cache misses on CL-131596.

@@ -2,7 +2,7 @@
 #pragma once
 
 #if defined(MODLOADER_CLIENT_BUILD)
-#include <MiniMapLib/Services/Map/Buildings/Capture/BuildingSpriteReadbackBindings.h>
+#include <MiniMapLib/Services/Map/Buildings/BuildingSpriteReadbackIntegration.h>
 
 #include <cstddef>
 #include <cstdint>

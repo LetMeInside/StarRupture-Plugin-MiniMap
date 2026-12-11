@@ -6,7 +6,7 @@
 #include "StarRuptureTerrainHandleAdapter.h"
 #include "Services/Map/Terrain/Capture/LevelStreamingRequests.h"
 #include "Native/RHITextureAcquisition.h"
-#include <MiniMapLib/Services/Map/Terrain/Capture/WorldPartitionAdmissionHook.h>
+#include <MiniMapLib/Services/Map/Terrain/Native/TerrainNativeBindings.h>
 #include "StarRuptureTerrainReadbackBindings.h"
 #include "Native/NativeApi.h"
 #include "Services/Log.h"
@@ -948,7 +948,7 @@ namespace MiniMapTerrainSource::Host
     bool StarRuptureTerrainNativeBindings::ShouldCreateSubsystem(
         const SDK::UWorldSubsystem* subsystemDefault, SDK::UObject* outer)
     {
-        return Services::Map::Terrain::Capture::WorldPartitionAdmissionHook::Dispatch(
+        return Services::Map::Terrain::Native::TerrainAdmissionDispatcher::Dispatch(
             StarRuptureTerrainHandleAdapter::ToHandle(subsystemDefault),
             StarRuptureTerrainHandleAdapter::ToHandle(outer));
     }

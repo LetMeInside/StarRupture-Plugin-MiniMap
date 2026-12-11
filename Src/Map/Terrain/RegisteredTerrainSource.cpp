@@ -5,7 +5,7 @@
 #include "TerrainSource.h"
 #include "TerrainReconciliation.h"
 #include "Map/Map.h"
-#include <MiniMapLib/Services/Map/Buildings/Cache/SpritePngCodec.h>
+#include <MiniMapLib/Utilities/Image/PngCodec.h>
 #include "SDK/CoreUObject_structs.hpp"
 #include "resource.h"
 #include "plugin_helpers.h"
@@ -188,8 +188,8 @@ namespace MiniMapTerrainSource
     {
         std::vector<uint8_t> rgba;
         const std::span<const uint8_t> png(pngBytes, pngByteCount);
-        const auto result = ::Services::Map::Buildings::Cache::SpritePngCodec::Decode(png, 1800, 1800, rgba);
-        if (result.Status != ::Services::Map::Buildings::Cache::SpritePngCodec::ResultStatus::Complete ||
+        const auto result = MiniMapLib::Utilities::Image::PngCodec::Decode(png, 1800, 1800, rgba);
+        if (result.Status != MiniMapLib::Utilities::Image::PngCodec::ResultStatus::Complete ||
             rgba.size() != 1800u * 1800u * 4u)
         {
             FailForgottenEngineResource(floorIndex, "embedded PNG decode or RGBA size validation failed");

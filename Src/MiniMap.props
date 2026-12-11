@@ -2,6 +2,9 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <MiniMapUnrealEngineRoot Condition="'$(MiniMapUnrealEngineRoot)' == ''">$(ProgramW6432)\Epic Games\UE_5.6\</MiniMapUnrealEngineRoot>
+    <MiniMapLibUnrealEngineRoot Condition="'$(MiniMapLibUnrealEngineRoot)' == ''">$(MiniMapUnrealEngineRoot)</MiniMapLibUnrealEngineRoot>
+    <MiniMapUnrealEngineRootNormalized>$([MSBuild]::NormalizeDirectory('$(MiniMapLibUnrealEngineRoot)'))</MiniMapUnrealEngineRootNormalized>
+    <StarRupturePluginSDKRoot Condition="'$(StarRupturePluginSDKRoot)' == '' And '$(Configuration)' == 'Client Debug Experimental'">$(SolutionDir)..\..\AlienX\StarRupture-Plugin-SDK-CL131596\</StarRupturePluginSDKRoot>
     <StarRupturePluginSDKRoot Condition="'$(StarRupturePluginSDKRoot)' == ''">$(SolutionDir)..\..\StarRupture-Plugin-SDK\</StarRupturePluginSDKRoot>
     <GameSDKRoot Condition="'$(GameSDKRoot)' == ''">$(StarRupturePluginSDKRoot)StarRupture SDK</GameSDKRoot>
   </PropertyGroup>

@@ -8,7 +8,6 @@
 #include "plugin_helpers.h"
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapService.h>
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapViewport.h>
-#include <MiniMapLib/Services/Map/Buildings/BuildingMapSection.h>
 
 #include <cstddef>
 #include <cstring>
@@ -344,9 +343,8 @@ namespace Services::Map::Buildings
         image.SectionSizeMapUnits = state.Service->GetSectionSizeMapUnits();
         image.XMapUnits = static_cast<double>(image.GridX) * image.SectionSizeMapUnits;
         image.YMapUnits = static_cast<double>(image.GridY) * image.SectionSizeMapUnits;
-        const auto* section = state.Viewport->GetSectionAt(localX, localY);
-        ::Services::Map::Buildings::BuildingMapSection::CompletedImageView borrowed;
-        if (section == nullptr || !section->TryBorrowCompletedImage(borrowed))
+        ::Services::Map::Buildings::BuildingSectionImageView borrowed;
+        if (!state.Viewport->TryGetCompletedImage(localX, localY, borrowed))
             return BUILDING_MAP_ABI_NO_IMAGE;
         image.Width = borrowed.PixelWidth;
         image.Height = borrowed.PixelHeight;
