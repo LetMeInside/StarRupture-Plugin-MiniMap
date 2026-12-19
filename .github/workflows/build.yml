@@ -52,7 +52,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: LetMeInside/MiniMapLib
-          ref: 412ceae4a79179cc7881ecf15536e8047c6b6e7c
+          ref: f85dde3729bf84c63910ad3085a8916107028c84
           path: minimap-lib
           persist-credentials: false
 
