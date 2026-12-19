@@ -12,13 +12,13 @@ namespace
     namespace S = MiniMap::Services;
     thread_local const void* g_renderingEntry = nullptr;
 
-    class Canvas final : public S::ICanvas
+    class Canvas final : public MiniMapLib::Services::ICanvas
     {
         IModLoaderImGui& Ui;
         std::array<std::size_t, 2> Clips{};
         std::vector<PluginDrawVertex> TexturedTriangleVertices;
-        PluginDrawList List(S::DrawLayer layer) const
-        { return layer == S::DrawLayer::Window ? Ui.GetWindowDrawList() : Ui.GetForegroundDrawList(); }
+        PluginDrawList List(MiniMapLib::Services::DrawLayer layer) const
+        { return layer == MiniMapLib::Services::DrawLayer::Window ? Ui.GetWindowDrawList() : Ui.GetForegroundDrawList(); }
     public:
         explicit Canvas(IModLoaderImGui& ui) : Ui(ui)
         {
@@ -41,34 +41,34 @@ namespace
                 while (Clips[i])
                 {
                     --Clips[i];
-                    try { Ui.DL_PopClipRect(List(i == 0 ? S::DrawLayer::Window : S::DrawLayer::Foreground)); }
+                    try { Ui.DL_PopClipRect(List(i == 0 ? MiniMapLib::Services::DrawLayer::Window : MiniMapLib::Services::DrawLayer::Foreground)); }
                     catch (...) { break; }
                 }
         }
-        S::Vec2 WindowPosition() const override
-        { S::Vec2 v{}; Ui.GetWindowPos(&v.x, &v.y); return v; }
-        S::Vec2 WindowSize() const override
-        { S::Vec2 v{}; Ui.GetWindowSize(&v.x, &v.y); return v; }
-        S::Vec2 ContentAvailable() const override
-        { S::Vec2 v{}; Ui.GetContentRegionAvail(&v.x, &v.y); return v; }
-        void ReserveContent(S::Vec2 v) override { Ui.Dummy(v.x, v.y); }
-        S::Vec2 MeasureText(std::string_view text, bool hide, float wrap) const override
-        { const std::string copy(text); S::Vec2 v{}; Ui.CalcTextSize(copy.c_str(), &v.x, &v.y, hide, wrap); return v; }
-        void PushClip(S::DrawLayer l, S::Vec2 a, S::Vec2 b, bool intersect) override
-        { Ui.DL_PushClipRect(List(l), a.x, a.y, b.x, b.y, intersect); ++Clips[l == S::DrawLayer::Window ? 0 : 1]; }
-        void PopClip(S::DrawLayer l) override
-        { Ui.DL_PopClipRect(List(l)); auto& count = Clips[l == S::DrawLayer::Window ? 0 : 1]; if (count) --count; }
-        void Image(S::DrawLayer l, S::Texture t, S::Vec2 a, S::Vec2 b,
-            S::Vec2 u, S::Vec2 v, S::Color c) override
+        MiniMapLib::Services::Vec2 WindowPosition() const override
+        { MiniMapLib::Services::Vec2 v{}; Ui.GetWindowPos(&v.x, &v.y); return v; }
+        MiniMapLib::Services::Vec2 WindowSize() const override
+        { MiniMapLib::Services::Vec2 v{}; Ui.GetWindowSize(&v.x, &v.y); return v; }
+        MiniMapLib::Services::Vec2 ContentAvailable() const override
+        { MiniMapLib::Services::Vec2 v{}; Ui.GetContentRegionAvail(&v.x, &v.y); return v; }
+        void ReserveContent(MiniMapLib::Services::Vec2 v) override { Ui.Dummy(v.x, v.y); }
+        MiniMapLib::Services::Vec2 MeasureText(std::string_view text, bool hide, float wrap) const override
+        { const std::string copy(text); MiniMapLib::Services::Vec2 v{}; Ui.CalcTextSize(copy.c_str(), &v.x, &v.y, hide, wrap); return v; }
+        void PushClip(MiniMapLib::Services::DrawLayer l, MiniMapLib::Services::Vec2 a, MiniMapLib::Services::Vec2 b, bool intersect) override
+        { Ui.DL_PushClipRect(List(l), a.x, a.y, b.x, b.y, intersect); ++Clips[l == MiniMapLib::Services::DrawLayer::Window ? 0 : 1]; }
+        void PopClip(MiniMapLib::Services::DrawLayer l) override
+        { Ui.DL_PopClipRect(List(l)); auto& count = Clips[l == MiniMapLib::Services::DrawLayer::Window ? 0 : 1]; if (count) --count; }
+        void Image(MiniMapLib::Services::DrawLayer l, MiniMapLib::Services::Texture t, MiniMapLib::Services::Vec2 a, MiniMapLib::Services::Vec2 b,
+            MiniMapLib::Services::Vec2 u, MiniMapLib::Services::Vec2 v, MiniMapLib::Services::Color c) override
         {
             MiniMap::Adapters::AlienX::GetTextures().Image(Ui, List(l), t, a, b, u, v, c);
         }
-        void ImageQuad(S::DrawLayer l, S::Texture t, const S::Quad& p, const S::Quad& u, S::Color c) override
+        void ImageQuad(MiniMapLib::Services::DrawLayer l, MiniMapLib::Services::Texture t, const MiniMapLib::Services::Quad& p, const MiniMapLib::Services::Quad& u, MiniMapLib::Services::Color c) override
         {
             MiniMap::Adapters::AlienX::GetTextures().ImageQuad(Ui, List(l), t, p, u, c);
         }
-        bool TexturedTriangles(S::DrawLayer l, S::Texture t,
-            std::span<const S::TexturedTriangleVertex> vertices,
+        bool TexturedTriangles(MiniMapLib::Services::DrawLayer l, MiniMapLib::Services::Texture t,
+            std::span<const MiniMapLib::Services::TexturedTriangleVertex> vertices,
             std::span<const std::uint16_t> indices) override
         {
             if (vertices.empty() || vertices.size() > 65535 || indices.empty() || indices.size() % 3 != 0 ||
@@ -86,39 +86,39 @@ namespace
                 indices.data(), static_cast<std::uint32_t>(indices.size()));
             return result == PluginDrawResult_Ok;
         }
-        void FilledRect(S::DrawLayer l, S::Vec2 a, S::Vec2 b, S::Color c, float r) override
+        void FilledRect(MiniMapLib::Services::DrawLayer l, MiniMapLib::Services::Vec2 a, MiniMapLib::Services::Vec2 b, MiniMapLib::Services::Color c, float r) override
         { Ui.DL_AddRectFilled(List(l), a.x,a.y,b.x,b.y,c,r,PluginDrawFlags_RoundCornersAll); }
-        void Rect(S::DrawLayer l, S::Vec2 a, S::Vec2 b, S::Color c, float r, float thickness) override
+        void Rect(MiniMapLib::Services::DrawLayer l, MiniMapLib::Services::Vec2 a, MiniMapLib::Services::Vec2 b, MiniMapLib::Services::Color c, float r, float thickness) override
         { Ui.DL_AddRect(List(l), a.x,a.y,b.x,b.y,c,r,PluginDrawFlags_RoundCornersAll,thickness); }
-        void FilledCircle(S::DrawLayer l, S::Vec2 a, float r, S::Color c, int segments) override
+        void FilledCircle(MiniMapLib::Services::DrawLayer l, MiniMapLib::Services::Vec2 a, float r, MiniMapLib::Services::Color c, int segments) override
         { Ui.DL_AddCircleFilled(List(l),a.x,a.y,r,c,segments); }
-        void Triangle(S::DrawLayer l, const std::array<S::Vec2,3>& p, S::Color c, float thickness) override
+        void Triangle(MiniMapLib::Services::DrawLayer l, const std::array<MiniMapLib::Services::Vec2,3>& p, MiniMapLib::Services::Color c, float thickness) override
         { Ui.DL_AddTriangle(List(l),p[0].x,p[0].y,p[1].x,p[1].y,p[2].x,p[2].y,c,thickness); }
-        void FilledTriangle(S::DrawLayer l, const std::array<S::Vec2,3>& p, S::Color c) override
+        void FilledTriangle(MiniMapLib::Services::DrawLayer l, const std::array<MiniMapLib::Services::Vec2,3>& p, MiniMapLib::Services::Color c) override
         { Ui.DL_AddTriangleFilled(List(l),p[0].x,p[0].y,p[1].x,p[1].y,p[2].x,p[2].y,c); }
-        void Text(S::DrawLayer l, S::Vec2 p, S::Color c, std::string_view text) override
+        void Text(MiniMapLib::Services::DrawLayer l, MiniMapLib::Services::Vec2 p, MiniMapLib::Services::Color c, std::string_view text) override
         { const std::string copy(text); Ui.DL_AddText(List(l),p.x,p.y,c,copy.c_str()); }
     };
 }
 
 namespace MiniMap::Adapters::AlienX
 {
-    S::RegistrationReceipt<S::Widget> Viewport::CreateOverlay(const S::OverlaySpec& spec,
-        S::RenderFn render, void* user)
+    MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Widget> Viewport::CreateOverlay(const MiniMapLib::Services::OverlaySpec& spec,
+        MiniMapLib::Services::RenderFn render, void* user)
     {
         auto* self = GetSelf();
         auto* ui = self && self->hooks ? self->hooks->UI : nullptr;
         if (!render || spec.persistentName.empty() || spec.persistentName.find('\0') != std::string_view::npos)
-            return {{}, S::Acceptance::Rejected, {S::Error::InvalidArgument, "Invalid overlay descriptor"}};
+            return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::InvalidArgument, "Invalid overlay descriptor"}};
         if (!ui || !ui->RegisterWidget || !ui->UnregisterWidget || !ui->SetWidgetVisible)
-            return {{}, S::Acceptance::Rejected, {S::Error::Unavailable, "Widget operations unavailable"}};
+            return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Unavailable, "Widget operations unavailable"}};
         Entry* entry;
         {
             std::lock_guard lock(Mutex);
             if (!NextToken || (Current && (Current->Admitting || Current->InFlight ||
-                Current->Registry != S::RegistryRemoval::RequestReturned ||
+                Current->Registry != MiniMapLib::Services::RegistryRemoval::RequestReturned ||
                 Current->Render != render || Current->User != user || Current->Name != spec.persistentName)))
-                return {{}, S::Acceptance::Rejected, {S::Error::Capacity, "MiniMap widget endpoint already assigned"}};
+                return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Capacity, "MiniMap widget endpoint already assigned"}};
             Entries.emplace_back(); entry = &Entries.back();
             entry->Token = {NextToken++}; entry->Name = spec.persistentName;
             entry->Render = render; entry->User = user;
@@ -138,19 +138,19 @@ namespace MiniMap::Adapters::AlienX
             if (!handle)
             {
                 entry->Admitting = false; Current = nullptr;
-                entry->Registry = S::RegistryRemoval::ConfirmedAbsent;
-                return {{}, S::Acceptance::Rejected, {S::Error::BackendFailure, "Widget rejected"}};
+                entry->Registry = MiniMapLib::Services::RegistryRemoval::ConfirmedAbsent;
+                return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::BackendFailure, "Widget rejected"}};
             }
-            return {entry->Token, S::Acceptance::AcceptedUnverified, {}};
+            return {entry->Token, MiniMapLib::Services::Acceptance::AcceptedUnverified, {}};
         }
         catch (...)
         {
             std::lock_guard lock(Mutex); entry->Admitting = false;
-            entry->Registry = S::RegistryRemoval::Unknown;
-            return {entry->Token, S::Acceptance::BackendUnknown, {S::Error::BackendFailure, "Widget submission interrupted"}};
+            entry->Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
+            return {entry->Token, MiniMapLib::Services::Acceptance::BackendUnknown, {MiniMapLib::Services::Error::BackendFailure, "Widget submission interrupted"}};
         }
     }
-    S::Status Viewport::SetVisible(S::Widget token, bool visible)
+    MiniMapLib::Services::Status Viewport::SetVisible(MiniMapLib::Services::Widget token, bool visible)
     {
         WidgetHandle handle = nullptr; void (*set)(WidgetHandle,bool) = nullptr;
         {
@@ -158,24 +158,24 @@ namespace MiniMap::Adapters::AlienX
             for (auto& entry : Entries) if (entry.Token.id == token.id && entry.Admitting)
             { handle = entry.Handle; set = entry.Visible; break; }
         }
-        if (!handle || !set) return {S::Error::Unavailable, "Widget unavailable"};
+        if (!handle || !set) return {MiniMapLib::Services::Error::Unavailable, "Widget unavailable"};
         try { set(handle, visible); return {}; }
-        catch (...) { return {S::Error::BackendFailure, "Widget visibility submission interrupted"}; }
+        catch (...) { return {MiniMapLib::Services::Error::BackendFailure, "Widget visibility submission interrupted"}; }
     }
-    S::Removal Viewport::Remove(S::Widget token)
+    MiniMapLib::Services::Removal Viewport::Remove(MiniMapLib::Services::Widget token)
     {
         Entry* entry = nullptr; WidgetHandle handle = nullptr; void (*detach)(WidgetHandle) = nullptr;
         {
             std::lock_guard lock(Mutex);
-            if (!token.id) return {true,S::RegistryRemoval::NotRequested,S::CoreDrain::Quiescent,{}};
+            if (!token.id) return {true,MiniMapLib::Services::RegistryRemoval::NotRequested,MiniMapLib::Services::CoreDrain::Quiescent,{}};
             for (auto& e : Entries) if (token.id && e.Token.id == token.id) { entry = &e; break; }
-            if (!entry) return {false,S::RegistryRemoval::NotRequested,S::CoreDrain::Unknown,{S::Error::InvalidArgument,{}}};
+            if (!entry) return {false,MiniMapLib::Services::RegistryRemoval::NotRequested,MiniMapLib::Services::CoreDrain::Unknown,{MiniMapLib::Services::Error::InvalidArgument,{}}};
             entry->Admitting = false;
             if (!entry->RemovalRequested)
             {
                 entry->RemovalRequested = true; handle = entry->Handle; detach = entry->Detach;
-                if (entry->Registry != S::RegistryRemoval::ConfirmedAbsent) entry->Registry = S::RegistryRemoval::Unknown;
-                entry->RemovalError = S::Error::OwnershipUncertain;
+                if (entry->Registry != MiniMapLib::Services::RegistryRemoval::ConfirmedAbsent) entry->Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
+                entry->RemovalError = MiniMapLib::Services::Error::OwnershipUncertain;
             }
         }
         if (handle && detach)
@@ -184,20 +184,20 @@ namespace MiniMap::Adapters::AlienX
             {
                 detach(handle);
                 std::lock_guard lock(Mutex);
-                entry->Registry = S::RegistryRemoval::RequestReturned;
-                entry->RemovalError = S::Error::None;
+                entry->Registry = MiniMapLib::Services::RegistryRemoval::RequestReturned;
+                entry->RemovalError = MiniMapLib::Services::Error::None;
             }
             catch (...)
             {
-                std::lock_guard lock(Mutex); entry->RemovalError = S::Error::BackendFailure;
+                std::lock_guard lock(Mutex); entry->RemovalError = MiniMapLib::Services::Error::BackendFailure;
             } // Unknown, never blindly resubmit an interrupted unregister.
         }
         std::unique_lock lock(Mutex);
         if (g_renderingEntry == entry)
-            return {true,entry->Registry,S::CoreDrain::Pending,{entry->RemovalError,{}}};
+            return {true,entry->Registry,MiniMapLib::Services::CoreDrain::Pending,{entry->RemovalError,{}}};
         Drained.wait(lock, [&]{return entry->InFlight == 0;});
         // Only the same core owner can subsequently use this native endpoint.
-        return {true,entry->Registry,S::CoreDrain::Quiescent,{entry->RemovalError,{}}};
+        return {true,entry->Registry,MiniMapLib::Services::CoreDrain::Quiescent,{entry->RemovalError,{}}};
     }
     void Viewport::RenderThunk(IModLoaderImGui* ui) noexcept { GetViewport().Dispatch(ui); }
     void Viewport::Dispatch(IModLoaderImGui* ui) noexcept
@@ -213,7 +213,7 @@ namespace MiniMap::Adapters::AlienX
         catch (...)
         {
             if (auto* log = S::TryLog())
-                log->Write(S::Level::Error, "MiniMap: viewport callback failed; frame not retried");
+                log->Write(MiniMapLib::Services::Level::Error, "MiniMap: viewport callback failed; frame not retried");
         }
         g_renderingEntry = previous;
         { std::lock_guard lock(Mutex); --entry->InFlight; }

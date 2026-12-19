@@ -7,7 +7,7 @@
 #include <cstdint>
 
 struct IPluginSelf;
-namespace Services::Map::Buildings { class BuildingMapService; }
+namespace MiniMapLib::Services::Map::Buildings { class BuildingMapService; }
 
 namespace MiniMapUI
 {
@@ -15,7 +15,7 @@ namespace MiniMapUI
 
     /** Creates this gameplay session's GPU layer using the plugin-owned service. */
     bool BeginBuildingLayerSession(
-        ::Services::Map::Buildings::BuildingMapService& service);
+        ::MiniMapLib::Services::Map::Buildings::BuildingMapService& service);
     /** Advances the GPU viewport on the existing game-thread scheduling tick. */
     void UpdateBuildingLayerSession();
     /** Detaches the GPU layer and closes its viewport before service session teardown. */

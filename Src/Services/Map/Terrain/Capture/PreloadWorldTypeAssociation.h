@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <memory>
 
-namespace Services::Map::Terrain::Capture
+namespace MiniMap::Adapters::Terrain::Capture
 {
     /** Reserves an absent native package key as GamePreview until the associated load has retired.
      * Game-thread only. The root operation must release explicitly after all delegate copies retire.

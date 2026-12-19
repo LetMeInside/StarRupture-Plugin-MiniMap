@@ -14,7 +14,7 @@
 
 namespace MiniMapTerrainSource
 {
-    using Retrieval = Services::Map::Terrain::ITerrainSourceRetrieval;
+    using Retrieval = MiniMapLib::Services::Map::Terrain::ITerrainSourceRetrieval;
     int ForgottenEngineTerrainProvider::resourceModuleAnchor_ = 0;
 
     /** Construction validates copied metadata only; the module is not inspected here. */
@@ -77,7 +77,7 @@ namespace MiniMapTerrainSource
     }
 
     /** Revision includes supplied artwork identity and the fixed offline encoder/opaque RGB policy. */
-    Services::Map::Terrain::TerrainImage::Identity ForgottenEngineTerrainProvider::GetIdentity(
+    MiniMapLib::Services::Map::Terrain::TerrainImage::Identity ForgottenEngineTerrainProvider::GetIdentity(
         const Configuration& configuration, Candidate candidate)
     {
         return {"StarRupture.ForgottenEngineTerrain/" + configuration.WorldId + "/" +
@@ -86,7 +86,7 @@ namespace MiniMapTerrainSource
     }
 
     /** Floor numbers are candidate order, not authored level labels; placement comes solely from affine data. */
-    Services::Map::Terrain::TerrainPageIdentity ForgottenEngineTerrainProvider::GetPageIdentity(
+    MiniMapLib::Services::Map::Terrain::TerrainPageIdentity ForgottenEngineTerrainProvider::GetPageIdentity(
         const Configuration& configuration, Candidate candidate)
     {
         return {configuration.WorldId + "_" + configuration.InstanceId + "_Floor" +
@@ -94,7 +94,7 @@ namespace MiniMapTerrainSource
     }
 
     /** Centers the original artwork in a 250-metre canvas; +U follows world +X, +V world -Y. */
-    Services::Map::Terrain::TerrainImage::Registration ForgottenEngineTerrainProvider::GetRegistration()
+    MiniMapLib::Services::Map::Terrain::TerrainImage::Registration ForgottenEngineTerrainProvider::GetRegistration()
     {
         return {{-2124.5304861843215, 453405.29135455645},
             {25000.0, 0.0}, {0.0, -25000.0}};

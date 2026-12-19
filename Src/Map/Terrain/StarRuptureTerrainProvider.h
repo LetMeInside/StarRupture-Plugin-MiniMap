@@ -14,7 +14,7 @@ namespace MiniMapTerrainSource
      * while existing map/native lifecycle admission is open. Application replaces this provider per
      * MiniMapMap world generation; old shared capabilities reject the replacement session.
      */
-    class StarRuptureTerrainProvider final : public Services::Map::Terrain::ITerrainDataProvider
+    class StarRuptureTerrainProvider final : public MiniMapLib::Services::Map::Terrain::ITerrainDataProvider
     {
     public:
         /** Immutable application identity, supplied without reading world/cache state in construction.
@@ -49,13 +49,13 @@ namespace MiniMapTerrainSource
         /** Resolves a finite sample through the existing native resolver and rejects reentrant session changes. */
         static bool ResolveSource(const Configuration& configuration, Position sample, SourceTile& tile);
         /** Copies native origin/axis placement, rejecting dimensions incompatible with the active 125 m grid. */
-        static Services::Map::Terrain::TerrainImage::Registration GetRegistration(const SourceTile& tile);
+        static MiniMapLib::Services::Map::Terrain::TerrainImage::Registration GetRegistration(const SourceTile& tile);
         /** Combines existing world/grid, radiation/variant and asset identity with application content revision. */
-        static Services::Map::Terrain::TerrainImage::Identity GetIdentity(
+        static MiniMapLib::Services::Map::Terrain::TerrainImage::Identity GetIdentity(
             const Configuration& configuration, const SourceTile& tile);
 
         /** Supplies a world collection and native GridX/GridY; variant qualifiers affect identity, never placement. */
-        static Services::Map::Terrain::TerrainPageIdentity GetPageIdentity(
+        static MiniMapLib::Services::Map::Terrain::TerrainPageIdentity GetPageIdentity(
             const Configuration& configuration, const SourceTile& tile);
 
         const Configuration configuration_;

@@ -36,10 +36,10 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Borrows MiniMap's hook service and binds the existing package callback carrier factory. */
-    Services::Map::Terrain::Native::TerrainBindings StarRuptureTerrainNativeBindings::Bind(
+    MiniMapLib::Services::Map::Terrain::Native::TerrainBindings StarRuptureTerrainNativeBindings::Bind(
         MiniMap::Services::INativeHooks& hooks) noexcept
     {
-        Services::Map::Terrain::Native::TerrainBindings bindings;
+        MiniMapLib::Services::Map::Terrain::Native::TerrainBindings bindings;
         bindings.Hooks = StarRuptureTerrainHookBackend::Bind(hooks);
         bindings.CreatePackageLoadRequest = &StarRuptureTerrainPackageLoad::Create;
         bindings.LogDiagnostic = &LogTerrainDiagnostic;
@@ -240,25 +240,25 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Supplies only the existing host log callback for rejections before hook-backed admission. */
-    Services::Map::Terrain::Native::TerrainBindings
+    MiniMapLib::Services::Map::Terrain::Native::TerrainBindings
         StarRuptureTerrainNativeBindings::DiagnosticBindings() noexcept
     {
-        Services::Map::Terrain::Native::TerrainBindings bindings;
+        MiniMapLib::Services::Map::Terrain::Native::TerrainBindings bindings;
         bindings.LogDiagnostic = &LogTerrainDiagnostic;
         return bindings;
     }
 
     /** Preserves terrain diagnostic severity through MiniMap's existing logger. */
     void StarRuptureTerrainNativeBindings::LogTerrainDiagnostic(
-        void*, Services::Map::Terrain::Native::DiagnosticSeverity severity, const char* message)
+        void*, MiniMapLib::Services::Map::Terrain::Native::DiagnosticSeverity severity, const char* message)
     {
         if (auto* log = MiniMap::Services::TryLog())
-            MiniMap::Services::Logf(*log,
-                severity == Services::Map::Terrain::Native::DiagnosticSeverity::Error
-                    ? MiniMap::Services::Level::Error
-                    : severity == Services::Map::Terrain::Native::DiagnosticSeverity::Warning
-                        ? MiniMap::Services::Level::Warn
-                        : MiniMap::Services::Level::Info,
+            MiniMapLib::Services::Logf(*log,
+                severity == MiniMapLib::Services::Map::Terrain::Native::DiagnosticSeverity::Error
+                    ? MiniMapLib::Services::Level::Error
+                    : severity == MiniMapLib::Services::Map::Terrain::Native::DiagnosticSeverity::Warning
+                        ? MiniMapLib::Services::Level::Warn
+                        : MiniMapLib::Services::Level::Info,
                 "%s", message);
     }
 
@@ -267,8 +267,8 @@ namespace MiniMapTerrainSource::Host
         void* context, bool warning, const char* message)
     {
         LogTerrainDiagnostic(context, warning
-            ? Services::Map::Terrain::Native::DiagnosticSeverity::Warning
-            : Services::Map::Terrain::Native::DiagnosticSeverity::Info, message);
+            ? MiniMapLib::Services::Map::Terrain::Native::DiagnosticSeverity::Warning
+            : MiniMapLib::Services::Map::Terrain::Native::DiagnosticSeverity::Info, message);
     }
 
     /** Resolves the current admission fingerprint at the original session-submission point. */
@@ -285,28 +285,28 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Resolves the generated actor class used by the existing deferred spawn operation. */
-    Services::Map::Terrain::Native::ClassHandle
+    MiniMapLib::Services::Map::Terrain::Native::ClassHandle
         StarRuptureTerrainNativeBindings::ResolveActorClass(void*)
     {
         return StarRuptureTerrainHandleAdapter::ToHandle(SDK::AActor::StaticClass());
     }
 
     /** Resolves the generated scene component class used by the private actor root. */
-    Services::Map::Terrain::Native::ClassHandle
+    MiniMapLib::Services::Map::Terrain::Native::ClassHandle
         StarRuptureTerrainNativeBindings::ResolveSceneComponentClass(void*)
     {
         return StarRuptureTerrainHandleAdapter::ToHandle(SDK::USceneComponent::StaticClass());
     }
 
     /** Resolves the generated color and depth render-target class. */
-    Services::Map::Terrain::Native::ClassHandle
+    MiniMapLib::Services::Map::Terrain::Native::ClassHandle
         StarRuptureTerrainNativeBindings::ResolveRenderTargetClass(void*)
     {
         return StarRuptureTerrainHandleAdapter::ToHandle(SDK::UTextureRenderTarget2D::StaticClass());
     }
 
     /** Resolves the generated world-partition streaming source component class. */
-    Services::Map::Terrain::Native::ClassHandle
+    MiniMapLib::Services::Map::Terrain::Native::ClassHandle
         StarRuptureTerrainNativeBindings::ResolveStreamingSourceComponentClass(void*)
     {
         return StarRuptureTerrainHandleAdapter::ToHandle(
@@ -314,14 +314,14 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Resolves the generated UWorld class for copied residency identity checks. */
-    Services::Map::Terrain::Native::ClassHandle
+    MiniMapLib::Services::Map::Terrain::Native::ClassHandle
         StarRuptureTerrainNativeBindings::ResolveWorldClass(void*)
     {
         return StarRuptureTerrainHandleAdapter::ToHandle(SDK::UWorld::StaticClass());
     }
 
     /** Resolves the generated HLOD runtime subsystem class after world initialization. */
-    Services::Map::Terrain::Native::ClassHandle
+    MiniMapLib::Services::Map::Terrain::Native::ClassHandle
         StarRuptureTerrainNativeBindings::ResolveWorldPartitionHlodRuntimeSubsystemClass(void*)
     {
         return StarRuptureTerrainHandleAdapter::ToHandle(
@@ -330,17 +330,17 @@ namespace MiniMapTerrainSource::Host
 
     /** Preserves the existing generated SDK full-class-name comparison. */
     bool StarRuptureTerrainNativeBindings::HasClassFullName(void*,
-        Services::Map::Terrain::Native::ClassHandle nativeClass, const char* fullName)
+        MiniMapLib::Services::Map::Terrain::Native::ClassHandle nativeClass, const char* fullName)
     {
         auto* sdkClass = StarRuptureTerrainHandleAdapter::ToSdk(nativeClass);
         return sdkClass && sdkClass->GetFullName() == fullName;
     }
 
     /** Invokes deferred actor creation with the original identity transform and spawn arguments. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::BeginDeferredActorSpawn(void*,
-            Services::Map::Terrain::Native::WorldHandle world,
-            Services::Map::Terrain::Native::ClassHandle actorClass)
+            MiniMapLib::Services::Map::Terrain::Native::WorldHandle world,
+            MiniMapLib::Services::Map::Terrain::Native::ClassHandle actorClass)
     {
         SDK::FTransform identity{};
         identity.Rotation.W = 1;
@@ -354,9 +354,9 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Finishes deferred actor spawning with the original identity transform and scale method. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::FinishActorSpawning(void*,
-            Services::Map::Terrain::Native::ObjectHandleBase actor)
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase actor)
     {
         SDK::FTransform identity{};
         identity.Rotation.W = 1;
@@ -368,9 +368,9 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Spawns one SDK object through MiniMap's existing NativeApi function pointer. */
-    Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::SpawnObject(void*,
-        Services::Map::Terrain::Native::ClassHandle nativeClass,
-        Services::Map::Terrain::Native::ObjectHandleBase outer)
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::SpawnObject(void*,
+        MiniMapLib::Services::Map::Terrain::Native::ClassHandle nativeClass,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase outer)
     {
         const auto* api = MiniMapNative::Get();
         SDK::TSubclassOf<SDK::UObject> objectClass(StarRuptureTerrainHandleAdapter::ToSdk(nativeClass));
@@ -379,9 +379,9 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Reads the generated actor root component property without retaining its object. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::GetActorRootComponent(void*,
-            Services::Map::Terrain::Native::ObjectHandleBase actor)
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase actor)
     {
         auto* sdkActor = static_cast<SDK::AActor*>(
             StarRuptureTerrainHandleAdapter::ToSdk(actor));
@@ -391,8 +391,8 @@ namespace MiniMapTerrainSource::Host
 
     /** Assigns the generated actor root component property. */
     void StarRuptureTerrainNativeBindings::SetActorRootComponent(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase actor,
-        Services::Map::Terrain::Native::ObjectHandleBase rootComponent)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase actor,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase rootComponent)
     {
         auto* sdkActor = static_cast<SDK::AActor*>(StarRuptureTerrainHandleAdapter::ToSdk(actor));
         sdkActor->RootComponent = static_cast<SDK::USceneComponent*>(
@@ -401,7 +401,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Applies the original identity-orientation, unit-scale root placement at the requested position. */
     void StarRuptureTerrainNativeBindings::SetSceneComponentWorldPosition(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase component,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component,
         const std::array<double, 3>& position)
     {
         SDK::FTransform placement{};
@@ -415,7 +415,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Compares the component's generated SDK world location with the same requested position. */
     bool StarRuptureTerrainNativeBindings::IsSceneComponentAtWorldPosition(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase component,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component,
         const std::array<double, 3>& position)
     {
         const SDK::FVector expected(position[0], position[1], position[2]);
@@ -426,8 +426,8 @@ namespace MiniMapTerrainSource::Host
 
     /** Calls the existing native component-registration binding with the original null context. */
     void StarRuptureTerrainNativeBindings::RegisterComponent(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase component,
-        Services::Map::Terrain::Native::WorldHandle world)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component,
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         MiniMapNative::Get()->player.registerComponent(
             static_cast<SDK::UActorComponent*>(StarRuptureTerrainHandleAdapter::ToSdk(component)),
@@ -448,7 +448,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Preserves the original 0x40 object-flag operation. */
     void StarRuptureTerrainNativeBindings::SetObjectFlags(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase object, std::uint32_t flags)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object, std::uint32_t flags)
     {
         MiniMapNative::Get()->asset.setObjectFlags(
             StarRuptureTerrainHandleAdapter::ToSdk(object), flags);
@@ -456,7 +456,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Writes the existing render-target properties and clear color through generated SDK fields. */
     void StarRuptureTerrainNativeBindings::SetRenderTargetProperties(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase target, bool autoGenerateMips,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase target, bool autoGenerateMips,
         bool supportsUav, float targetGamma, const std::array<float, 4>& clearColor)
     {
         auto* renderTarget = static_cast<SDK::UTextureRenderTarget2D*>(
@@ -470,11 +470,11 @@ namespace MiniMapTerrainSource::Host
 
     /** Invokes the existing native render-target initializer with its original force-linear argument. */
     void StarRuptureTerrainNativeBindings::InitializeRenderTarget(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase target, std::uint32_t width,
-        std::uint32_t height, Services::Map::Terrain::Native::TerrainRenderTargetFormat format,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase target, std::uint32_t width,
+        std::uint32_t height, MiniMapLib::Services::Map::Terrain::Native::TerrainRenderTargetFormat format,
         bool forceLinearGamma)
     {
-        const auto pixelFormat = format == Services::Map::Terrain::Native::TerrainRenderTargetFormat::FloatRgba
+        const auto pixelFormat = format == MiniMapLib::Services::Map::Terrain::Native::TerrainRenderTargetFormat::FloatRgba
             ? SDK::EPixelFormat::PF_FloatRGBA : SDK::EPixelFormat::PF_R32_FLOAT;
         MiniMapNative::Get()->texture.initRenderTarget(
             static_cast<SDK::UTextureRenderTarget2D*>(StarRuptureTerrainHandleAdapter::ToSdk(target)),
@@ -484,7 +484,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Preserves the existing downward capture transform and setter arguments. */
     void StarRuptureTerrainNativeBindings::SetCaptureComponentTransform(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase component,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component,
         const std::array<double, 3>& position)
     {
         auto* sceneComponent = static_cast<SDK::USceneComponent*>(
@@ -496,7 +496,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Unregisters the capture component through the original native entry. */
     void StarRuptureTerrainNativeBindings::UnregisterCaptureComponent(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase component)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component)
     {
         MiniMapNative::Get()->player.unregisterComponent(
             static_cast<SDK::UActorComponent*>(StarRuptureTerrainHandleAdapter::ToSdk(component)));
@@ -504,7 +504,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Destroys the component with the original false promotion argument. */
     void StarRuptureTerrainNativeBindings::DestroyCaptureComponent(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase component, bool promoteChildren)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component, bool promoteChildren)
     {
         MiniMapNative::Get()->player.destroyComponent(
             static_cast<SDK::UActorComponent*>(StarRuptureTerrainHandleAdapter::ToSdk(component)),
@@ -513,7 +513,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Preserves the original actor-destruction flags and pointer-sized native identity argument. */
     bool StarRuptureTerrainNativeBindings::DestroyCaptureActor(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase actor, bool shouldModifyLevel,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase actor, bool shouldModifyLevel,
         bool shouldDestroyComponents)
     {
         return MiniMapNative::Get()->world.destroyActor(
@@ -523,7 +523,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Sets the generated streaming-source enabled field to the requested authored value. */
     void StarRuptureTerrainNativeBindings::SetStreamingSourceEnabled(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase source, bool enabled)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source, bool enabled)
     {
         auto* sdkSource = static_cast<SDK::UWorldPartitionStreamingSourceComponent*>(
             StarRuptureTerrainHandleAdapter::ToSdk(source));
@@ -532,7 +532,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Sets the same Activated streaming-source target state. */
     void StarRuptureTerrainNativeBindings::SetStreamingSourceActivatedTarget(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase source)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source)
     {
         auto* sdkSource = static_cast<SDK::UWorldPartitionStreamingSourceComponent*>(
             StarRuptureTerrainHandleAdapter::ToSdk(source));
@@ -541,7 +541,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Sets the same Include streaming-source target behavior. */
     void StarRuptureTerrainNativeBindings::SetStreamingSourceIncludeBehavior(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase source)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source)
     {
         auto* sdkSource = static_cast<SDK::UWorldPartitionStreamingSourceComponent*>(
             StarRuptureTerrainHandleAdapter::ToSdk(source));
@@ -550,7 +550,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Invokes the existing SDK streaming-source enable method. */
     void StarRuptureTerrainNativeBindings::EnableStreamingSource(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase source)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source)
     {
         static_cast<SDK::UWorldPartitionStreamingSourceComponent*>(
             StarRuptureTerrainHandleAdapter::ToSdk(source))->EnableStreamingSource();
@@ -558,7 +558,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Reads the existing SDK streaming-source enabled observation. */
     bool StarRuptureTerrainNativeBindings::IsStreamingSourceEnabled(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase source)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source)
     {
         return static_cast<SDK::UWorldPartitionStreamingSourceComponent*>(
             StarRuptureTerrainHandleAdapter::ToSdk(source))->IsStreamingSourceEnabled();
@@ -566,7 +566,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Reads native completion for the retained streaming-source component. */
     bool StarRuptureTerrainNativeBindings::IsStreamingSourceComplete(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase source)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source)
     {
         return static_cast<SDK::UWorldPartitionStreamingSourceComponent*>(
             StarRuptureTerrainHandleAdapter::ToSdk(source))->IsStreamingCompleted();
@@ -581,27 +581,27 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Returns the SDK Niagara class identity used by the UE-owned level traversal. */
-    Services::Map::Terrain::Native::ClassHandle
+    MiniMapLib::Services::Map::Terrain::Native::ClassHandle
         StarRuptureTerrainNativeBindings::ResolveNiagaraComponentClass(void*)
     {
         static const auto* niagaraComponentClass = SDK::UNiagaraComponent::StaticClass();
-        return Services::Map::Terrain::Native::ClassHandle::FromOpaque(
+        return MiniMapLib::Services::Map::Terrain::Native::ClassHandle::FromOpaque(
             const_cast<SDK::UClass*>(niagaraComponentClass));
     }
 
     /** Returns the SDK directional-light class identity used by private sun discovery. */
-    Services::Map::Terrain::Native::ClassHandle
+    MiniMapLib::Services::Map::Terrain::Native::ClassHandle
         StarRuptureTerrainNativeBindings::ResolveDirectionalLightClass(void*)
     {
         static const auto* directionalLightClass = SDK::UDirectionalLightComponent::StaticClass();
-        return Services::Map::Terrain::Native::ClassHandle::FromOpaque(
+        return MiniMapLib::Services::Map::Terrain::Native::ClassHandle::FromOpaque(
             const_cast<SDK::UClass*>(directionalLightClass));
     }
 
     /** Evaluates SDK IsA using borrowed object and class identities. */
     bool StarRuptureTerrainNativeBindings::IsTerrainComponentA(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase object,
-        Services::Map::Terrain::Native::ClassHandle baseClass)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object,
+        MiniMapLib::Services::Map::Terrain::Native::ClassHandle baseClass)
     {
         auto* nativeComponent =
             static_cast<SDK::UActorComponent*>(object.GetOpaque());
@@ -611,7 +611,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Reads the generated SDK atmosphere-sun selector fields. */
     bool StarRuptureTerrainNativeBindings::IsAtmosphericSun(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase light)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase light)
     {
         const auto* nativeLight =
             static_cast<const SDK::UDirectionalLightComponent*>(light.GetOpaque());
@@ -621,21 +621,21 @@ namespace MiniMapTerrainSource::Host
 
     /** Reads the generated SDK directional-light intensity property. */
     float StarRuptureTerrainNativeBindings::GetDirectionalLightIntensity(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase light)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase light)
     {
         return static_cast<SDK::UDirectionalLightComponent*>(light.GetOpaque())->Intensity;
     }
 
     /** Reads the generated SDK directional-light visibility property. */
     bool StarRuptureTerrainNativeBindings::IsDirectionalLightVisible(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase light)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase light)
     {
         return static_cast<SDK::UDirectionalLightComponent*>(light.GetOpaque())->bVisible;
     }
 
     /** Calls the generated SDK visibility setter with the supplied propagation argument. */
     void StarRuptureTerrainNativeBindings::SetDirectionalLightVisibility(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase light, bool visible, bool propagateToChildren)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase light, bool visible, bool propagateToChildren)
     {
         static_cast<SDK::UDirectionalLightComponent*>(light.GetOpaque())->SetVisibility(
             visible, propagateToChildren);
@@ -643,17 +643,17 @@ namespace MiniMapTerrainSource::Host
 
     /** Calls the generated SDK intensity setter. */
     void StarRuptureTerrainNativeBindings::SetDirectionalLightIntensity(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase light, float intensity)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase light, float intensity)
     {
         static_cast<SDK::UDirectionalLightComponent*>(light.GetOpaque())->SetIntensity(intensity);
     }
 
     /** Preserves the existing development diagnostic fields and ordering at the SDK boundary. */
     bool StarRuptureTerrainNativeBindings::FormatDirectionalDiagnostic(void*,
-        Services::Map::Terrain::Native::WorldHandle world,
-        Services::Map::Terrain::Native::ObjectHandleBase level,
-        Services::Map::Terrain::Native::ObjectHandleBase actor,
-        Services::Map::Terrain::Native::ObjectHandleBase component,
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase actor,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component,
         bool exclusivelyPrivate, bool registered, bool renderState, std::string& detail)
     {
         if (!world || !level || !actor || !component)
@@ -667,25 +667,25 @@ namespace MiniMapTerrainSource::Host
 
     /** Reads whether one borrowed generated SDK Niagara component is active. */
     bool StarRuptureTerrainNativeBindings::IsNiagaraComponentActive(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase component)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component)
     {
         auto* nativeComponent = static_cast<SDK::UNiagaraComponent*>(component.GetOpaque());
         return nativeComponent->IsActive();
     }
 
     /** Copies the borrowed SDK asset identity from one generated Niagara component. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::GetNiagaraComponentAsset(void*,
-            Services::Map::Terrain::Native::ObjectHandleBase component)
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component)
     {
         const auto* nativeComponent =
             static_cast<const SDK::UNiagaraComponent*>(component.GetOpaque());
-        return Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(nativeComponent->Asset);
+        return MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(nativeComponent->Asset);
     }
 
     /** Invokes the existing SDK Niagara simulation method with its original arguments. */
     void StarRuptureTerrainNativeBindings::AdvanceNiagaraComponent(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase component,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component,
         std::int32_t stepCount, float tickDeltaSeconds)
     {
         auto* nativeComponent = static_cast<SDK::UNiagaraComponent*>(component.GetOpaque());
@@ -694,7 +694,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Reads the system spawn and update script pointers without retaining them. */
     bool StarRuptureTerrainNativeBindings::HasNiagaraSystemScripts(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase asset)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase asset)
     {
         const auto* nativeAsset = static_cast<const SDK::UNiagaraSystem*>(asset.GetOpaque());
         return nativeAsset && nativeAsset->SystemSpawnScript && nativeAsset->SystemUpdateScript;
@@ -702,7 +702,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Returns the current number of generated SDK emitter handles in one system. */
     std::uint32_t StarRuptureTerrainNativeBindings::GetNiagaraEmitterCount(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase asset)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase asset)
     {
         const auto* nativeAsset = static_cast<const SDK::UNiagaraSystem*>(asset.GetOpaque());
         return nativeAsset ? static_cast<std::uint32_t>(nativeAsset->EmitterHandles.Num()) : 0;
@@ -710,15 +710,15 @@ namespace MiniMapTerrainSource::Host
 
     /** Copies one emitter's borrowed identity, selected GUID, enabled state and mode. */
     bool StarRuptureTerrainNativeBindings::ReadNiagaraEmitterHandle(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase asset, std::uint32_t index,
-        Services::Map::Terrain::Native::NiagaraEmitterHandleFacts& facts)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase asset, std::uint32_t index,
+        MiniMapLib::Services::Map::Terrain::Native::NiagaraEmitterHandleFacts& facts)
     {
         const auto* nativeAsset = static_cast<const SDK::UNiagaraSystem*>(asset.GetOpaque());
         if (!nativeAsset || index >= static_cast<std::uint32_t>(nativeAsset->EmitterHandles.Num()))
             return false;
         const auto& handle = nativeAsset->EmitterHandles[static_cast<std::int32_t>(index)];
         const auto& selectedVersion = handle.VersionedInstance.Version;
-        facts.Emitter = Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(
+        facts.Emitter = MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(
             handle.VersionedInstance.Emitter);
         facts.SelectedVersion = {
             static_cast<std::uint32_t>(selectedVersion.A),
@@ -727,17 +727,17 @@ namespace MiniMapTerrainSource::Host
             static_cast<std::uint32_t>(selectedVersion.D)};
         facts.Enabled = handle.bIsEnabled;
         if (handle.EmitterMode == SDK::ENiagaraEmitterMode::Standard)
-            facts.Mode = Services::Map::Terrain::Native::NiagaraEmitterMode::Standard;
+            facts.Mode = MiniMapLib::Services::Map::Terrain::Native::NiagaraEmitterMode::Standard;
         else if (handle.EmitterMode == SDK::ENiagaraEmitterMode::Stateless)
-            facts.Mode = Services::Map::Terrain::Native::NiagaraEmitterMode::Stateless;
+            facts.Mode = MiniMapLib::Services::Map::Terrain::Native::NiagaraEmitterMode::Stateless;
         else
-            facts.Mode = Services::Map::Terrain::Native::NiagaraEmitterMode::Other;
+            facts.Mode = MiniMapLib::Services::Map::Terrain::Native::NiagaraEmitterMode::Other;
         return true;
     }
 
     /** Returns the current generated version-data count for one borrowed emitter. */
     std::uint32_t StarRuptureTerrainNativeBindings::GetNiagaraVersionDataCount(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase emitter)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase emitter)
     {
         const auto* nativeEmitter = static_cast<const SDK::UNiagaraEmitter*>(emitter.GetOpaque());
         return nativeEmitter ? static_cast<std::uint32_t>(nativeEmitter->VersionData.Num()) : 0;
@@ -745,8 +745,8 @@ namespace MiniMapTerrainSource::Host
 
     /** Copies one version GUID, script readiness and simulation target into SDK-neutral facts. */
     bool StarRuptureTerrainNativeBindings::ReadNiagaraVersionData(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase emitter, std::uint32_t index,
-        Services::Map::Terrain::Native::NiagaraEmitterVersionFacts& facts)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase emitter, std::uint32_t index,
+        MiniMapLib::Services::Map::Terrain::Native::NiagaraEmitterVersionFacts& facts)
     {
         const auto* nativeEmitter = static_cast<const SDK::UNiagaraEmitter*>(emitter.GetOpaque());
         if (!nativeEmitter || index >= static_cast<std::uint32_t>(nativeEmitter->VersionData.Num()))
@@ -761,18 +761,18 @@ namespace MiniMapTerrainSource::Host
         facts.HasSpawnScript = data.SpawnScriptProps.Script != nullptr;
         facts.HasUpdateScript = data.UpdateScriptProps.Script != nullptr;
         if (data.SimTarget == SDK::ENiagaraSimTarget::CPUSim)
-            facts.Target = Services::Map::Terrain::Native::NiagaraSimulationTarget::Cpu;
+            facts.Target = MiniMapLib::Services::Map::Terrain::Native::NiagaraSimulationTarget::Cpu;
         else if (data.SimTarget == SDK::ENiagaraSimTarget::GPUComputeSim)
-            facts.Target = Services::Map::Terrain::Native::NiagaraSimulationTarget::Gpu;
+            facts.Target = MiniMapLib::Services::Map::Terrain::Native::NiagaraSimulationTarget::Gpu;
         else
-            facts.Target = Services::Map::Terrain::Native::NiagaraSimulationTarget::Other;
+            facts.Target = MiniMapLib::Services::Map::Terrain::Native::NiagaraSimulationTarget::Other;
         return true;
     }
 
     /** Copies authored fixed-tick fields while leaving variable-tick fallback to MiniMapLib. */
     void StarRuptureTerrainNativeBindings::ReadNiagaraTickSettings(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase asset,
-        Services::Map::Terrain::Native::NiagaraTickSettings& settings)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase asset,
+        MiniMapLib::Services::Map::Terrain::Native::NiagaraTickSettings& settings)
     {
         const auto* nativeAsset = static_cast<const SDK::UNiagaraSystem*>(asset.GetOpaque());
         settings.UsesFixedTickDelta = nativeAsset->bFixedTickDelta;
@@ -781,10 +781,10 @@ namespace MiniMapTerrainSource::Host
 
     /** Formats the same SDK object paths and copied native ownership values as the original session method. */
     void StarRuptureTerrainNativeBindings::AppendDirectionalDiagnosticIdentity(std::string& detail,
-        Services::Map::Terrain::Native::WorldHandle world,
-        Services::Map::Terrain::Native::ObjectHandleBase level,
-        Services::Map::Terrain::Native::ObjectHandleBase actor,
-        Services::Map::Terrain::Native::ObjectHandleBase component,
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase actor,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component,
         bool exclusivelyPrivate, bool registered, bool renderState)
     {
         const auto* nativeWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
@@ -812,7 +812,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Copies the original transform, photometric, temperature, unit, and mobility diagnostic fields. */
     void StarRuptureTerrainNativeBindings::AppendDirectionalDiagnosticPhotometricProperties(
-        std::string& detail, Services::Map::Terrain::Native::ObjectHandleBase component)
+        std::string& detail, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component)
     {
         const auto* light = static_cast<const SDK::UDirectionalLightComponent*>(component.GetOpaque());
         const auto location = light->K2_GetComponentLocation();
@@ -852,7 +852,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Copies the original shadow, lighting-channel, and atmosphere diagnostic fields. */
     void StarRuptureTerrainNativeBindings::AppendDirectionalDiagnosticShadowProperties(
-        std::string& detail, Services::Map::Terrain::Native::ObjectHandleBase component)
+        std::string& detail, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component)
     {
         const auto* light = static_cast<const SDK::UDirectionalLightComponent*>(component.GetOpaque());
         detail += " shadows=" + std::to_string(light->CastShadows) + "," +
@@ -919,7 +919,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Invokes native world initialization with the original SDK world and flags. */
     void StarRuptureTerrainNativeBindings::InitializePrivateWorld(void* context,
-        Services::Map::Terrain::Native::WorldHandle world, std::uint32_t flags)
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world, std::uint32_t flags)
     {
         auto* api = static_cast<MiniMapNative::NativeApi*>(context);
         MiniMapNative::WorldInitializationValues values;
@@ -929,7 +929,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Updates components using the original false/false/null arguments. */
     void StarRuptureTerrainNativeBindings::UpdatePrivateWorldComponents(void* context,
-        Services::Map::Terrain::Native::WorldHandle world,
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world,
         bool updateAllComponents, bool prioritize, void* view)
     {
         auto* api = static_cast<MiniMapNative::NativeApi*>(context);
@@ -938,7 +938,7 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Returns the opaque-call adapter for the validated generated-SDK continuation. */
-    Services::Map::Terrain::Native::SubsystemAdmissionOriginal
+    MiniMapLib::Services::Map::Terrain::Native::SubsystemAdmissionOriginal
         StarRuptureTerrainNativeBindings::AdmissionOriginalInvoker() noexcept
     {
         return &InvokeAdmissionOriginal;
@@ -948,15 +948,15 @@ namespace MiniMapTerrainSource::Host
     bool StarRuptureTerrainNativeBindings::ShouldCreateSubsystem(
         const SDK::UWorldSubsystem* subsystemDefault, SDK::UObject* outer)
     {
-        return Services::Map::Terrain::Native::TerrainAdmissionDispatcher::Dispatch(
+        return MiniMapLib::Services::Map::Terrain::Native::TerrainAdmissionDispatcher::Dispatch(
             StarRuptureTerrainHandleAdapter::ToHandle(subsystemDefault),
             StarRuptureTerrainHandleAdapter::ToHandle(outer));
     }
 
     /** Invokes the validated original with its exact generated-SDK parameter types. */
     bool StarRuptureTerrainNativeBindings::InvokeAdmissionOriginal(void* context,
-        Services::Map::Terrain::Native::ObjectHandleBase subsystemDefault,
-        Services::Map::Terrain::Native::ObjectHandleBase outer)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase subsystemDefault,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase outer)
     {
         auto* original = reinterpret_cast<MiniMapNative::CaptureAdmissionApi::ShouldCreateSubsystem*>(context);
         return (*original)(StarRuptureTerrainHandleAdapter::ToSdkWorldSubsystem(subsystemDefault),
@@ -978,17 +978,17 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Reads one SDK UObject's reflected class identity. */
-    Services::Map::Terrain::Native::ClassHandle StarRuptureTerrainNativeBindings::GetObjectClass(
-        void*, Services::Map::Terrain::Native::ObjectHandleBase object)
+    MiniMapLib::Services::Map::Terrain::Native::ClassHandle StarRuptureTerrainNativeBindings::GetObjectClass(
+        void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object)
     {
         auto* sdkObject = StarRuptureTerrainHandleAdapter::ToSdk(object);
         return StarRuptureTerrainHandleAdapter::ToHandle(sdkObject->Class);
     }
 
     /** Reads the reflected class default object without taking an additional native reference. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::GetClassDefaultObject(void*,
-            Services::Map::Terrain::Native::ClassHandle subsystemClass)
+            MiniMapLib::Services::Map::Terrain::Native::ClassHandle subsystemClass)
     {
         auto* sdkClass = StarRuptureTerrainHandleAdapter::ToSdk(subsystemClass);
         return StarRuptureTerrainHandleAdapter::ToHandle(sdkClass->ClassDefaultObject);
@@ -996,7 +996,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Checks the generated SDK class-default-object flag on a borrowed object. */
     bool StarRuptureTerrainNativeBindings::IsClassDefaultObject(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase object)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object)
     {
         const auto* sdkObject = StarRuptureTerrainHandleAdapter::ToSdk(object);
         return (sdkObject->Flags & SDK::EObjectFlags::ClassDefaultObject);
@@ -1004,8 +1004,8 @@ namespace MiniMapTerrainSource::Host
 
     /** Uses the generated SDK IsA implementation for the supplied reflected base class. */
     bool StarRuptureTerrainNativeBindings::IsA(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase object,
-        Services::Map::Terrain::Native::ClassHandle baseClass)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object,
+        MiniMapLib::Services::Map::Terrain::Native::ClassHandle baseClass)
     {
         const auto* sdkObject = StarRuptureTerrainHandleAdapter::ToSdk(object);
         auto* sdkBaseClass = StarRuptureTerrainHandleAdapter::ToSdk(baseClass);
@@ -1024,7 +1024,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Borrows the SDK target resource only through MiniMap's existing game-thread adapter. */
     void* StarRuptureTerrainNativeBindings::GetReadbackTargetResource(void* context,
-        Services::Map::Terrain::Native::ObjectHandleBase target)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase target)
     {
         if (!AreReadbackBindingsAvailable(context))
             return nullptr;
@@ -1135,7 +1135,7 @@ namespace MiniMapTerrainSource::Host
     /** Wraps the library's callable in the existing genuine Unreal render-command owner. */
     void StarRuptureTerrainNativeBindings::SubmitReadbackRenderCommand(void* context,
         const wchar_t* name, std::uint32_t& commandSpec, std::shared_ptr<void> owner,
-        Services::Map::Terrain::Native::TerrainReadbackAccess::RenderCommand command)
+        MiniMapLib::Services::Map::Terrain::Native::TerrainReadbackAccess::RenderCommand command)
     {
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
         StarRuptureTerrainReadbackBindings::Submit(
@@ -1144,8 +1144,8 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Reads the immediate outer of a borrowed SDK UObject. */
-    Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::GetOuter(
-        void*, Services::Map::Terrain::Native::ObjectHandleBase object)
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::GetOuter(
+        void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object)
     {
         const auto* sdkObject = StarRuptureTerrainHandleAdapter::ToSdk(object);
         return StarRuptureTerrainHandleAdapter::ToHandle(sdkObject->Outer);
@@ -1153,7 +1153,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Checks the generated network-driver field used by the private-world admission guard. */
     bool StarRuptureTerrainNativeBindings::HasNetworkDriver(
-        void*, Services::Map::Terrain::Native::WorldHandle world)
+        void*, MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         const auto* sdkWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
         return sdkWorld->NetDriver;
@@ -1161,7 +1161,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Checks the generated demo-network-driver field used by the private-world admission guard. */
     bool StarRuptureTerrainNativeBindings::HasDemoNetworkDriver(
-        void*, Services::Map::Terrain::Native::WorldHandle world)
+        void*, MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         const auto* sdkWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
         return sdkWorld->DemoNetDriver;
@@ -1169,16 +1169,16 @@ namespace MiniMapTerrainSource::Host
 
     /** Checks the generated owning-game-instance field used by private-world validation. */
     bool StarRuptureTerrainNativeBindings::HasOwningGameInstance(
-        void*, Services::Map::Terrain::Native::WorldHandle world)
+        void*, MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         const auto* sdkWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
         return sdkWorld->OwningGameInstance;
     }
 
     /** Reads the world's persistent level as a borrowed opaque object. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::GetPersistentLevel(
-            void*, Services::Map::Terrain::Native::WorldHandle world)
+            void*, MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         const auto* sdkWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
         return StarRuptureTerrainHandleAdapter::ToHandle(
@@ -1186,9 +1186,9 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Reads a level's existing WorldSettings field without retaining it. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::GetWorldSettings(
-            void*, Services::Map::Terrain::Native::ObjectHandleBase level)
+            void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         auto* sdkLevel = static_cast<SDK::ULevel*>(StarRuptureTerrainHandleAdapter::ToSdk(level));
         return StarRuptureTerrainHandleAdapter::ToHandle(
@@ -1196,19 +1196,19 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Reads the world partition pointer already exposed by generated world settings. */
-    Services::Map::Terrain::Native::WorldPartitionHandle
+    MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle
         StarRuptureTerrainNativeBindings::GetWorldPartition(
-            void*, Services::Map::Terrain::Native::ObjectHandleBase settings)
+            void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase settings)
     {
         auto* sdkSettings = static_cast<SDK::AWorldSettings*>(StarRuptureTerrainHandleAdapter::ToSdk(settings));
         return StarRuptureTerrainHandleAdapter::ToHandle(sdkSettings->WorldPartition);
     }
 
     /** Queries the existing subsystem library with the supplied generated SDK class. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::GetWorldSubsystem(
-            void*, Services::Map::Terrain::Native::WorldHandle world,
-            Services::Map::Terrain::Native::ClassHandle subsystemClass)
+            void*, MiniMapLib::Services::Map::Terrain::Native::WorldHandle world,
+            MiniMapLib::Services::Map::Terrain::Native::ClassHandle subsystemClass)
     {
         auto* sdkWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
         auto* sdkClass = StarRuptureTerrainHandleAdapter::ToSdk(subsystemClass);
@@ -1218,7 +1218,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Returns the count from the world's existing registered streaming-level array. */
     std::int32_t StarRuptureTerrainNativeBindings::GetStreamingLevelCount(
-        void*, Services::Map::Terrain::Native::WorldHandle world)
+        void*, MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         const auto* sdkWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
         return sdkWorld->StreamingLevels.Num();
@@ -1226,7 +1226,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Returns the count from the world's existing streaming consideration array. */
     std::int32_t StarRuptureTerrainNativeBindings::GetConsiderationLevelCount(
-        void*, Services::Map::Terrain::Native::WorldHandle world)
+        void*, MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         const auto* sdkWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
         return sdkWorld->StreamingLevelsToConsider.StreamingLevels.Num();
@@ -1234,8 +1234,8 @@ namespace MiniMapTerrainSource::Host
 
     /** Enumerates every current world level in the generated array's original order. */
     bool StarRuptureTerrainNativeBindings::EnumerateWorldLevels(void*,
-        Services::Map::Terrain::Native::WorldHandle world,
-        Services::Map::Terrain::Native::WorldAccess::LevelVisitor visitor, void* visitorContext)
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world,
+        MiniMapLib::Services::Map::Terrain::Native::WorldAccess::LevelVisitor visitor, void* visitorContext)
     {
         const auto* sdkWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
         if (!sdkWorld || !visitor)
@@ -1243,16 +1243,16 @@ namespace MiniMapTerrainSource::Host
         for (auto* level : sdkWorld->Levels)
         {
             if (!visitor(visitorContext,
-                    Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(level)))
+                    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(level)))
                 return false;
         }
         return true;
     }
 
     /** Reads the owner of a borrowed generated actor component through its common base class. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::GetComponentOwner(
-            void*, Services::Map::Terrain::Native::ObjectHandleBase component)
+            void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component)
     {
         auto* sdkComponent = static_cast<SDK::UActorComponent*>(
             StarRuptureTerrainHandleAdapter::ToSdk(component));
@@ -1261,35 +1261,35 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Reads the partition's existing runtime-hash pointer without retaining it. */
-    Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::GetPartitionRuntimeHash(
-        void*, Services::Map::Terrain::Native::WorldPartitionHandle partition)
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::GetPartitionRuntimeHash(
+        void*, MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         const auto* sdkPartition = StarRuptureTerrainHandleAdapter::ToSdk(partition);
         return StarRuptureTerrainHandleAdapter::ToHandle(
             static_cast<SDK::UObject*>(sdkPartition->RuntimeHash));
     }
     /** Reads the world partition's existing streaming policy pointer. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::GetStreamingPolicy(
-            void*, Services::Map::Terrain::Native::WorldPartitionHandle partition)
+            void*, MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         const auto* sdkPartition = StarRuptureTerrainHandleAdapter::ToSdk(partition);
-        return Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(sdkPartition->StreamingPolicy);
+        return MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(sdkPartition->StreamingPolicy);
     }
 
     /** Reads the world partition's existing Data Layer manager pointer. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::GetDataLayerManager(
-            void*, Services::Map::Terrain::Native::WorldPartitionHandle partition)
+            void*, MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         const auto* sdkPartition = StarRuptureTerrainHandleAdapter::ToSdk(partition);
-        return Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(sdkPartition->DataLayerManager);
+        return MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(sdkPartition->DataLayerManager);
     }
 
     /** Copies native Data Layer names while the paired host owner holds the SDK array allocation. */
     bool StarRuptureTerrainNativeBindings::EnumerateDataLayers(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase manager,
-        std::vector<Services::Map::Terrain::Native::NativeDataLayerIdentity>& layers)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase manager,
+        std::vector<MiniMapLib::Services::Map::Terrain::Native::NativeDataLayerIdentity>& layers)
     {
         auto* sdkManager = static_cast<SDK::UDataLayerManager*>(
             StarRuptureTerrainHandleAdapter::ToSdk(manager));
@@ -1308,10 +1308,10 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Resolves the exact original asset package/name pair through the supplied private manager. */
-    Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::ResolveDataLayer(
-        void*, Services::Map::Terrain::Native::ObjectHandleBase manager,
-        Services::Map::Terrain::Native::NativeNameIdentity assetPackage,
-        Services::Map::Terrain::Native::NativeNameIdentity assetName)
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::ResolveDataLayer(
+        void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase manager,
+        MiniMapLib::Services::Map::Terrain::Native::NativeNameIdentity assetPackage,
+        MiniMapLib::Services::Map::Terrain::Native::NativeNameIdentity assetName)
     {
         auto* sdkManager = static_cast<SDK::UDataLayerManager*>(
             StarRuptureTerrainHandleAdapter::ToSdk(manager));
@@ -1336,8 +1336,8 @@ namespace MiniMapTerrainSource::Host
 
     /** Confirms the same manager still resolves this instance from its current asset. */
     bool StarRuptureTerrainNativeBindings::IsDataLayerInstanceManaged(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase manager,
-        Services::Map::Terrain::Native::ObjectHandleBase layer)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase manager,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase layer)
     {
         auto* sdkManager = static_cast<SDK::UDataLayerManager*>(
             StarRuptureTerrainHandleAdapter::ToSdk(manager));
@@ -1349,8 +1349,8 @@ namespace MiniMapTerrainSource::Host
 
     /** Preserves the existing runtime, owner class and private persistent-level predicates. */
     bool StarRuptureTerrainNativeBindings::IsPrivateRuntimeDataLayer(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase layer,
-        Services::Map::Terrain::Native::WorldHandle world)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase layer,
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         auto* sdkLayer = static_cast<SDK::UDataLayerInstance*>(
             StarRuptureTerrainHandleAdapter::ToSdk(layer));
@@ -1362,8 +1362,8 @@ namespace MiniMapTerrainSource::Host
 
     /** Applies the original non-recursive runtime state through the existing private manager. */
     void StarRuptureTerrainNativeBindings::SetDataLayerRuntimeState(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase manager,
-        Services::Map::Terrain::Native::ObjectHandleBase layer, std::uint8_t state, bool recursive)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase manager,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase layer, std::uint8_t state, bool recursive)
     {
         auto* sdkManager = static_cast<SDK::UDataLayerManager*>(
             StarRuptureTerrainHandleAdapter::ToSdk(manager));
@@ -1375,8 +1375,8 @@ namespace MiniMapTerrainSource::Host
 
     /** Observes the same effective runtime state used by existing readiness checks. */
     std::uint8_t StarRuptureTerrainNativeBindings::GetDataLayerEffectiveRuntimeState(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase manager,
-        Services::Map::Terrain::Native::ObjectHandleBase layer)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase manager,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase layer)
     {
         auto* sdkManager = static_cast<SDK::UDataLayerManager*>(
             StarRuptureTerrainHandleAdapter::ToSdk(manager));
@@ -1386,18 +1386,18 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Reads the world partition's existing external Data Layer manager pointer. */
-    Services::Map::Terrain::Native::ObjectHandleBase
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase
         StarRuptureTerrainNativeBindings::GetExternalDataLayerManager(
-            void*, Services::Map::Terrain::Native::WorldPartitionHandle partition)
+            void*, MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         const auto* sdkPartition = StarRuptureTerrainHandleAdapter::ToSdk(partition);
-        return Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(
+        return MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(
             sdkPartition->ExternalDataLayerManager);
     }
 
     /** Disables the source through its existing generated SDK API. */
     void StarRuptureTerrainNativeBindings::DisableStreamingSource(
-        void*, Services::Map::Terrain::Native::ObjectHandleBase source)
+        void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source)
     {
         static_cast<SDK::UWorldPartitionStreamingSourceComponent*>(
             StarRuptureTerrainHandleAdapter::ToSdk(source))->DisableStreamingSource();
@@ -1405,7 +1405,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Calls the same resolved native component-unregistration function after source disable. */
     void StarRuptureTerrainNativeBindings::UnregisterStreamingSource(
-        void*, Services::Map::Terrain::Native::ObjectHandleBase source)
+        void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source)
     {
         MiniMapNative::Get()->player.unregisterComponent(
             static_cast<SDK::UWorldPartitionStreamingSourceComponent*>(
@@ -1414,7 +1414,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Queries the existing native partition predicate for the same borrowed identity. */
     bool StarRuptureTerrainNativeBindings::IsPartitionInitialized(void*,
-        Services::Map::Terrain::Native::WorldPartitionHandle partition)
+        MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         return MiniMapNative::Get()->captureAdmission.isPartitionInitialized(
             StarRuptureTerrainHandleAdapter::ToSdk(partition));
@@ -1422,7 +1422,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Calls the existing native uninitialization entry without changing its ordering. */
     void StarRuptureTerrainNativeBindings::UninitializePartition(void*,
-        Services::Map::Terrain::Native::WorldPartitionHandle partition)
+        MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         MiniMapNative::Get()->captureAdmission.uninitializePartition(
             StarRuptureTerrainHandleAdapter::ToSdk(partition));
@@ -1430,7 +1430,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Queries the existing native streamability predicate for the same partition. */
     bool StarRuptureTerrainNativeBindings::CanStream(void*,
-        Services::Map::Terrain::Native::WorldPartitionHandle partition)
+        MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         return MiniMapNative::Get()->captureAdmission.canStream(
             StarRuptureTerrainHandleAdapter::ToSdk(partition));
@@ -1438,7 +1438,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Reads the SDK partition's original streaming eligibility field. */
     bool StarRuptureTerrainNativeBindings::IsPartitionStreamingEnabled(void*,
-        Services::Map::Terrain::Native::WorldPartitionHandle partition)
+        MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         const auto* sdkPartition = StarRuptureTerrainHandleAdapter::ToSdk(partition);
         return sdkPartition->bEnableStreaming;
@@ -1446,7 +1446,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Sets the same server streaming mode before world initialization. */
     void StarRuptureTerrainNativeBindings::EnablePartitionServerStreaming(void*,
-        Services::Map::Terrain::Native::WorldPartitionHandle partition)
+        MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         auto* sdkPartition = StarRuptureTerrainHandleAdapter::ToSdk(partition);
         sdkPartition->ServerStreamingMode = SDK::EWorldPartitionServerStreamingMode::Enabled;
@@ -1454,7 +1454,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Sets the same server streaming-out mode before world initialization. */
     void StarRuptureTerrainNativeBindings::EnablePartitionServerStreamingOut(void*,
-        Services::Map::Terrain::Native::WorldPartitionHandle partition)
+        MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         auto* sdkPartition = StarRuptureTerrainHandleAdapter::ToSdk(partition);
         sdkPartition->ServerStreamingOutMode = SDK::EWorldPartitionServerStreamingOutMode::Enabled;
@@ -1462,7 +1462,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Queries the existing native server-streaming mode. */
     bool StarRuptureTerrainNativeBindings::IsServerStreamingEnabled(void*,
-        Services::Map::Terrain::Native::WorldPartitionHandle partition)
+        MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         return MiniMapNative::Get()->captureAdmission.serverStreamingEnabled(
             StarRuptureTerrainHandleAdapter::ToSdk(partition));
@@ -1470,7 +1470,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Queries the existing native server-streaming-out mode. */
     bool StarRuptureTerrainNativeBindings::IsServerStreamingOutEnabled(void*,
-        Services::Map::Terrain::Native::WorldPartitionHandle partition)
+        MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
     {
         return MiniMapNative::Get()->captureAdmission.serverStreamingOutEnabled(
             StarRuptureTerrainHandleAdapter::ToSdk(partition));
@@ -1478,42 +1478,42 @@ namespace MiniMapTerrainSource::Host
 
     /** Adds one existing SDK object reference without changing its lifetime contract. */
     void StarRuptureTerrainNativeBindings::RetainObject(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase object)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object)
     {
         MiniMapNative::Get()->asset.retainObject(StarRuptureTerrainHandleAdapter::ToSdk(object));
     }
 
     /** Releases one reference acquired through the existing SDK object-retention API. */
     void StarRuptureTerrainNativeBindings::ReleaseObject(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase object)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object)
     {
         MiniMapNative::Get()->asset.releaseObject(StarRuptureTerrainHandleAdapter::ToSdk(object));
     }
 
     /** Preserves the existing resolved native game-world classification. */
     bool StarRuptureTerrainNativeBindings::IsGameWorld(void*,
-        Services::Map::Terrain::Native::WorldHandle world)
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         return MiniMapNative::Get()->captureAdmission.isGameWorld(StarRuptureTerrainHandleAdapter::ToSdk(world));
     }
 
     /** Preserves the existing resolved native preview-world classification. */
     bool StarRuptureTerrainNativeBindings::IsPreviewWorld(void*,
-        Services::Map::Terrain::Native::WorldHandle world)
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         return MiniMapNative::Get()->captureAdmission.isPreviewWorld(StarRuptureTerrainHandleAdapter::ToSdk(world));
     }
 
     /** Copies a package's current FName identity into the neutral Terrain contract. */
-    Services::Map::Terrain::Native::NativeNameIdentity StarRuptureTerrainNativeBindings::GetPackageName(
-        void*, Services::Map::Terrain::Native::PackageHandle package)
+    MiniMapLib::Services::Map::Terrain::Native::NativeNameIdentity StarRuptureTerrainNativeBindings::GetPackageName(
+        void*, MiniMapLib::Services::Map::Terrain::Native::PackageHandle package)
     {
         const auto* sdkPackage = StarRuptureTerrainHandleAdapter::ToSdk(package);
         return {sdkPackage->Name.ComparisonIndex, sdkPackage->Name.Number};
     }
     /** Returns the same borrowed package-associated world pointer from the current host binding. */
-    Services::Map::Terrain::Native::WorldHandle StarRuptureTerrainNativeBindings::FindWorldInPackage(void*,
-        Services::Map::Terrain::Native::PackageHandle package)
+    MiniMapLib::Services::Map::Terrain::Native::WorldHandle StarRuptureTerrainNativeBindings::FindWorldInPackage(void*,
+        MiniMapLib::Services::Map::Terrain::Native::PackageHandle package)
     {
         return StarRuptureTerrainHandleAdapter::ToHandle(
             MiniMapNative::Get()->captureAdmission.findWorldInPackage(
@@ -1522,7 +1522,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Preserves the existing native visibility-pending query. */
     bool StarRuptureTerrainNativeBindings::IsVisibilityPending(void*,
-        Services::Map::Terrain::Native::WorldHandle world)
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         return MiniMapNative::Get()->captureAdmission.visibilityPending(
             StarRuptureTerrainHandleAdapter::ToSdk(world));
@@ -1530,7 +1530,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Preserves the existing native end-of-frame pending-work query. */
     bool StarRuptureTerrainNativeBindings::HasEndOfFrameUpdates(void*,
-        Services::Map::Terrain::Native::WorldHandle world)
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         return MiniMapNative::Get()->captureAdmission.hasEndOfFrameUpdates(
             StarRuptureTerrainHandleAdapter::ToSdk(world));
@@ -1538,7 +1538,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Preserves the existing native forced-unload call and flag. */
     void StarRuptureTerrainNativeBindings::ForceUnload(void*,
-        Services::Map::Terrain::Native::WorldHandle world, bool force)
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world, bool force)
     {
         MiniMapNative::Get()->captureAdmission.forceUnload(
             StarRuptureTerrainHandleAdapter::ToSdk(world), force);
@@ -1546,7 +1546,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Preserves the existing native end-of-frame submission. */
     void StarRuptureTerrainNativeBindings::SendEndOfFrame(void*,
-        Services::Map::Terrain::Native::WorldHandle world)
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
         MiniMapNative::Get()->captureAdmission.sendEndOfFrame(
             StarRuptureTerrainHandleAdapter::ToSdk(world));
@@ -1554,7 +1554,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Invokes the existing native world cleanup entry with the caller's unchanged arguments. */
     void StarRuptureTerrainNativeBindings::CleanupPrivateWorld(void*,
-        Services::Map::Terrain::Native::WorldHandle world, bool cleanupObjects,
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world, bool cleanupObjects,
         bool cleanupComponents, std::int32_t finalArgument)
     {
         MiniMapNative::Get()->world.cleanupWorld(
@@ -1604,15 +1604,15 @@ namespace MiniMapTerrainSource::Host
     }
 
     /** Preserves both missing-binding and active exit-purge observations. */
-    Services::Map::Terrain::Native::RuntimeStateAccess::ExitPurgeState
+    MiniMapLib::Services::Map::Terrain::Native::RuntimeStateAccess::ExitPurgeState
         StarRuptureTerrainNativeBindings::GetExitPurgeState(void*)
     {
         const auto* api = MiniMapNative::Get();
         if (!api->asset.exitPurge)
-            return Services::Map::Terrain::Native::RuntimeStateAccess::ExitPurgeState::BindingUnavailable;
+            return MiniMapLib::Services::Map::Terrain::Native::RuntimeStateAccess::ExitPurgeState::BindingUnavailable;
         return *api->asset.exitPurge
-            ? Services::Map::Terrain::Native::RuntimeStateAccess::ExitPurgeState::Active
-            : Services::Map::Terrain::Native::RuntimeStateAccess::ExitPurgeState::Inactive;
+            ? MiniMapLib::Services::Map::Terrain::Native::RuntimeStateAccess::ExitPurgeState::Active
+            : MiniMapLib::Services::Map::Terrain::Native::RuntimeStateAccess::ExitPurgeState::Inactive;
     }
 
     /** Reports the first unavailable mandatory NativeApi operation required by session admission. */
@@ -1743,7 +1743,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Preserves the original single API lookup and game-thread/GC admission order. */
     bool StarRuptureTerrainNativeBindings::CanObserveStreamingWorld(void*,
-        Services::Map::Terrain::Native::WorldHandle)
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle)
     {
         const auto* api = MiniMapNative::Get();
         return api && api->player.isGameThread() && !api->world.isGarbageCollectingAndLocking();
@@ -1751,8 +1751,8 @@ namespace MiniMapTerrainSource::Host
 
     /** Enumerates registered streams first, followed by the world's consideration list when requested. */
     bool StarRuptureTerrainNativeBindings::EnumerateStreamingLevels(void*,
-        Services::Map::Terrain::Native::WorldHandle world, bool considerationList,
-        Services::Map::Terrain::Native::WorldStreamingAccess::Visitor visitor, void* visitorContext)
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle world, bool considerationList,
+        MiniMapLib::Services::Map::Terrain::Native::WorldStreamingAccess::Visitor visitor, void* visitorContext)
     {
         const auto* nativeWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
         if (!nativeWorld || !visitor)
@@ -1763,7 +1763,7 @@ namespace MiniMapTerrainSource::Host
         for (auto* level : levels)
         {
             if (!visitor(visitorContext,
-                Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(level)))
+                MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(level)))
                 return false;
         }
         return true;
@@ -1771,49 +1771,49 @@ namespace MiniMapTerrainSource::Host
 
     /** Uses the existing verified getter and copies only SDK field observations into neutral handles. */
     bool StarRuptureTerrainNativeBindings::ObserveLevelStreaming(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase level,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level,
         std::vector<std::int32_t>& requestIds)
     {
         auto* nativeLevel = static_cast<SDK::ULevelStreaming*>(level.GetOpaque());
-        return Services::Map::Terrain::Capture::LevelStreamingRequests::Observe(nativeLevel, requestIds);
+        return MiniMap::Adapters::Terrain::Capture::LevelStreamingRequests::Observe(nativeLevel, requestIds);
     }
 
     /** Reads the native outer pointer before any session owner retention or streaming getter call. */
-    Services::Map::Terrain::Native::WorldHandle StarRuptureTerrainNativeBindings::GetStreamingOuterWorld(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase level)
+    MiniMapLib::Services::Map::Terrain::Native::WorldHandle StarRuptureTerrainNativeBindings::GetStreamingOuterWorld(void*,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         auto* nativeLevel = static_cast<SDK::ULevelStreaming*>(level.GetOpaque());
-        return Services::Map::Terrain::Native::WorldHandle::FromOpaque(nativeLevel->Outer);
+        return MiniMapLib::Services::Map::Terrain::Native::WorldHandle::FromOpaque(nativeLevel->Outer);
     }
 
     /** Reads the loaded level at the original session retention point. */
-    Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::GetLoadedLevel(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase level)
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::GetLoadedLevel(void*,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         auto* nativeLevel = static_cast<SDK::ULevelStreaming*>(level.GetOpaque());
-        return Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(nativeLevel->LoadedLevel);
+        return MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(nativeLevel->LoadedLevel);
     }
 
     /** Reads the pending-unload level after the loaded level reference is retained. */
-    Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::GetPendingUnloadLevel(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase level)
+    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::GetPendingUnloadLevel(void*,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         auto* nativeLevel = static_cast<SDK::ULevelStreaming*>(level.GetOpaque());
-        return Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(nativeLevel->PendingUnloadLevel);
+        return MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(nativeLevel->PendingUnloadLevel);
     }
 
     /** Reads the owning world for one already-retained level object. */
-    Services::Map::Terrain::Native::WorldHandle StarRuptureTerrainNativeBindings::GetLevelOwningWorld(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase level)
+    MiniMapLib::Services::Map::Terrain::Native::WorldHandle StarRuptureTerrainNativeBindings::GetLevelOwningWorld(void*,
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         auto* nativeLevel = static_cast<SDK::ULevel*>(level.GetOpaque());
         return StarRuptureTerrainHandleAdapter::ToHandle(nativeLevel->OwningWorld);
     }
 
     /** Copies the generated source package identity used by exact required-cell matching. */
-    Services::Map::Terrain::Native::NativeNameIdentity
+    MiniMapLib::Services::Map::Terrain::Native::NativeNameIdentity
         StarRuptureTerrainNativeBindings::GetPackageNameToLoad(void*,
-            Services::Map::Terrain::Native::ObjectHandleBase level)
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         auto* sdkLevel = static_cast<SDK::ULevelStreaming*>(level.GetOpaque());
         return {sdkLevel->PackageNameToLoad.ComparisonIndex, sdkLevel->PackageNameToLoad.Number};
@@ -1821,21 +1821,21 @@ namespace MiniMapTerrainSource::Host
 
     /** Reads the existing SDK loaded-state predicate. */
     bool StarRuptureTerrainNativeBindings::IsStreamingLevelLoaded(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase level)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         return static_cast<SDK::ULevelStreaming*>(level.GetOpaque())->IsLevelLoaded();
     }
 
     /** Reads the existing SDK visible-state predicate. */
     bool StarRuptureTerrainNativeBindings::IsStreamingLevelVisible(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase level)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         return static_cast<SDK::ULevelStreaming*>(level.GetOpaque())->IsLevelVisible();
     }
 
     /** Reads the genuine UE transition state only during the explicit unloaded check. */
     bool StarRuptureTerrainNativeBindings::IsStreamingStatePending(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase level)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         auto* nativeLevel = static_cast<SDK::ULevelStreaming*>(level.GetOpaque());
         return nativeLevel->IsStreamingStatePending();
@@ -1843,7 +1843,7 @@ namespace MiniMapTerrainSource::Host
 
     /** Preserves the original level setter order used during private retirement. */
     void StarRuptureTerrainNativeBindings::RequestLevelUnload(void*,
-        Services::Map::Terrain::Native::ObjectHandleBase level)
+        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         auto* nativeLevel = static_cast<SDK::ULevelStreaming*>(level.GetOpaque());
         nativeLevel->SetShouldBeVisible(false);

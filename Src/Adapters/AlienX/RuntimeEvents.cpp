@@ -72,11 +72,11 @@ namespace MiniMap::Adapters::AlienX
         }
     }
 
-    S::RegistrationReceipt<S::Registration> RuntimeEvents::OnTick(S::TickFn fn, void* user)
+    MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration> RuntimeEvents::OnTick(S::TickFn fn, void* user)
     { return Register(Kind::Tick, fn, nullptr, nullptr, user); }
-    S::RegistrationReceipt<S::Registration> RuntimeEvents::OnEngineShutdown(S::NotifyFn fn, void* user)
+    MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration> RuntimeEvents::OnEngineShutdown(S::NotifyFn fn, void* user)
     { return Register(Kind::Shutdown, nullptr, nullptr, fn, user); }
-    S::RegistrationReceipt<S::Registration> RuntimeEvents::OnWorld(S::WorldPhase phase, S::WorldFn fn, void* user)
+    MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration> RuntimeEvents::OnWorld(S::WorldPhase phase, S::WorldFn fn, void* user)
     {
         Kind kind;
         switch (phase)
@@ -85,17 +85,17 @@ namespace MiniMap::Adapters::AlienX
         case S::WorldPhase::ExperienceReady: kind = Kind::Experience; break;
         case S::WorldPhase::BeforeEnd: kind = Kind::Before; break;
         case S::WorldPhase::AfterEnd: kind = Kind::After; break;
-        default: return {{}, S::Acceptance::Rejected, {S::Error::InvalidArgument, {}}};
+        default: return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::InvalidArgument, {}}};
         }
         return Register(kind, nullptr, fn, nullptr, user);
     }
 
-    S::RegistrationReceipt<S::Registration> RuntimeEvents::Register(
+    MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration> RuntimeEvents::Register(
         Kind kind, S::TickFn tick, S::WorldFn world, S::NotifyFn notify, void* user)
     {
         if (!tick && !world && !notify)
-            return {{}, S::Acceptance::Rejected, {S::Error::InvalidArgument, {}}};
-        if (!Available(kind)) return {{}, S::Acceptance::Rejected, {S::Error::Unavailable, {}}};
+            return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::InvalidArgument, {}}};
+        if (!Available(kind)) return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Unavailable, {}}};
         Entry* entry;
         try
         {
@@ -110,60 +110,60 @@ namespace MiniMap::Adapters::AlienX
                     if (Ticks[slot] && Ticks[slot]->Tick == tick && Ticks[slot]->User == user) break;
                 if (slot == Ticks.size())
                     for (slot = 0; slot < Ticks.size() && Ticks[slot]; ++slot) {}
-                if (slot == Ticks.size()) return {{}, S::Acceptance::Rejected, {S::Error::Capacity, {}}};
+                if (slot == Ticks.size()) return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Capacity, {}}};
                 current = &Ticks[slot];
             }
             else current = &Notifications[std::size_t(kind) - 1];
             if (*current && ((*current)->Admitting || (*current)->InFlight ||
-                (*current)->Registry != S::RegistryRemoval::RequestReturned))
-                return {{}, S::Acceptance::Rejected, {S::Error::OwnershipUncertain, {}}};
-            if (!NextToken) return {{}, S::Acceptance::Rejected, {S::Error::Capacity, {}}};
+                (*current)->Registry != MiniMapLib::Services::RegistryRemoval::RequestReturned))
+                return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::OwnershipUncertain, {}}};
+            if (!NextToken) return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Capacity, {}}};
             Entries.push_back({{NextToken}, kind, slot, tick, world, notify, user});
             ++NextToken;
             *current = entry = &Entries.back(); // Complete before possible inline replay.
         }
-        catch (...) { return {{}, S::Acceptance::Rejected, {S::Error::BackendFailure, {}}}; }
+        catch (...) { return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::BackendFailure, {}}}; }
         try
         {
             Submit(*entry, false); // No adapter lock across host or core execution.
-            return {entry->Token, S::Acceptance::AcceptedUnverified, {}};
+            return {entry->Token, MiniMapLib::Services::Acceptance::AcceptedUnverified, {}};
         }
         catch (...)
         {
             std::lock_guard lock(Mutex);
             entry->Admitting = false;
-            entry->Registry = S::RegistryRemoval::Unknown;
-            return {entry->Token, S::Acceptance::BackendUnknown, {S::Error::BackendFailure, {}}};
+            entry->Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
+            return {entry->Token, MiniMapLib::Services::Acceptance::BackendUnknown, {MiniMapLib::Services::Error::BackendFailure, {}}};
         }
     }
 
-    S::Removal RuntimeEvents::Remove(S::Registration token)
+    MiniMapLib::Services::Removal RuntimeEvents::Remove(MiniMapLib::Services::Registration token)
     {
         Entry* entry = nullptr;
         {
             std::unique_lock lock(Mutex);
-            if (!token.id) return {true, S::RegistryRemoval::NotRequested, S::CoreDrain::Quiescent, {}};
+            if (!token.id) return {true, MiniMapLib::Services::RegistryRemoval::NotRequested, MiniMapLib::Services::CoreDrain::Quiescent, {}};
             for (auto& candidate : Entries) if (candidate.Token.id == token.id) { entry = &candidate; break; }
-            if (!entry) return {false, S::RegistryRemoval::NotRequested, S::CoreDrain::Unknown, {S::Error::InvalidArgument, {}}};
+            if (!entry) return {false, MiniMapLib::Services::RegistryRemoval::NotRequested, MiniMapLib::Services::CoreDrain::Unknown, {MiniMapLib::Services::Error::InvalidArgument, {}}};
             entry->Admitting = false;
             if (entry->DetachRequested)
             {
                 if (!EnteredOnThisThread(*entry))
                     Drained.wait(lock, [&] { return entry->InFlight == 0; });
-                return {true, entry->Registry, entry->InFlight ? S::CoreDrain::Pending : S::CoreDrain::Quiescent, {entry->RemovalError, {}}};
+                return {true, entry->Registry, entry->InFlight ? MiniMapLib::Services::CoreDrain::Pending : MiniMapLib::Services::CoreDrain::Quiescent, {entry->RemovalError, {}}};
             }
             entry->DetachRequested = true;
-            entry->Registry = S::RegistryRemoval::Unknown;
-            entry->RemovalError = S::Error::OwnershipUncertain;
+            entry->Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
+            entry->RemovalError = MiniMapLib::Services::Error::OwnershipUncertain;
         }
-        auto registry = S::RegistryRemoval::Unknown;
-        auto error = S::Error::None;
+        auto registry = MiniMapLib::Services::RegistryRemoval::Unknown;
+        auto error = MiniMapLib::Services::Error::None;
         try
         {
-            if (Available(entry->Type)) { Submit(*entry, true); registry = S::RegistryRemoval::RequestReturned; }
-            else error = S::Error::Unavailable;
+            if (Available(entry->Type)) { Submit(*entry, true); registry = MiniMapLib::Services::RegistryRemoval::RequestReturned; }
+            else error = MiniMapLib::Services::Error::Unavailable;
         }
-        catch (...) { error = S::Error::BackendFailure; }
+        catch (...) { error = MiniMapLib::Services::Error::BackendFailure; }
         std::unique_lock lock(Mutex);
         entry->Registry = registry;
         entry->RemovalError = error;
@@ -172,7 +172,7 @@ namespace MiniMap::Adapters::AlienX
         // Pending instead. This drains core bodies, not host thunks/DLL code.
         if (!EnteredOnThisThread(*entry))
             Drained.wait(lock, [&] { return entry->InFlight == 0; });
-        return {true, registry, entry->InFlight ? S::CoreDrain::Pending : S::CoreDrain::Quiescent, {error, {}}};
+        return {true, registry, entry->InFlight ? MiniMapLib::Services::CoreDrain::Pending : MiniMapLib::Services::CoreDrain::Quiescent, {error, {}}};
     }
 
     void RuntimeEvents::Dispatch(Kind kind, std::size_t slot, float delta, SDK::UWorld* world, const char* name) noexcept

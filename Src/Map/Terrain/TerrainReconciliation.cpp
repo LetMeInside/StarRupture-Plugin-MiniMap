@@ -1,4 +1,4 @@
-﻿// Preserves registered-image demand, acquisition and resident rendering; ordinary native terrain uses the service route.
+// Preserves registered-image demand, acquisition and resident rendering; ordinary native terrain uses the service route.
 #include "TerrainReconciliation.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "TerrainReconciliationState.h"
@@ -86,7 +86,7 @@ namespace MiniMapTerrainSource
         return false;
     }
 
-    MiniMap::Services::Texture TerrainReconciliation::FindExistingTexture(
+    MiniMapLib::Services::Texture TerrainReconciliation::FindExistingTexture(
         const std::vector<LoadedChunk>& chunks, const ChunkIdentity& identity)
     {
         for (const auto& chunk : chunks)
@@ -94,7 +94,7 @@ namespace MiniMapTerrainSource
         return {};
     }
 
-    MiniMap::Services::Texture TerrainReconciliation::AcquireChunkTexture(const SourceTile& tile,
+    MiniMapLib::Services::Texture TerrainReconciliation::AcquireChunkTexture(const SourceTile& tile,
         const ChunkIdentity& identity, int globalChunkX, int globalChunkY)
     {
         if (!tile.RegisteredImage) return {};
@@ -106,7 +106,7 @@ namespace MiniMapTerrainSource
                 if (!SameIdentity(existing->Descriptor.Identity, identity)) continue;
                 if (existing->State != ResidentState::Ready) return {};
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Reuse);
+                MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::Reuse);
 #endif
                 return existing->Descriptor.Texture;
             }
@@ -118,10 +118,10 @@ namespace MiniMapTerrainSource
             g_residentChunks.push_back(std::move(prepared));
         }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Attempts);
+        MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::Attempts);
 #endif
         bool ownershipUncertain = false;
-        MiniMap::Services::Texture texture{};
+        MiniMapLib::Services::Texture texture{};
         try
         {
             texture = TerrainChunkAcquisition::Load(tile, identity.ChunkX, identity.ChunkY,
@@ -160,7 +160,7 @@ namespace MiniMapTerrainSource
             resident->Descriptor.Texture = texture;
             resident->State = ResidentState::Ready;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::New);
+            MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::New);
 #endif
             return texture;
         }
@@ -203,7 +203,7 @@ namespace MiniMapTerrainSource
     bool TerrainReconciliation::Reconcile(const MiniMapMap::PresentationSample& sample, uint64_t revision)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Batch profile;
+        MiniMapLib::TerrainProfile::Batch profile;
 #endif
         Work work;
         if (!Capture(work, sample, revision)) return false;
@@ -249,7 +249,7 @@ namespace MiniMapTerrainSource
         auto texture = FindExistingTexture(work.Residents, identity);
         if (texture.id == 0) texture = AcquireChunkTexture(tile, identity, x, y);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        else MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Reuse);
+        else MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::Reuse);
 #endif
         if (texture.id == 0) return;
         LoadedChunk chunk;
@@ -281,11 +281,11 @@ namespace MiniMapTerrainSource
         resident.Descriptor.Texture = {};
         const auto release = textures->Release(resident.Owner);
         const auto& identity = resident.Descriptor.Identity;
-        if ((release == MiniMap::Services::ReleaseState::Returned ||
-            release == MiniMap::Services::ReleaseState::Empty) && !resident.Owner.HasRecord())
+        if ((release == MiniMapLib::Services::ReleaseState::Returned ||
+            release == MiniMapLib::Services::ReleaseState::Empty) && !resident.Owner.HasRecord())
         {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Retired);
+            MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::Retired);
             LOG_INFO("MiniMap: terrain: retired R%d grid=(%d, %d) chunk=(%d, %d) at render generation %llu",
                 identity.RadiationLevel, identity.GridX, identity.GridY, identity.ChunkX, identity.ChunkY,
                 static_cast<unsigned long long>(g_renderGeneration));
@@ -322,7 +322,7 @@ namespace MiniMapTerrainSource
         }
         {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::Retirement);
+            MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::Retirement);
 #endif
             ScheduleRetirement(work.Next);
             RetireInactive();
@@ -342,7 +342,7 @@ namespace MiniMapTerrainSource
     void TerrainReconciliation::RetireRegisteredChunks()
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        std::optional<MiniMapTerrainProfile::Batch> profile;
+        std::optional<MiniMapLib::TerrainProfile::Batch> profile;
 #endif
         std::lock_guard lock(g_renderMutex);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -386,7 +386,7 @@ namespace MiniMapTerrainSource
         return {{{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}}};
     }
 
-    void TerrainReconciliation::DrawChunk(MiniMap::Services::ICanvas& canvas,
+    void TerrainReconciliation::DrawChunk(MiniMapLib::Services::ICanvas& canvas,
         const MiniMapMap::Transform& transform, const LoadedChunk& chunk)
     {
         if (chunk.Texture.id == 0) return;
@@ -394,18 +394,18 @@ namespace MiniMapTerrainSource
         std::array<MiniMapMap::ScreenPoint, 4> screen{};
         for (size_t corner = 0; corner < corners.size(); ++corner)
             if (!transform.WorldToScreen(corners[corner].X, corners[corner].Y, screen[corner])) return;
-        canvas.ImageQuad(MiniMap::Services::DrawLayer::Window, chunk.Texture,
+        canvas.ImageQuad(MiniMapLib::Services::DrawLayer::Window, chunk.Texture,
             {{{screen[0].X, screen[0].Y}, {screen[1].X, screen[1].Y},
                 {screen[2].X, screen[2].Y}, {screen[3].X, screen[3].Y}}},
             {{{0.0f, 0.0f}, {chunk.UVMaxX, 0.0f},
                 {chunk.UVMaxX, chunk.UVMaxY}, {0.0f, chunk.UVMaxY}}}, 0xFFFFFFFFu);
     }
 
-    void TerrainReconciliation::DrawLoadedChunks(MiniMap::Services::ICanvas& canvas,
+    void TerrainReconciliation::DrawLoadedChunks(MiniMapLib::Services::ICanvas& canvas,
         const MiniMapMap::Transform& transform, float x, float y, float width, float height)
     {
         if (g_loadedChunks.empty()) return;
-        const auto layer = MiniMap::Services::DrawLayer::Window;
+        const auto layer = MiniMapLib::Services::DrawLayer::Window;
         canvas.PushClip(layer, {x, y}, {x + width, y + height}, true);
         for (const auto& chunk : g_loadedChunks) DrawChunk(canvas, transform, chunk);
         canvas.PopClip(layer);

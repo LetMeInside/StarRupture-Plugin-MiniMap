@@ -19,10 +19,10 @@ extern std::uint32_t GNumExplicitGPUsForRendering;
 namespace MiniMapBuildingMapNative::Host
 {
     /** Publishes every Building readback operation against the renderer's same borrowed NativeApi context. */
-    Services::Map::Buildings::Capture::BuildingSpriteReadbackBindings
+    MiniMapLib::Services::Map::Buildings::Capture::BuildingSpriteReadbackBindings
         StarRuptureBuildingSpriteReadbackBindings::Create(void* context)
     {
-        Services::Map::Buildings::Capture::BuildingSpriteReadbackBindings bindings{};
+        MiniMapLib::Services::Map::Buildings::Capture::BuildingSpriteReadbackBindings bindings{};
         if (context == nullptr || !IsAvailable(context))
         {
             return bindings;
@@ -151,7 +151,7 @@ namespace MiniMapBuildingMapNative::Host
     /** Moves owner retention into the actual native callable until callable destruction. */
     void StarRuptureBuildingSpriteReadbackBindings::SubmitRenderCommand(void* context,
         const wchar_t* name, std::uint32_t& commandSpec, std::shared_ptr<void> owner,
-        Services::Map::Buildings::Capture::BuildingSpriteReadbackBindings::RenderCommand command)
+        MiniMapLib::Services::Map::Buildings::Capture::BuildingSpriteReadbackBindings::RenderCommand command)
     {
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
         api->texture.submitRenderCommand(api->texture.renderCommandPipe, name, commandSpec,

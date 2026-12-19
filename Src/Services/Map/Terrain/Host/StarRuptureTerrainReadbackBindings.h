@@ -32,7 +32,7 @@ namespace MiniMapTerrainSource::Host
         /** Submits the existing library callback through the native render-command queue. */
         static void Submit(void* function, void* commandPipe, const wchar_t* name,
             std::uint32_t& commandSpec, std::shared_ptr<void> owner,
-            Services::Map::Terrain::Native::TerrainReadbackAccess::RenderCommand command);
+            MiniMapLib::Services::Map::Terrain::Native::TerrainReadbackAccess::RenderCommand command);
 
     private:
         /** This adapter groups stateless native invocations and has no instances. */

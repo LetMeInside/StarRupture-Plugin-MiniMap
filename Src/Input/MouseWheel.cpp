@@ -26,7 +26,7 @@ namespace
     uint64_t g_configRevision = 0;
     std::atomic<int32_t> g_pendingRawWheelDelta = 0;
     bool g_registered = false;
-    S::Registration g_wheelRegistration{};
+    MiniMapLib::Services::Registration g_wheelRegistration{};
 
     // Called only with g_inputMutex. These accessors read atomics, not Config.
     bool AcceptingZoom()
@@ -77,7 +77,7 @@ namespace MiniMapMouseWheel
         Configure(settings.Enabled, settings.Modifier, settings.Revision);
         const auto receipt = S::TryInput()->OnWheel(&OnMouseWheel, nullptr);
         g_wheelRegistration = receipt.token;
-        if (receipt.acceptance == S::Acceptance::Rejected || receipt.acceptance == S::Acceptance::BackendUnknown)
+        if (receipt.acceptance == MiniMapLib::Services::Acceptance::Rejected || receipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
         {
             Shutdown();
             return false;

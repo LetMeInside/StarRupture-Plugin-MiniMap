@@ -45,9 +45,9 @@ namespace MiniMap::BuildingAcquisition
             Status ConfigReferenceStatus = Status::Unknown;
             Status InteriorStatus = Status::Unknown;
             bool InteriorOnly = false;
-            ::Services::Map::Buildings::SplineProfileAcquisitionStatus SplineProfileStatus =
-                ::Services::Map::Buildings::SplineProfileAcquisitionStatus::Unknown;
-            std::shared_ptr<const ::Services::Map::Buildings::SplineProfileSet> SplineProfiles;
+            ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus SplineProfileStatus =
+                ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Unknown;
+            std::shared_ptr<const ::MiniMapLib::Services::Map::Buildings::SplineProfileSet> SplineProfiles;
             /** Compares copied values to avoid publishing unchanged retry results. */
             bool operator==(const Definition& other) const
             {
@@ -71,8 +71,8 @@ namespace MiniMap::BuildingAcquisition
             bool operator==(const SplinePoint& other) const noexcept
             {
                 return Index == other.Index &&
-                    ::Services::Map::Buildings::SourceContentPrecision::Equal(Position, other.Position) &&
-                    ::Services::Map::Buildings::SourceContentPrecision::Equal(Tangent, other.Tangent);
+                    ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(Position, other.Position) &&
+                    ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(Tangent, other.Tangent);
             }
         };
 
@@ -87,7 +87,7 @@ namespace MiniMap::BuildingAcquisition
             /** Compares original channel data without numerical preparation. */
             bool operator==(const CurvePoint& other) const noexcept
             {
-                return ::Services::Map::Buildings::SourceContentPrecision::Equal(Key, other.Key) &&
+                return ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(Key, other.Key) &&
                     EqualValue(ValueAtKey, other.ValueAtKey) &&
                     EqualValue(ArriveTangent, other.ArriveTangent) &&
                     EqualValue(LeaveTangent, other.LeaveTangent) && Mode == other.Mode;
@@ -97,7 +97,7 @@ namespace MiniMap::BuildingAcquisition
             /** Compares one scalar channel value at source-content precision. */
             static bool EqualValue(double first, double second) noexcept
             {
-                return ::Services::Map::Buildings::SourceContentPrecision::Equal(first, second);
+                return ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(first, second);
             }
 
             /** Compares an ordered authored channel array at source-content precision. */
@@ -105,7 +105,7 @@ namespace MiniMap::BuildingAcquisition
             static bool EqualValue(const std::array<double, Size>& first,
                 const std::array<double, Size>& second) noexcept
             {
-                return ::Services::Map::Buildings::SourceContentPrecision::Equal(first, second);
+                return ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(first, second);
             }
         };
 
@@ -119,7 +119,7 @@ namespace MiniMap::BuildingAcquisition
             bool operator==(const Curve& other) const noexcept
             {
                 if (IsLooped != other.IsLooped || Points.size() != other.Points.size() ||
-                    !::Services::Map::Buildings::SourceContentPrecision::Equal(LoopKeyOffset, other.LoopKeyOffset))
+                    !::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(LoopKeyOffset, other.LoopKeyOffset))
                 {
                     return false;
                 }
@@ -148,10 +148,10 @@ namespace MiniMap::BuildingAcquisition
             {
                 return Points == other.Points && NativePointCount == other.NativePointCount &&
                     ValueStatus == other.ValueStatus &&
-                    ::Services::Map::Buildings::SourceContentPrecision::Equal(LocationWS, other.LocationWS) &&
-                    ::Services::Map::Buildings::SourceContentPrecision::Equal(
+                    ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(LocationWS, other.LocationWS) &&
+                    ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(
                         RotationDegreesWS, other.RotationDegreesWS) &&
-                    ::Services::Map::Buildings::SourceContentPrecision::Equal(RecordedLength, other.RecordedLength);
+                    ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(RecordedLength, other.RecordedLength);
             }
         };
 
@@ -215,12 +215,12 @@ namespace MiniMap::BuildingAcquisition
                     DefinitionStatus == other.DefinitionStatus && TransformStatus == other.TransformStatus &&
                     SplineClassificationStatus == other.SplineClassificationStatus && SplineStatus == other.SplineStatus &&
                     HasSpline == other.HasSpline && Complete == other.Complete &&
-                    ::Services::Map::Buildings::SourceContentPrecision::Equal(ResolvedReach, other.ResolvedReach) &&
-                    ::Services::Map::Buildings::SourceContentPrecision::Equal(Position, other.Position) &&
+                    ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(ResolvedReach, other.ResolvedReach) &&
+                    ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(Position, other.Position) &&
                     (TransformStatus == Status::Ready
-                        ? ::Services::Map::Buildings::SourceContentPrecision::EqualQuaternion(Rotation, other.Rotation)
-                        : ::Services::Map::Buildings::SourceContentPrecision::Equal(Rotation, other.Rotation)) &&
-                    ::Services::Map::Buildings::SourceContentPrecision::Equal(SignedScale, other.SignedScale) &&
+                        ? ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::EqualQuaternion(Rotation, other.Rotation)
+                        : ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(Rotation, other.Rotation)) &&
+                    ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(SignedScale, other.SignedScale) &&
                     definitionsMatch && splinesMatch;
             }
         };

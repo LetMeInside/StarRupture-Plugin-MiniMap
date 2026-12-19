@@ -163,9 +163,9 @@ BuildingMapABIResult BUILDING_MAP_ABI_CALL MiniMap_GetBuildingMapServiceABI(
 #endif
 
 #if defined(__cplusplus) && defined(MINIMAP_EXPORTS) && defined(MODLOADER_CLIENT_BUILD)
-namespace Services::Map::Buildings { class BuildingMapService; }
+namespace MiniMapLib::Services::Map::Buildings { class BuildingMapService; }
 
-namespace Services::Map::Buildings
+namespace MiniMapLib::Services::Map::Buildings
 {
     /** Owns the single external collector/viewport association inside MiniMap.
      * Plugin lifecycle wiring binds/unbinds the borrowed service and ends sessions before
@@ -175,7 +175,7 @@ namespace Services::Map::Buildings
     {
     public:
         /** Binds the plugin-owned service after successful initialization; does not allocate resources. */
-        static void BindService(::Services::Map::Buildings::BuildingMapService& service) noexcept;
+        static void BindService(::MiniMapLib::Services::Map::Buildings::BuildingMapService& service) noexcept;
         /** Invalidates handles and closes viewport before collector shutdown; false retains failed cleanup for retry. */
         static bool EndGameSession() noexcept;
         /** Stops admission before provider-local cleanup; never calls consumer code. */

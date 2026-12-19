@@ -11,7 +11,7 @@ namespace MiniMapTerrainSource::Host
     {
     public:
         /** Creates one inert request carrier; the caller owns its lifetime through native retirement. */
-        static std::unique_ptr<Services::Map::Terrain::Native::IPackageLoadRequest> Create();
+        static std::unique_ptr<MiniMapLib::Services::Map::Terrain::Native::IPackageLoadRequest> Create();
     };
 }
 #endif

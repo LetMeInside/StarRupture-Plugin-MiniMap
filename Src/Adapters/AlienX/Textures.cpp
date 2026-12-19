@@ -28,7 +28,7 @@ namespace MiniMap::Adapters::AlienX
             try { return api && api->player.isGameThread && api->player.isGameThread(); }
             catch (...) { return false; }
         }
-        bool ValidSize(S::TextureSize size) noexcept
+        bool ValidSize(MiniMapLib::Services::TextureSize size) noexcept
         {
             return size.width && size.height && size.width <= std::uint32_t((std::numeric_limits<int>::max)()) &&
                 size.height <= std::uint32_t((std::numeric_limits<int>::max)());
@@ -147,18 +147,18 @@ namespace MiniMap::Adapters::AlienX
         return true;
     }
 
-    S::FreeSlots Textures::ObserveFreeSlots() noexcept
+    MiniMapLib::Services::FreeSlots Textures::ObserveFreeSlots() noexcept
     {
         Operation operation(*this, Kind::Acquire);
-        if (!operation.Admitted) return {{S::Error::Unavailable, {}}, 0};
-        if (!GameThread()) return {{S::Error::WrongThread, {}}, 0};
+        if (!operation.Admitted) return {{MiniMapLib::Services::Error::Unavailable, {}}, 0};
+        if (!GameThread()) return {{MiniMapLib::Services::Error::WrongThread, {}}, 0};
         try
         {
             const auto count = operation.Functions.slots();
-            if (count < 0) return {{S::Error::BackendFailure, {}}, 0};
+            if (count < 0) return {{MiniMapLib::Services::Error::BackendFailure, {}}, 0};
             return {{}, std::uint32_t(count)};
         }
-        catch (...) { return {{S::Error::BackendFailure, {}}, 0}; }
+        catch (...) { return {{MiniMapLib::Services::Error::BackendFailure, {}}, 0}; }
     }
 
     Textures::Record* Textures::Find(std::uint64_t id) noexcept
@@ -167,40 +167,40 @@ namespace MiniMap::Adapters::AlienX
         return nullptr;
     }
 
-    S::UploadState Textures::UploadRGBA(std::span<const std::uint8_t> rgba, S::TextureSize size,
-        const S::TextureRequest& request, S::OwnedTexture& output) noexcept
+    MiniMapLib::Services::UploadState Textures::UploadRGBA(std::span<const std::uint8_t> rgba, MiniMapLib::Services::TextureSize size,
+        const MiniMapLib::Services::TextureRequest& request, MiniMapLib::Services::OwnedTexture& output) noexcept
     {
-        if (!ValidSize(size)) return S::UploadState::Rejected;
+        if (!ValidSize(size)) return MiniMapLib::Services::UploadState::Rejected;
         const auto maximum = (std::numeric_limits<std::size_t>::max)();
         if (std::size_t(size.width) > maximum / size.height ||
             std::size_t(size.width) * size.height > maximum / 4 ||
             rgba.size() != std::size_t(size.width) * size.height * 4 || !rgba.data())
-            return S::UploadState::Rejected;
+            return MiniMapLib::Services::UploadState::Rejected;
         return Acquire(rgba, size, nullptr, request, output);
     }
-    S::UploadState Textures::CopyTexture2D(SDK::UTexture2D& source,
-        const S::TextureRequest& request, S::OwnedTexture& output) noexcept
+    MiniMapLib::Services::UploadState Textures::CopyTexture2D(SDK::UTexture2D& source,
+        const MiniMapLib::Services::TextureRequest& request, MiniMapLib::Services::OwnedTexture& output) noexcept
     {
         return Acquire({}, {}, &source, request, output); // Borrowed only through this call.
     }
 
-    S::UploadState Textures::Acquire(std::span<const std::uint8_t> rgba, S::TextureSize input,
-        SDK::UTexture2D* source, const S::TextureRequest& request, S::OwnedTexture& output) noexcept
+    MiniMapLib::Services::UploadState Textures::Acquire(std::span<const std::uint8_t> rgba, MiniMapLib::Services::TextureSize input,
+        SDK::UTexture2D* source, const MiniMapLib::Services::TextureRequest& request, MiniMapLib::Services::OwnedTexture& output) noexcept
     {
         if (output.HasRecord() || (request.requiredSize && !ValidSize(*request.requiredSize)) ||
             request.sharingName.size() > 63 || request.sharingName.find('\0') != std::string_view::npos)
-            return S::UploadState::Rejected;
+            return MiniMapLib::Services::UploadState::Rejected;
         if (!source && request.requiredSize && (request.requiredSize->width != input.width ||
-            request.requiredSize->height != input.height)) return S::UploadState::Rejected;
+            request.requiredSize->height != input.height)) return MiniMapLib::Services::UploadState::Rejected;
         Operation operation(*this, Kind::Acquire);
-        if (!operation.Admitted || (source && !operation.Functions.copy)) return S::UploadState::Unavailable;
-        if (!GameThread()) return S::UploadState::Rejected;
+        if (!operation.Admitted || (source && !operation.Functions.copy)) return MiniMapLib::Services::UploadState::Unavailable;
+        if (!GameThread()) return MiniMapLib::Services::UploadState::Rejected;
 
         Record* record = nullptr;
         try
         {
             const auto id = IssueIdentity();
-            if (!id || (request.sharingName.empty() && !NamesReady)) return S::UploadState::Rejected;
+            if (!id || (request.sharingName.empty() && !NamesReady)) return MiniMapLib::Services::UploadState::Rejected;
             std::string name(request.sharingName);
             if (name.empty())
             {
@@ -220,7 +220,7 @@ namespace MiniMap::Adapters::AlienX
             // same-key load would repeat an interrupted reference acquisition.
             for (const auto& prior : Ledger)
                 if ((prior.Ownership == State::UploadUncertain || prior.Ownership == State::ReleaseUncertain) &&
-                    _stricmp(prior.Name.c_str(), name.c_str()) == 0) return S::UploadState::OwnershipUncertain;
+                    _stricmp(prior.Name.c_str(), name.c_str()) == 0) return MiniMapLib::Services::UploadState::OwnershipUncertain;
             Ledger.emplace_back(); // Last fallible storage step, BEFORE native entry.
             record = &Ledger.back();
             record->Receipt = std::move(receipt);
@@ -230,7 +230,7 @@ namespace MiniMap::Adapters::AlienX
             record->Functions = operation.Functions;
             Attach(output, record->Receipt); // Preallocated, nonthrowing output linkage.
         }
-        catch (...) { return S::UploadState::Rejected; } // No Load call entered.
+        catch (...) { return MiniMapLib::Services::UploadState::Rejected; } // No Load call entered.
 
         PluginTextureHandle handle = nullptr;
         try
@@ -243,14 +243,14 @@ namespace MiniMap::Adapters::AlienX
             std::lock_guard lock(LedgerMutex);
             record->Ownership = State::Released; record->Busy = false;
             record->Failure = Evidence::SlotRejected; Clear(output);
-            return S::UploadState::Rejected; // v70 verified pre-acquisition capacity exception.
+            return MiniMapLib::Services::UploadState::Rejected; // v70 verified pre-acquisition capacity exception.
         }
         catch (...)
         {
             std::lock_guard lock(LedgerMutex);
             record->Ownership = State::UploadUncertain; record->Busy = false;
             record->Failure = Evidence::LoadException;
-            return S::UploadState::OwnershipUncertain; // No identifiable binding to free.
+            return MiniMapLib::Services::UploadState::OwnershipUncertain; // No identifiable binding to free.
         }
         {
             std::lock_guard lock(LedgerMutex);
@@ -259,7 +259,7 @@ namespace MiniMap::Adapters::AlienX
             if (!handle)
             {
                 record->Busy = false; record->Failure = Evidence::NullReturn; Clear(output);
-                return S::UploadState::Unavailable;
+                return MiniMapLib::Services::UploadState::Unavailable;
             }
         }
         int width = 0, height = 0;
@@ -271,7 +271,7 @@ namespace MiniMap::Adapters::AlienX
                 std::lock_guard lock(LedgerMutex);
                 record->Ownership = State::Withdrawing; record->Busy = false;
                 record->Failure = Evidence::InterfaceUnavailable;
-                return S::UploadState::OwnershipUncertain; // Known binding retained; no stale size call.
+                return MiniMapLib::Services::UploadState::OwnershipUncertain; // Known binding retained; no stale size call.
             }
         }
         try { operation.Functions.size(handle, &width, &height); }
@@ -292,22 +292,22 @@ namespace MiniMap::Adapters::AlienX
             {
                 record->Ownership = State::Withdrawing; record->Busy = false;
                 if (failure == Evidence::None) record->Failure = Evidence::InterfaceUnavailable;
-                return S::UploadState::OwnershipUncertain;
+                return MiniMapLib::Services::UploadState::OwnershipUncertain;
             }
             if (failure == Evidence::None)
             {
                 record->ValidatedSize = {std::uint32_t(width), std::uint32_t(height)};
                 record->Ownership = State::Validated; record->Busy = false;
                 Admit(record->Receipt, record->ValidatedSize);
-                return S::UploadState::Complete;
+                return MiniMapLib::Services::UploadState::Complete;
             }
             // Remain Busy through the one controlled validation cleanup.
         }
         const auto released = ReturnRecord(*record, output);
-        return released == S::ReleaseState::Returned ? S::UploadState::Rejected : S::UploadState::OwnershipUncertain;
+        return released == MiniMapLib::Services::ReleaseState::Returned ? MiniMapLib::Services::UploadState::Rejected : MiniMapLib::Services::UploadState::OwnershipUncertain;
     }
 
-    S::ReleaseState Textures::ReturnRecord(Record& record, S::OwnedTexture& owner) noexcept
+    MiniMapLib::Services::ReleaseState Textures::ReturnRecord(Record& record, MiniMapLib::Services::OwnedTexture& owner) noexcept
     {
         {
             std::lock_guard gate(Gate);
@@ -319,7 +319,7 @@ namespace MiniMap::Adapters::AlienX
             {
                 record.Busy = false;
                 if (record.CleanupFailure == Evidence::None) record.CleanupFailure = Evidence::InterfaceUnavailable;
-                return S::ReleaseState::UnavailableRetained;
+                return MiniMapLib::Services::ReleaseState::UnavailableRetained;
             }
             // Set the irreversible-attempt state BEFORE crossing FreeTexture.
             record.ReleaseAttempted = true;
@@ -333,42 +333,42 @@ namespace MiniMap::Adapters::AlienX
             // The attempt state remains ReleaseUncertain even if a prior
             // unavailable observation is retained as the first cleanup evidence.
             if (record.CleanupFailure == Evidence::None) record.CleanupFailure = Evidence::FreeException;
-            return S::ReleaseState::OwnershipUncertain;
+            return MiniMapLib::Services::ReleaseState::OwnershipUncertain;
         }
         std::lock_guard lock(LedgerMutex);
         record.Ownership = State::Released; record.Busy = false;
         Clear(owner); // Ledger retains exact binding and evidence, without another release authority.
-        return S::ReleaseState::Returned;
+        return MiniMapLib::Services::ReleaseState::Returned;
     }
 
-    S::ReleaseState Textures::Release(S::OwnedTexture& owner) noexcept
+    MiniMapLib::Services::ReleaseState Textures::Release(MiniMapLib::Services::OwnedTexture& owner) noexcept
     {
-        if (!owner.HasRecord()) return S::ReleaseState::Empty;
-        if (!Issued(owner)) return S::ReleaseState::UnavailableRetained;
+        if (!owner.HasRecord()) return MiniMapLib::Services::ReleaseState::Empty;
+        if (!Issued(owner)) return MiniMapLib::Services::ReleaseState::UnavailableRetained;
         Operation operation(*this, Kind::Release);
         Record* record;
         {
             std::lock_guard lock(LedgerMutex);
             record = Find(Key(owner));
-            if (!record) return S::ReleaseState::UnavailableRetained;
+            if (!record) return MiniMapLib::Services::ReleaseState::UnavailableRetained;
             Withdraw(record->Receipt); // Excludes any immediate draw using this ID.
             if (record->Ownership == State::UploadUncertain || record->Ownership == State::ReleaseUncertain)
-                return S::ReleaseState::OwnershipUncertain;
-            if (record->Busy) return S::ReleaseState::UnavailableRetained;
-            if (record->Ownership == State::Released) { Clear(owner); return S::ReleaseState::Empty; }
+                return MiniMapLib::Services::ReleaseState::OwnershipUncertain;
+            if (record->Busy) return MiniMapLib::Services::ReleaseState::UnavailableRetained;
+            if (record->Ownership == State::Released) { Clear(owner); return MiniMapLib::Services::ReleaseState::Empty; }
             if (!operation.Admitted)
             {
                 record->Ownership = State::Withdrawing;
                 if (record->CleanupFailure == Evidence::None) record->CleanupFailure = Evidence::InterfaceUnavailable;
-                return S::ReleaseState::UnavailableRetained;
+                return MiniMapLib::Services::ReleaseState::UnavailableRetained;
             }
             record->Busy = true;
         }
         return ReturnRecord(*record, owner);
     }
 
-    void Textures::Image(IModLoaderImGui& ui, PluginDrawList list, S::Texture token,
-        S::Vec2 a, S::Vec2 b, S::Vec2 u, S::Vec2 v, S::Color color)
+    void Textures::Image(IModLoaderImGui& ui, PluginDrawList list, MiniMapLib::Services::Texture token,
+        MiniMapLib::Services::Vec2 a, MiniMapLib::Services::Vec2 b, MiniMapLib::Services::Vec2 u, MiniMapLib::Services::Vec2 v, MiniMapLib::Services::Color color)
     {
         Operation operation(*this, Kind::Draw);
         if (!operation.Admitted) throw std::invalid_argument("MiniMap: texture service drawing closed");
@@ -379,11 +379,11 @@ namespace MiniMap::Adapters::AlienX
         // Only immediate draw recording is allowed under this exclusion.
         ui.DL_AddImage(list, record->Handle, a.x,a.y,b.x,b.y,u.x,u.y,v.x,v.y,color);
     }
-    void Textures::ImageQuad(IModLoaderImGui& ui, PluginDrawList list, S::Texture token,
-        const S::Quad& p, const S::Quad& u, S::Color color)
+    void Textures::ImageQuad(IModLoaderImGui& ui, PluginDrawList list, MiniMapLib::Services::Texture token,
+        const MiniMapLib::Services::Quad& p, const MiniMapLib::Services::Quad& u, MiniMapLib::Services::Color color)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        using Performance = ::Services::Map::Buildings::BuildingMapPerformanceDiagnostics;
+        using Performance = ::MiniMapLib::Services::Map::Buildings::BuildingMapPerformanceDiagnostics;
         auto* frame = Performance::ActiveRender;
         auto* work = frame != nullptr ? &frame->Texture : nullptr;
         const bool sampled = work != nullptr && Performance::SampleTextureCall();
@@ -437,11 +437,11 @@ namespace MiniMap::Adapters::AlienX
 #endif
     }
     PluginDrawResult Textures::TexturedTriangles(IModLoaderImGui& ui, PluginDrawList list,
-        S::Texture token, const PluginDrawVertex* vertices, std::uint32_t vertexCount,
+        MiniMapLib::Services::Texture token, const PluginDrawVertex* vertices, std::uint32_t vertexCount,
         const PluginDrawIndex* indices, std::uint32_t indexCount)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        using Performance = ::Services::Map::Buildings::BuildingMapPerformanceDiagnostics;
+        using Performance = ::MiniMapLib::Services::Map::Buildings::BuildingMapPerformanceDiagnostics;
         auto* frame = Performance::ActiveRender;
         auto* work = frame != nullptr ? &frame->Texture : nullptr;
         const bool sampled = work != nullptr && Performance::SampleTextureCall();

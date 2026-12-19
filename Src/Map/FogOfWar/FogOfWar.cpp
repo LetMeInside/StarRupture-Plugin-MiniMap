@@ -1,4 +1,4 @@
-﻿#include "Services/Viewport.h"
+#include "Services/Viewport.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 
 #include "FogOfWar.h"
@@ -34,7 +34,7 @@
 
 namespace
 {
-    MiniMap::Services::Registration g_tickRegistration{};
+    MiniMapLib::Services::Registration g_tickRegistration{};
     constexpr float kSnapshotIntervalSeconds =
         0.5f;
 
@@ -216,11 +216,11 @@ namespace
      * callback owns the service receipt; rendering sees only the atomically
      * published, non-owning service identity.
      */
-    MiniMap::Services::OwnedTexture g_blackFogTextureOwner{};
+    MiniMapLib::Services::OwnedTexture g_blackFogTextureOwner{};
     std::atomic<std::uint64_t> g_blackFogTextureView{0};
     bool g_blackFogOwnershipUncertain = false;
 
-    MiniMap::Services::Texture BlackFogTextureView() noexcept
+    MiniMapLib::Services::Texture BlackFogTextureView() noexcept
     {
         return {g_blackFogTextureView.load(std::memory_order_acquire)};
     }
@@ -240,12 +240,12 @@ namespace
         }
 
         constexpr std::array<uint8_t, 4> blackPixel{0, 0, 0, 255};
-        const MiniMap::Services::TextureRequest request{
-            "MiniMap_FOW_Black", MiniMap::Services::TextureSize{1, 1}};
+        const MiniMapLib::Services::TextureRequest request{
+            "MiniMap_FOW_Black", MiniMapLib::Services::TextureSize{1, 1}};
         const auto result = textures->UploadRGBA(blackPixel,
-            MiniMap::Services::TextureSize{1, 1}, request, g_blackFogTextureOwner);
+            MiniMapLib::Services::TextureSize{1, 1}, request, g_blackFogTextureOwner);
 
-        if (result == MiniMap::Services::UploadState::Complete)
+        if (result == MiniMapLib::Services::UploadState::Complete)
         {
             const auto view = g_blackFogTextureOwner.View();
             const auto size = g_blackFogTextureOwner.Size();
@@ -264,7 +264,7 @@ namespace
             return;
         }
 
-        if (result == MiniMap::Services::UploadState::OwnershipUncertain)
+        if (result == MiniMapLib::Services::UploadState::OwnershipUncertain)
         {
             g_blackFogOwnershipUncertain = true;
             LOG_ERROR("MiniMap: FOW black texture ownership uncertain (service state=%u, receipt retained=%u); retry disabled",
@@ -797,8 +797,8 @@ namespace
 
 
     bool DrawWorldFogQuad(
-        MiniMap::Services::ICanvas& ui,
-        MiniMap::Services::DrawLayer drawList,
+        MiniMapLib::Services::ICanvas& ui,
+        MiniMapLib::Services::DrawLayer drawList,
         const MiniMapMap::Transform& transform,
         double worldX0,
         double worldY0,
@@ -852,8 +852,8 @@ namespace
 
 
     bool DrawOpaqueRectangle(
-        MiniMap::Services::ICanvas& ui,
-        MiniMap::Services::DrawLayer drawList,
+        MiniMapLib::Services::ICanvas& ui,
+        MiniMapLib::Services::DrawLayer drawList,
         const MiniMapMap::Transform& transform,
         const FogRectangle& rectangle)
     {
@@ -895,8 +895,8 @@ namespace
 
     void DrawRefinedCell(
         const Snapshot& snapshot,
-        MiniMap::Services::ICanvas& ui,
-        MiniMap::Services::DrawLayer drawList,
+        MiniMapLib::Services::ICanvas& ui,
+        MiniMapLib::Services::DrawLayer drawList,
         const MiniMapMap::Transform& transform,
         const MiniMapConfig::FogOfWarSettings& fog,
         int32_t maskX,
@@ -1327,8 +1327,8 @@ namespace MiniMapFogOfWar
         const auto tickReceipt = MiniMap::Services::TryRuntimeEvents()->OnTick(
             [](void*, float delta) { OnTick(delta); }, nullptr);
         if (tickReceipt.token.id) g_tickRegistration = tickReceipt.token;
-        if (tickReceipt.acceptance == MiniMap::Services::Acceptance::Rejected ||
-            tickReceipt.acceptance == MiniMap::Services::Acceptance::BackendUnknown)
+        if (tickReceipt.acceptance == MiniMapLib::Services::Acceptance::Rejected ||
+            tickReceipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
         {
             if (g_tickRegistration.id) MiniMap::Services::TryRuntimeEvents()->Remove(g_tickRegistration);
             return false;
@@ -1446,7 +1446,7 @@ namespace MiniMapFogOfWar
 
 
     void Render(
-        MiniMap::Services::ICanvas& ui,
+        MiniMapLib::Services::ICanvas& ui,
         const MiniMapMap::Transform& transform,
         const MiniMapConfig::FogOfWarSettings& fog)
     {
@@ -1464,8 +1464,8 @@ namespace MiniMapFogOfWar
             return;
         }
 
-        MiniMap::Services::DrawLayer drawList =
-            MiniMap::Services::DrawLayer::Window;
+        MiniMapLib::Services::DrawLayer drawList =
+            MiniMapLib::Services::DrawLayer::Window;
 
         const double halfWidthWorld =
             static_cast<double>(
@@ -1837,8 +1837,8 @@ namespace MiniMapFogOfWar
             if (auto* events = MiniMap::Services::TryRuntimeEvents())
             {
                 const auto removal = events->Remove(g_tickRegistration);
-                if (removal.registry == MiniMap::Services::RegistryRemoval::RequestReturned &&
-                    removal.core == MiniMap::Services::CoreDrain::Quiescent) g_tickRegistration = {};
+                if (removal.registry == MiniMapLib::Services::RegistryRemoval::RequestReturned &&
+                    removal.core == MiniMapLib::Services::CoreDrain::Quiescent) g_tickRegistration = {};
             }
         }
 

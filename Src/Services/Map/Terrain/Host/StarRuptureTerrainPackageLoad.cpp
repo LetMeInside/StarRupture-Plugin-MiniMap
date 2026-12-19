@@ -6,10 +6,10 @@
 namespace MiniMapTerrainSource::Host
 {
     /** Creates one inert request carrier; the caller owns its lifetime through native retirement. */
-    std::unique_ptr<Services::Map::Terrain::Native::IPackageLoadRequest>
+    std::unique_ptr<MiniMapLib::Services::Map::Terrain::Native::IPackageLoadRequest>
         StarRuptureTerrainPackageLoad::Create()
     {
-        return std::make_unique<Services::Map::Terrain::Capture::PackageLoadOperation>();
+        return std::make_unique<MiniMap::Adapters::Terrain::Capture::PackageLoadOperation>();
     }
 }
 #endif

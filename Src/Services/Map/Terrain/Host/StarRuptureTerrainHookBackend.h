@@ -16,15 +16,15 @@ namespace MiniMapTerrainSource::Host
     {
     public:
         /** Wraps the existing hook service; it remains owned by the caller. */
-        static Services::Map::Terrain::Native::HookBackend Bind(MiniMap::Services::INativeHooks& hooks) noexcept;
+        static MiniMapLib::Services::Map::Terrain::Native::HookBackend Bind(MiniMap::Services::INativeHooks& hooks) noexcept;
 
     private:
         /** Forwards one detour request and preserves the backend's tri-state ownership result. */
-        static Services::Map::Terrain::Native::HookInstallResult Install(
-            void* context, const Services::Map::Terrain::Native::DetourRequest& request);
+        static MiniMapLib::Services::Map::Terrain::Native::HookInstallResult Install(
+            void* context, const MiniMapLib::Services::Map::Terrain::Native::DetourRequest& request);
 
         /** Forwards removal and preserves both status and registry acknowledgment. */
-        static Services::Map::Terrain::Native::HookRemovalResult Remove(void* context, std::uint64_t handle);
+        static MiniMapLib::Services::Map::Terrain::Native::HookRemovalResult Remove(void* context, std::uint64_t handle);
     };
 }
 #endif

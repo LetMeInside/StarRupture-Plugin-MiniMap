@@ -10,7 +10,7 @@ namespace MiniMapTerrainSource
      * admitted game-thread access outside rendering. Shared retrieval capabilities own copied
      * configuration only and may outlive this provider; none retains native or resource pointers.
      */
-    class ForgottenEngineTerrainProvider final : public Services::Map::Terrain::ITerrainDataProvider
+    class ForgottenEngineTerrainProvider final : public MiniMapLib::Services::Map::Terrain::ITerrainDataProvider
     {
     public:
         /** Identifies existing geometry candidates, not authored LEVEL labels or physical Z regions. */
@@ -53,13 +53,13 @@ namespace MiniMapTerrainSource
          */
         SourceDescription DescribeSource(const SourceQuery& query) override;
         /** Returns exact artwork placement for application demand; never physical occupancy. */
-        static Services::Map::Terrain::TerrainImage::Registration GetRegistration();
+        static MiniMapLib::Services::Map::Terrain::TerrainImage::Registration GetRegistration();
 
     private:
         /** Independent synchronous capability. Only immutable configuration survives an operation;
          * module resource spans exist on the call stack until ingestion returns.
          */
-        class SourceRetrieval final : public Services::Map::Terrain::ITerrainSourceRetrieval
+        class SourceRetrieval final : public MiniMapLib::Services::Map::Terrain::ITerrainSourceRetrieval
         {
         public:
             /** Copies the already validated provider configuration; performs no resource/native access. */
@@ -91,18 +91,18 @@ namespace MiniMapTerrainSource
         /** Returns the selected BC1 resource ID, never one of the legacy PNG resource IDs. */
         static int GetResourceId(Candidate candidate);
         /** Returns opaque world/instance/candidate identity and artwork plus conversion-policy revision. */
-        static Services::Map::Terrain::TerrainImage::Identity GetIdentity(
+        static MiniMapLib::Services::Map::Terrain::TerrainImage::Identity GetIdentity(
             const Configuration& configuration, Candidate candidate);
         /** Returns a valid candidate-order collection with page (0,0), unrelated to world placement. */
-        static Services::Map::Terrain::TerrainPageIdentity GetPageIdentity(
+        static MiniMapLib::Services::Map::Terrain::TerrainPageIdentity GetPageIdentity(
             const Configuration& configuration, Candidate candidate);
         /** Builds immutable expected packed BC1 source metadata without resource acquisition. */
-        static Services::Map::Terrain::ITerrainSourceRetrieval::Inspection DescribeInspection(
+        static MiniMapLib::Services::Map::Terrain::ITerrainSourceRetrieval::Inspection DescribeInspection(
             const Configuration& configuration, Candidate candidate);
         /** Checks game-thread admission first; stale generation/name returns SourceChanged,
          * closed admission or unavailable native/world access returns Unavailable.
          */
-        static Services::Map::Terrain::ITerrainSourceRetrieval::Status GetSessionStatus(
+        static MiniMapLib::Services::Map::Terrain::ITerrainSourceRetrieval::Status GetSessionStatus(
             const Configuration& configuration);
 
         static int resourceModuleAnchor_;

@@ -6,7 +6,7 @@
 
 namespace SDK { class UWorld; }
 namespace MiniMap::Services { class INativeHooks; }
-namespace Services::Map::Terrain { class TerrainService; }
+namespace MiniMapLib::Services::Map::Terrain { class TerrainService; }
 
 namespace MiniMapTerrainSource
 {
@@ -15,18 +15,18 @@ namespace MiniMapTerrainSource
     {
     public:
         /** Creates the five independent outputs defined by the fixed capture configuration. */
-        static std::vector<Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition>
+        static std::vector<MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition>
             CreateDefinitions();
 #if defined(MODLOADER_CLIENT_BUILD)
         /** Submits the five logical terrain pages through the generic terrain service. */
         static bool RequestBatch(
-            ::Services::Map::Terrain::TerrainService& terrainService,
+            ::MiniMapLib::Services::Map::Terrain::TerrainService& terrainService,
             SDK::UWorld* gameplayWorld,
             MiniMap::Services::INativeHooks* hooks);
 #endif
 
     private:
-        using CaptureDefinition = Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition;
+        using CaptureDefinition = MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition;
 
         /** Copies the common cooked residency, XY registration, and output settings into one slab definition. */
         static CaptureDefinition CreateDefinition(

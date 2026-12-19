@@ -18,7 +18,7 @@ namespace MiniMap::BuildingAcquisition
      * is destroyed. Reset and ShutdownResources remain explicit lifecycle operations.
      * This class registers nothing and has no singleton.
      */
-    class BuildingCollectorV2 final : public ::Services::Map::Buildings::IBuildingCollector
+    class BuildingCollectorV2 final : public ::MiniMapLib::Services::Map::Buildings::IBuildingCollector
     {
     public:
         /** Creates empty CPU state and fixes the Section grid and retry delay.
@@ -48,15 +48,15 @@ namespace MiniMap::BuildingAcquisition
         void SetRenderDroneRails(bool enabled) noexcept;
         /** Converts neutral map units directly to StarRupture native centimetres and applies the common validator. */
         bool SetAcquisitionRegion(
-            const ::Services::Map::Buildings::BuildingCollectionRegion& region) noexcept override;
+            const ::MiniMapLib::Services::Map::Buildings::BuildingCollectionRegion& region) noexcept override;
         /** Reads the hash of the committed regional dataset without advancing acquisition. */
         std::uint64_t AcquisitionHash() const noexcept override;
         /** Returns ordered retained Section publications from the last successful committed scan.
          * Throws when a non-empty request cannot be validated or the committed dataset is unavailable.
          */
-        std::vector<std::shared_ptr<const ::Services::Map::Buildings::BuildingCandidatePublication>>
+        std::vector<std::shared_ptr<const ::MiniMapLib::Services::Map::Buildings::BuildingCandidatePublication>>
             AcquireSectionPublications(
-                std::span<const ::Services::Map::Buildings::BuildingCollectionRegion> sectionRegions)
+                std::span<const ::MiniMapLib::Services::Map::Buildings::BuildingCollectionRegion> sectionRegions)
                 const override;
         /** Advances due acquisition on the admitted game thread using MiniMapMap::GetWorld().
          * An unavailable world or uninitialized metadata leaves acquisition state untouched.

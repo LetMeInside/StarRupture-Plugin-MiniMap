@@ -29,7 +29,7 @@
 
 namespace
 {
-    MiniMap::Services::Registration g_tickRegistration{};
+    MiniMapLib::Services::Registration g_tickRegistration{};
     constexpr float kPollIntervalSeconds = 0.2f;
     using PollClock = std::chrono::steady_clock;
     constexpr auto kCapWarningInterval = std::chrono::seconds(5);
@@ -431,8 +431,8 @@ namespace MiniMapAlienActors
         const auto tickReceipt = MiniMap::Services::TryRuntimeEvents()->OnTick(
             [](void*, float delta) { OnTick(delta); }, nullptr);
         if (tickReceipt.token.id) g_tickRegistration = tickReceipt.token;
-        if (tickReceipt.acceptance == MiniMap::Services::Acceptance::Rejected ||
-            tickReceipt.acceptance == MiniMap::Services::Acceptance::BackendUnknown)
+        if (tickReceipt.acceptance == MiniMapLib::Services::Acceptance::Rejected ||
+            tickReceipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
         {
             if (g_tickRegistration.id) MiniMap::Services::TryRuntimeEvents()->Remove(g_tickRegistration);
             return false;
@@ -483,13 +483,13 @@ namespace MiniMapAlienActors
         g_acquisitionRadius = std::isfinite(radius) ? radius : 0.0;
     }
 
-    void Render(MiniMap::Services::ICanvas& ui, const MiniMapMap::Transform& transform,
+    void Render(MiniMapLib::Services::ICanvas& ui, const MiniMapMap::Transform& transform,
         const MiniMapConfig::FogOfWarSettings& fog,
-        const Services::Map::Terrain::TerrainService::SelectionCoverage* selection)
+        const MiniMapLib::Services::Map::Terrain::TerrainService::SelectionCoverage* selection)
     {
         if (!transform.Valid || !selection ||
             selection->Current.Context.Generation != MiniMapMap::GetWorldGeneration()) return;
-        const auto drawList = MiniMap::Services::DrawLayer::Window;
+        const auto drawList = MiniMapLib::Services::DrawLayer::Window;
         const float left = transform.CenterX - transform.Width * 0.5f;
         const float top = transform.CenterY - transform.Height * 0.5f;
         const float right = left + transform.Width;
@@ -558,8 +558,8 @@ namespace MiniMapAlienActors
         if (auto* events = MiniMap::Services::TryRuntimeEvents())
         {
             const auto removal = events->Remove(g_tickRegistration);
-            if (removal.registry == MiniMap::Services::RegistryRemoval::RequestReturned &&
-                removal.core == MiniMap::Services::CoreDrain::Quiescent) g_tickRegistration = {};
+            if (removal.registry == MiniMapLib::Services::RegistryRemoval::RequestReturned &&
+                removal.core == MiniMapLib::Services::CoreDrain::Quiescent) g_tickRegistration = {};
         }
         Reset(); // Destruct while NativeApi is still available.
         g_initialized = false;

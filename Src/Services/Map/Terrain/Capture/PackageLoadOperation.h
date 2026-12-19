@@ -8,17 +8,17 @@
 
 namespace MiniMapNative { struct PackageLoadApi; }
 
-namespace Services::Map::Terrain::Capture
+namespace MiniMap::Adapters::Terrain::Capture
 {
     /** Owns one asynchronous root request, GamePreview preload association and callback completion graph.
      * Callers supply an absent unique destination and keep native bindings/plugin code available
      * through native retirement, ownership transfer and destruction. No request is submitted automatically.
      */
-    class PackageLoadOperation final : public Native::IPackageLoadRequest
+    class PackageLoadOperation final : public MiniMapLib::Services::Map::Terrain::Native::IPackageLoadRequest
     {
     public:
         /** Describes the logical result separately from native callback retirement. */
-        using Result = Native::PackageLoadResult;
+        using Result = MiniMapLib::Services::Map::Terrain::Native::PackageLoadResult;
 
         /** Creates an inert operation without engine allocation or loading. */
         PackageLoadOperation() = default;
@@ -48,11 +48,11 @@ namespace Services::Map::Terrain::Capture
         /** Reports explicit native-return/destruction acknowledgement, independently of logical result. */
         bool IsNativeRetired() const noexcept override;
         /** Borrows the callback-owned package after retirement, including cancellation; null after transfer. */
-        Native::PackageHandle GetRetainedPackage() const noexcept override;
+        MiniMapLib::Services::Map::Terrain::Native::PackageHandle GetRetainedPackage() const noexcept override;
         /** Borrows the world discovered/retained during completion; null after transfer or for a non-world package. */
-        Native::WorldHandle GetRetainedWorld() const noexcept override;
+        MiniMapLib::Services::Map::Terrain::Native::WorldHandle GetRetainedWorld() const noexcept override;
         /** Transfers callback-acquired references after native retirement; the caller adopts their ownership. */
-        bool TransferRetainedObjects(Native::RetainedPackageObjects& objects) override;
+        bool TransferRetainedObjects(MiniMapLib::Services::Map::Terrain::Native::RetainedPackageObjects& objects) override;
         /** Reports the logical outcome without implying initialization, readiness or native retirement. */
         Result GetResult() const noexcept override;
 

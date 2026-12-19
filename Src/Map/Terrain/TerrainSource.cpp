@@ -81,7 +81,7 @@ namespace
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_ERROR(
                     "MiniMap: terrain source native API is unavailable");
@@ -100,7 +100,7 @@ namespace
             {
                 {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                    MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                    MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                     LOG_ERROR(
                         "MiniMap: CrMapMenuDevSettings CDO was not found");
@@ -129,7 +129,7 @@ namespace
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_ERROR(
                     "MiniMap: TerrainData could not be loaded");
@@ -155,7 +155,7 @@ namespace
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_ERROR(
                     "MiniMap: terrain source cannot read radiation level "
@@ -181,7 +181,7 @@ namespace
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_ERROR(
                     "MiniMap: terrain source cannot read radiation level "
@@ -211,7 +211,7 @@ namespace
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_ERROR(
                     "MiniMap: terrain source cannot read radiation level "
@@ -382,7 +382,7 @@ namespace MiniMapTerrainSource
         bool verbose)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Scope sourceProfile(MiniMapTerrainProfile::Phase::Source);
+        MiniMapLib::TerrainProfile::Scope sourceProfile(MiniMapLib::TerrainProfile::Phase::Source);
 #endif
         outSourceTile = {};
 
@@ -402,7 +402,7 @@ namespace MiniMapTerrainSource
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_ERROR(
                     "MiniMap: terrain source texture API is unavailable");
@@ -423,7 +423,7 @@ namespace MiniMapTerrainSource
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_INFO(
                     "MiniMap: F8 diagnostic: "
@@ -449,7 +449,7 @@ namespace MiniMapTerrainSource
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_INFO(
                     "MiniMap: F8 diagnostic: "
@@ -481,7 +481,7 @@ namespace MiniMapTerrainSource
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_ERROR(
                     "MiniMap: F8 diagnostic: "
@@ -530,7 +530,7 @@ namespace MiniMapTerrainSource
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_INFO(
                     "MiniMap: F8 diagnostic: "
@@ -569,7 +569,7 @@ namespace MiniMapTerrainSource
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_ERROR(
                     "MiniMap: F8 diagnostic: "
@@ -611,7 +611,7 @@ namespace MiniMapTerrainSource
                 {
                     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                        MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                        MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                         LOG_INFO(
                             "MiniMap: F8 diagnostic: "
@@ -644,7 +644,7 @@ namespace MiniMapTerrainSource
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_INFO(
                     "MiniMap: F8 diagnostic: "
@@ -663,7 +663,7 @@ namespace MiniMapTerrainSource
         {
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Scope existingLog(MiniMapTerrainProfile::Phase::ExistingLog);
+                MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
                 LOG_ERROR(
                     "MiniMap: F8 diagnostic: "

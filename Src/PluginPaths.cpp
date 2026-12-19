@@ -39,7 +39,7 @@ namespace MiniMap::PluginPaths
             }
             path.resize(length);
             result.Failure = "absolute extended plugin directory normalization";
-            result.Succeeded = ::Services::CacheRoot::CacheRoot::MakeExtendedPath(
+            result.Succeeded = ::MiniMapLib::Services::CacheRoot::CacheRoot::MakeExtendedPath(
                 std::filesystem::path(path).parent_path(), result.Directory);
             return result;
         }();
@@ -70,7 +70,7 @@ namespace MiniMap::PluginPaths
             return false;
         }
         path.resize(length);
-        if (!::Services::CacheRoot::CacheRoot::MakeExtendedPath(path, output))
+        if (!::MiniMapLib::Services::CacheRoot::CacheRoot::MakeExtendedPath(path, output))
         {
             if (failure != nullptr)
             {

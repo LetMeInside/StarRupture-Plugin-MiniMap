@@ -1,4 +1,4 @@
-﻿// Preserves the existing F8 native terrain diagnostic.
+// Preserves the existing F8 native terrain diagnostic.
 #include "DiagnosticExports.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
 
@@ -34,7 +34,7 @@
 
 namespace
 {
-    MiniMap::Services::Registration g_tickRegistration{};
+    MiniMapLib::Services::Registration g_tickRegistration{};
     bool g_pluginSelfAvailable = false;
     SDK::UCrMapMenuTerrainData* g_terrainData = nullptr;
 
@@ -45,15 +45,15 @@ namespace
         Latched
     };
 
-    MiniMap::Services::OwnedTexture g_terrainTexture;
-    MiniMap::Services::OwnedTexture g_referenceTerrainTexture;
+    MiniMapLib::Services::OwnedTexture g_terrainTexture;
+    MiniMapLib::Services::OwnedTexture g_referenceTerrainTexture;
     DiagnosticTextureState g_terrainTextureState = DiagnosticTextureState::Empty;
     DiagnosticTextureState g_referenceTerrainTextureState = DiagnosticTextureState::Empty;
 
     std::atomic<bool> g_diagnosticPending = false;
 
     bool g_diagnosticKeyRegistered = false;
-    MiniMap::Services::Registration g_diagnosticBinding{};
+    MiniMapLib::Services::Registration g_diagnosticBinding{};
     bool g_tickRegistered = false;
 
     constexpr const char* kDiagnosticTextureName =
@@ -953,10 +953,10 @@ namespace
 
         if (g_referenceTerrainTextureState == DiagnosticTextureState::Empty)
         {
-            MiniMap::Services::UploadState result = MiniMap::Services::UploadState::Unavailable;
+            MiniMapLib::Services::UploadState result = MiniMapLib::Services::UploadState::Unavailable;
             try
             {
-                const MiniMap::Services::TextureRequest request{
+                const MiniMapLib::Services::TextureRequest request{
                     kDiagnosticTextureName, std::nullopt };
                 result = textures->CopyTexture2D(*sourceTexture, request, g_referenceTerrainTexture);
             }
@@ -972,15 +972,15 @@ namespace
 
             const auto referenceView = g_referenceTerrainTexture.View();
             const auto referenceSize = g_referenceTerrainTexture.Size();
-            const bool validComplete = result == MiniMap::Services::UploadState::Complete &&
+            const bool validComplete = result == MiniMapLib::Services::UploadState::Complete &&
                 g_referenceTerrainTexture.HasRecord() && g_referenceTerrainTexture.IsValidated() &&
                 referenceView.id != 0 && referenceSize && referenceSize->width != 0 && referenceSize->height != 0;
             if (validComplete)
             {
                 g_referenceTerrainTextureState = DiagnosticTextureState::Ready;
             }
-            else if (result == MiniMap::Services::UploadState::OwnershipUncertain ||
-                g_referenceTerrainTexture.HasRecord() || result == MiniMap::Services::UploadState::Complete)
+            else if (result == MiniMapLib::Services::UploadState::OwnershipUncertain ||
+                g_referenceTerrainTexture.HasRecord() || result == MiniMapLib::Services::UploadState::Complete)
             {
                 g_referenceTerrainTextureState = DiagnosticTextureState::Latched;
                 LOG_ERROR(
@@ -1017,12 +1017,12 @@ namespace
         const auto uploadStart =
             std::chrono::steady_clock::now();
 
-        MiniMap::Services::UploadState chunkResult = MiniMap::Services::UploadState::Unavailable;
+        MiniMapLib::Services::UploadState chunkResult = MiniMapLib::Services::UploadState::Unavailable;
         if (g_terrainTextureState == DiagnosticTextureState::Empty)
         {
             try
             {
-                const MiniMap::Services::TextureRequest request{
+                const MiniMapLib::Services::TextureRequest request{
                     kDiagnosticChunkTextureName, std::nullopt };
                 chunkResult = textures->UploadRGBA(
                     std::span<const std::uint8_t>(rgbaChunk.data(), rgbaChunk.size()),
@@ -1042,15 +1042,15 @@ namespace
 
             const auto chunkView = g_terrainTexture.View();
             const auto chunkSize = g_terrainTexture.Size();
-            const bool validComplete = chunkResult == MiniMap::Services::UploadState::Complete &&
+            const bool validComplete = chunkResult == MiniMapLib::Services::UploadState::Complete &&
                 g_terrainTexture.HasRecord() && g_terrainTexture.IsValidated() &&
                 chunkView.id != 0 && chunkSize && chunkSize->width == 256 && chunkSize->height == 256;
             if (validComplete)
             {
                 g_terrainTextureState = DiagnosticTextureState::Ready;
             }
-            else if (chunkResult == MiniMap::Services::UploadState::OwnershipUncertain ||
-                g_terrainTexture.HasRecord() || chunkResult == MiniMap::Services::UploadState::Complete)
+            else if (chunkResult == MiniMapLib::Services::UploadState::OwnershipUncertain ||
+                g_terrainTexture.HasRecord() || chunkResult == MiniMapLib::Services::UploadState::Complete)
             {
                 g_terrainTextureState = DiagnosticTextureState::Latched;
                 LOG_ERROR(
@@ -1197,8 +1197,8 @@ namespace MiniMapTerrainDiagnostics
         const auto tickReceipt = MiniMap::Services::TryRuntimeEvents()->OnTick(
             [](void*, float delta) { OnTick(delta); }, nullptr);
         if (tickReceipt.token.id) g_tickRegistration = tickReceipt.token;
-        if (tickReceipt.acceptance == MiniMap::Services::Acceptance::Rejected ||
-            tickReceipt.acceptance == MiniMap::Services::Acceptance::BackendUnknown)
+        if (tickReceipt.acceptance == MiniMapLib::Services::Acceptance::Rejected ||
+            tickReceipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
         {
             if (g_tickRegistration.id) MiniMap::Services::TryRuntimeEvents()->Remove(g_tickRegistration);
             return false;
@@ -1208,16 +1208,16 @@ namespace MiniMapTerrainDiagnostics
 
         const auto receipt = MiniMap::Services::TryInput()->BindDiagnostic(kDiagnosticKey, &OnDiagnosticKeyPressed, nullptr);
         g_diagnosticBinding = receipt.token;
-        if (receipt.acceptance == MiniMap::Services::Acceptance::Rejected ||
-            receipt.acceptance == MiniMap::Services::Acceptance::BackendUnknown)
+        if (receipt.acceptance == MiniMapLib::Services::Acceptance::Rejected ||
+            receipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
         {
             if (g_diagnosticBinding.id) MiniMap::Services::TryInput()->Remove(g_diagnosticBinding);
             g_diagnosticBinding = {};
             if (auto* events = MiniMap::Services::TryRuntimeEvents())
             {
                 const auto removal = events->Remove(g_tickRegistration);
-                if (removal.registry == MiniMap::Services::RegistryRemoval::RequestReturned &&
-                    removal.core == MiniMap::Services::CoreDrain::Quiescent) g_tickRegistration = {};
+                if (removal.registry == MiniMapLib::Services::RegistryRemoval::RequestReturned &&
+                    removal.core == MiniMapLib::Services::CoreDrain::Quiescent) g_tickRegistration = {};
             }
             g_tickRegistered = false;
             return false;
@@ -1260,8 +1260,8 @@ namespace MiniMapTerrainDiagnostics
                 if (auto* events = MiniMap::Services::TryRuntimeEvents())
                 {
                     const auto removal = events->Remove(g_tickRegistration);
-                    if (removal.registry == MiniMap::Services::RegistryRemoval::RequestReturned &&
-                        removal.core == MiniMap::Services::CoreDrain::Quiescent) g_tickRegistration = {};
+                    if (removal.registry == MiniMapLib::Services::RegistryRemoval::RequestReturned &&
+                        removal.core == MiniMapLib::Services::CoreDrain::Quiescent) g_tickRegistration = {};
                 }
 
                 LOG_INFO(
@@ -1293,7 +1293,7 @@ namespace MiniMapTerrainDiagnostics
     }
 
 
-    MiniMap::Services::Texture GetTerrainTexture()
+    MiniMapLib::Services::Texture GetTerrainTexture()
     {
         if (g_terrainTextureState != DiagnosticTextureState::Ready)
             return {};

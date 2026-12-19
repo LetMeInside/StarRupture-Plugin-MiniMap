@@ -512,7 +512,7 @@ namespace MiniMapNative
     struct RendererApi
     {
         using SubmitOrthographicFn = bool (*)(void*, void*, void*,
-            const NativeOrthographicRenderRequest&);
+            const MiniMapLib::Native::NativeOrthographicRenderRequest&);
         using AllocateViewStateFn = void* (*)(void*) noexcept;
         using DestroyViewStateFn = void (*)(void*) noexcept;
         SubmitOrthographicFn submitOrthographic = nullptr;

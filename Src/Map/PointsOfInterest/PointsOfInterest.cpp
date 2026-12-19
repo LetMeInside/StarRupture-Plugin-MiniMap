@@ -1,4 +1,4 @@
-﻿#include "Services/Viewport.h"
+#include "Services/Viewport.h"
 #include "../../Services/Textures.h"
 #if defined(MODLOADER_CLIENT_BUILD)
 
@@ -83,7 +83,7 @@ namespace
     using MiniMap::MapRuntimeAccess::ElementAt;
     using MiniMap::MapRuntimeAccess::Field;
 
-    MiniMap::Services::Registration g_tickRegistration{};
+    MiniMapLib::Services::Registration g_tickRegistration{};
     constexpr float kSnapshotIntervalSeconds =
         0.5f;
 
@@ -175,7 +175,7 @@ namespace
         POIGuid Guid = {};
         double WorldX = 0.0;
         double WorldY = 0.0;
-        MiniMap::Services::Texture Icon{};
+        MiniMapLib::Services::Texture Icon{};
         bool CanHideByFog = false;
     };
 
@@ -209,8 +209,8 @@ namespace
 
     struct CachedPOIIcon
     {
-        MiniMap::Services::OwnedTexture Owner;
-        MiniMap::Services::Texture View{};
+        MiniMapLib::Services::OwnedTexture Owner;
+        MiniMapLib::Services::Texture View{};
         bool OwnershipUncertain = false;
     };
 
@@ -224,8 +224,8 @@ namespace
     bool LoadIconFromBulkData(
         SDK::UTexture2D* texture,
         const char* name,
-        MiniMap::Services::OwnedTexture& owner,
-        MiniMap::Services::Texture& view,
+        MiniMapLib::Services::OwnedTexture& owner,
+        MiniMapLib::Services::Texture& view,
         bool& ownershipUncertain)
     {
         view = {};
@@ -295,16 +295,16 @@ namespace
         }
 
         const auto freeSlots = textures->ObserveFreeSlots();
-        if (freeSlots.status.error != MiniMap::Services::Error::None ||
+        if (freeSlots.status.error != MiniMapLib::Services::Error::None ||
             freeSlots.count == 0)
         {
             return false;
         }
 
-        const MiniMap::Services::TextureSize size{
+        const MiniMapLib::Services::TextureSize size{
             static_cast<uint32_t>(mipData.SizeX),
             static_cast<uint32_t>(mipData.SizeY)};
-        const MiniMap::Services::TextureRequest request{name, size};
+        const MiniMapLib::Services::TextureRequest request{name, size};
         const auto upload = textures->UploadRGBA(
             std::span<const uint8_t>(rgba.data(), rgba.size()),
             size,
@@ -313,7 +313,7 @@ namespace
 
         switch (upload)
         {
-        case MiniMap::Services::UploadState::Complete:
+        case MiniMapLib::Services::UploadState::Complete:
         {
             const auto candidateView = owner.View();
             const auto validatedSize = owner.Size();
@@ -340,13 +340,13 @@ namespace
             return true;
         }
 
-        case MiniMap::Services::UploadState::Unavailable:
-        case MiniMap::Services::UploadState::Rejected:
+        case MiniMapLib::Services::UploadState::Unavailable:
+        case MiniMapLib::Services::UploadState::Rejected:
             // A failed result with a receipt is not an ordinary retryable failure.
             ownershipUncertain = owner.HasRecord();
             return false;
 
-        case MiniMap::Services::UploadState::OwnershipUncertain:
+        case MiniMapLib::Services::UploadState::OwnershipUncertain:
             ownershipUncertain = true;
             return false;
         }
@@ -543,7 +543,7 @@ namespace
                     data);
     }
 
-    MiniMap::Services::Texture ResolveIcon(
+    MiniMapLib::Services::Texture ResolveIcon(
         const SDK::UCrMapMenuPOIData* category,
         uint8_t poiType,
         IconVariant variant)
@@ -568,7 +568,7 @@ namespace
             g_iconCache.end())
         {
             return existing->second.OwnershipUncertain
-                ? MiniMap::Services::Texture{}
+                ? MiniMapLib::Services::Texture{}
                 : existing->second.View;
         }
 
@@ -647,7 +647,7 @@ namespace
             if (!prepared.second)
             {
                 return entry->second.OwnershipUncertain
-                    ? MiniMap::Services::Texture{}
+                    ? MiniMapLib::Services::Texture{}
                     : entry->second.View;
             }
         }
@@ -831,7 +831,7 @@ namespace
             }
         }
 
-        MiniMap::Services::Texture icon =
+        MiniMapLib::Services::Texture icon =
             ResolveIcon(
                 category,
                 poiType,
@@ -1090,8 +1090,8 @@ namespace MiniMapPointsOfInterest
         const auto tickReceipt = MiniMap::Services::TryRuntimeEvents()->OnTick(
             [](void*, float delta) { OnTick(delta); }, nullptr);
         if (tickReceipt.token.id) g_tickRegistration = tickReceipt.token;
-        if (tickReceipt.acceptance == MiniMap::Services::Acceptance::Rejected ||
-            tickReceipt.acceptance == MiniMap::Services::Acceptance::BackendUnknown)
+        if (tickReceipt.acceptance == MiniMapLib::Services::Acceptance::Rejected ||
+            tickReceipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
         {
             if (g_tickRegistration.id) MiniMap::Services::TryRuntimeEvents()->Remove(g_tickRegistration);
             return false;
@@ -1159,7 +1159,7 @@ namespace MiniMapPointsOfInterest
 
 
     void Render(
-        MiniMap::Services::ICanvas& ui,
+        MiniMapLib::Services::ICanvas& ui,
         const MiniMapMap::Transform& transform,
         const MiniMapConfig::POIRenderSettings& settings,
         const MiniMapConfig::FogOfWarSettings& fog)
@@ -1184,8 +1184,8 @@ namespace MiniMapPointsOfInterest
             return;
         }
 
-        MiniMap::Services::DrawLayer drawList =
-            MiniMap::Services::DrawLayer::Window;
+        MiniMapLib::Services::DrawLayer drawList =
+            MiniMapLib::Services::DrawLayer::Window;
 
         const float viewportX =
             transform.CenterX -
@@ -1267,8 +1267,8 @@ namespace MiniMapPointsOfInterest
             if (auto* events = MiniMap::Services::TryRuntimeEvents())
             {
                 const auto removal = events->Remove(g_tickRegistration);
-                if (removal.registry == MiniMap::Services::RegistryRemoval::RequestReturned &&
-                    removal.core == MiniMap::Services::CoreDrain::Quiescent) g_tickRegistration = {};
+                if (removal.registry == MiniMapLib::Services::RegistryRemoval::RequestReturned &&
+                    removal.core == MiniMapLib::Services::CoreDrain::Quiescent) g_tickRegistration = {};
             }
         }
 

@@ -123,25 +123,25 @@ static_assert(sizeof(void*) == 0x08);
     static_assert(static_cast<std::uint8_t>(SDK::ECameraProjectionMode::Orthographic) == 1);
     static_assert(static_cast<std::uint8_t>(SDK::ESceneCaptureCompositeMode::SCCM_Overwrite) == 0);
     static_assert(std::is_same_v<decltype(SDK::USceneCaptureComponent2D::TextureTarget), SDK::UTextureRenderTarget2D*>);
-    static_assert(sizeof(Services::Map::Buildings::Capture::BuildingColor) == sizeof(SDK::FColor));
-    static_assert(offsetof(Services::Map::Buildings::Capture::BuildingColor, B) == offsetof(SDK::FColor, B));
-    static_assert(offsetof(Services::Map::Buildings::Capture::BuildingColor, G) == offsetof(SDK::FColor, G));
-    static_assert(offsetof(Services::Map::Buildings::Capture::BuildingColor, R) == offsetof(SDK::FColor, R));
-    static_assert(offsetof(Services::Map::Buildings::Capture::BuildingColor, A) == offsetof(SDK::FColor, A));
-    static_assert(sizeof(Services::Map::Buildings::Capture::BuildingLinearColor) == sizeof(SDK::FLinearColor));
-    static_assert(alignof(Services::Map::Buildings::Capture::BuildingLinearColor) == alignof(SDK::FLinearColor));
-    static_assert(offsetof(Services::Map::Buildings::Capture::BuildingLinearColor, R) == offsetof(SDK::FLinearColor, R));
-    static_assert(offsetof(Services::Map::Buildings::Capture::BuildingLinearColor, G) == offsetof(SDK::FLinearColor, G));
-    static_assert(offsetof(Services::Map::Buildings::Capture::BuildingLinearColor, B) == offsetof(SDK::FLinearColor, B));
-    static_assert(offsetof(Services::Map::Buildings::Capture::BuildingLinearColor, A) == offsetof(SDK::FLinearColor, A));
-    static_assert(sizeof(Services::Map::Buildings::Capture::BuildingColor::B) == sizeof(decltype(SDK::FColor::B)));
-    static_assert(sizeof(Services::Map::Buildings::Capture::BuildingColor::G) == sizeof(decltype(SDK::FColor::G)));
-    static_assert(sizeof(Services::Map::Buildings::Capture::BuildingColor::R) == sizeof(decltype(SDK::FColor::R)));
-    static_assert(sizeof(Services::Map::Buildings::Capture::BuildingColor::A) == sizeof(decltype(SDK::FColor::A)));
-    static_assert(sizeof(Services::Map::Buildings::Capture::BuildingLinearColor::R) == sizeof(decltype(SDK::FLinearColor::R)));
-    static_assert(sizeof(Services::Map::Buildings::Capture::BuildingLinearColor::G) == sizeof(decltype(SDK::FLinearColor::G)));
-    static_assert(sizeof(Services::Map::Buildings::Capture::BuildingLinearColor::B) == sizeof(decltype(SDK::FLinearColor::B)));
-    static_assert(sizeof(Services::Map::Buildings::Capture::BuildingLinearColor::A) == sizeof(decltype(SDK::FLinearColor::A)));
+    static_assert(sizeof(MiniMapLib::Services::Map::Buildings::Capture::BuildingColor) == sizeof(SDK::FColor));
+    static_assert(offsetof(MiniMapLib::Services::Map::Buildings::Capture::BuildingColor, B) == offsetof(SDK::FColor, B));
+    static_assert(offsetof(MiniMapLib::Services::Map::Buildings::Capture::BuildingColor, G) == offsetof(SDK::FColor, G));
+    static_assert(offsetof(MiniMapLib::Services::Map::Buildings::Capture::BuildingColor, R) == offsetof(SDK::FColor, R));
+    static_assert(offsetof(MiniMapLib::Services::Map::Buildings::Capture::BuildingColor, A) == offsetof(SDK::FColor, A));
+    static_assert(sizeof(MiniMapLib::Services::Map::Buildings::Capture::BuildingLinearColor) == sizeof(SDK::FLinearColor));
+    static_assert(alignof(MiniMapLib::Services::Map::Buildings::Capture::BuildingLinearColor) == alignof(SDK::FLinearColor));
+    static_assert(offsetof(MiniMapLib::Services::Map::Buildings::Capture::BuildingLinearColor, R) == offsetof(SDK::FLinearColor, R));
+    static_assert(offsetof(MiniMapLib::Services::Map::Buildings::Capture::BuildingLinearColor, G) == offsetof(SDK::FLinearColor, G));
+    static_assert(offsetof(MiniMapLib::Services::Map::Buildings::Capture::BuildingLinearColor, B) == offsetof(SDK::FLinearColor, B));
+    static_assert(offsetof(MiniMapLib::Services::Map::Buildings::Capture::BuildingLinearColor, A) == offsetof(SDK::FLinearColor, A));
+    static_assert(sizeof(MiniMapLib::Services::Map::Buildings::Capture::BuildingColor::B) == sizeof(decltype(SDK::FColor::B)));
+    static_assert(sizeof(MiniMapLib::Services::Map::Buildings::Capture::BuildingColor::G) == sizeof(decltype(SDK::FColor::G)));
+    static_assert(sizeof(MiniMapLib::Services::Map::Buildings::Capture::BuildingColor::R) == sizeof(decltype(SDK::FColor::R)));
+    static_assert(sizeof(MiniMapLib::Services::Map::Buildings::Capture::BuildingColor::A) == sizeof(decltype(SDK::FColor::A)));
+    static_assert(sizeof(MiniMapLib::Services::Map::Buildings::Capture::BuildingLinearColor::R) == sizeof(decltype(SDK::FLinearColor::R)));
+    static_assert(sizeof(MiniMapLib::Services::Map::Buildings::Capture::BuildingLinearColor::G) == sizeof(decltype(SDK::FLinearColor::G)));
+    static_assert(sizeof(MiniMapLib::Services::Map::Buildings::Capture::BuildingLinearColor::B) == sizeof(decltype(SDK::FLinearColor::B)));
+    static_assert(sizeof(MiniMapLib::Services::Map::Buildings::Capture::BuildingLinearColor::A) == sizeof(decltype(SDK::FLinearColor::A)));
     static_assert(std::is_same_v<MiniMapNative::TextureApi::InitRenderTargetFn,
         void (*)(SDK::UTextureRenderTarget2D*, std::uint32_t, std::uint32_t, std::uint8_t, bool)>);
     static_assert(std::is_same_v<std::underlying_type_t<SDK::EPixelFormat>, std::uint8_t>);
@@ -172,10 +172,10 @@ static_assert(sizeof(void*) == 0x08);
     }
 
     /** Builds both related callback tables against the same initialized NativeApi object. */
-    Services::Map::Buildings::Capture::BuildingSpriteRendererBindings
+    MiniMapLib::Services::Map::Buildings::Capture::BuildingSpriteRendererBindings
         StarRuptureBuildingSpriteRendererBindings::Create()
     {
-        Services::Map::Buildings::Capture::BuildingSpriteRendererBindings bindings{};
+        MiniMapLib::Services::Map::Buildings::Capture::BuildingSpriteRendererBindings bindings{};
         const auto* api = MiniMapNative::Get();
         if (api == nullptr || !IsAvailable(const_cast<MiniMapNative::NativeApi*>(api)))
         {
@@ -258,7 +258,7 @@ static_assert(sizeof(void*) == 0x08);
     void* StarRuptureBuildingSpriteRendererBindings::CreateWorld(void* context,
         std::int32_t worldType, bool transactional, bool nameIsNone, std::uintptr_t outer,
         bool shouldHandle, std::int32_t worldTypeForInitialization,
-        const Services::Map::Buildings::Capture::BuildingWorldInitialization& values,
+        const MiniMapLib::Services::Map::Buildings::Capture::BuildingWorldInitialization& values,
         bool createPhysicsScene)
     {
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
@@ -276,7 +276,7 @@ static_assert(sizeof(void*) == 0x08);
 
     /** Marshals the original initialization values into the resolved native by-value contract. */
     void StarRuptureBuildingSpriteRendererBindings::InitializeWorld(void* context,
-        void* world, const Services::Map::Buildings::Capture::BuildingWorldInitialization& values)
+        void* world, const MiniMapLib::Services::Map::Buildings::Capture::BuildingWorldInitialization& values)
     {
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
         MiniMapNative::WorldInitializationValues nativeValues{};
@@ -337,7 +337,7 @@ static_assert(sizeof(void*) == 0x08);
     /** Converts the neutral identity transform and preserves the original deferred-spawn arguments. */
     void* StarRuptureBuildingSpriteRendererBindings::BeginDeferredActorSpawn(void* context,
         void* world, void* actorClass,
-        const Services::Map::Buildings::Capture::BuildingActorSpawnTransform& transform,
+        const MiniMapLib::Services::Map::Buildings::Capture::BuildingActorSpawnTransform& transform,
         bool alwaysSpawn, bool multiplyWithRoot)
     {
         (void)context;
@@ -362,7 +362,7 @@ static_assert(sizeof(void*) == 0x08);
 
     /** Converts the same transform and returns the generated finish-spawn wrapper result unchanged. */
     void* StarRuptureBuildingSpriteRendererBindings::FinishActorSpawning(void* context,
-        void* actor, const Services::Map::Buildings::Capture::BuildingActorSpawnTransform& transform,
+        void* actor, const MiniMapLib::Services::Map::Buildings::Capture::BuildingActorSpawnTransform& transform,
         bool multiplyWithRoot)
     {
         (void)context;
@@ -444,7 +444,7 @@ static_assert(sizeof(void*) == 0x08);
     /** Builds the original SDK strings and non-owning TArray, then invokes the wrapper synchronously. */
     void StarRuptureBuildingSpriteRendererBindings::SetShowFlagSettings(void* context,
         void* captureComponent,
-        const Services::Map::Buildings::Capture::BuildingShowFlagSetting* settings,
+        const MiniMapLib::Services::Map::Buildings::Capture::BuildingShowFlagSetting* settings,
         std::size_t count)
     {
         (void)context;
@@ -523,7 +523,7 @@ static_assert(sizeof(void*) == 0x08);
     }
 
     /** Borrows the existing library logger for one synchronous log call. */
-    MiniMap::Services::ILog* StarRuptureBuildingSpriteRendererBindings::GetLogger(void*)
+    MiniMapLib::Services::ILog* StarRuptureBuildingSpriteRendererBindings::GetLogger(void*)
     {
         return MiniMap::Services::TryLog();
     }

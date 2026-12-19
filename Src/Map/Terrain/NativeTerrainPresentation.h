@@ -1,4 +1,4 @@
-﻿// Adapts native and FE affine demand/lifecycle to one terrain service and viewport.
+// Adapts native and FE affine demand/lifecycle to one terrain service and viewport.
 // Owns request handles only; TerrainViewport remains the sole owner of active texture receipts.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
@@ -41,13 +41,13 @@ namespace MiniMapTerrainSource
             /** Prevents overwriting a live read gate. */
             SelectionObservation& operator=(const SelectionObservation&) = delete;
             /** Borrows this pass's observation if session/admission is still current, otherwise null. */
-            const Services::Map::Terrain::TerrainService::SelectionCoverage* GetCoverage() const;
+            const MiniMapLib::Services::Map::Terrain::TerrainService::SelectionCoverage* GetCoverage() const;
         private:
             NativeTerrainPresentation* owner_ = nullptr;
-            std::optional<Services::Map::Terrain::TerrainService::SelectionCoverage> coverage_;
+            std::optional<MiniMapLib::Services::Map::Terrain::TerrainService::SelectionCoverage> coverage_;
         };
         /** Associates the existing application cache/acquisition service at quiescent plugin startup. */
-        static void BindService(Services::Map::Terrain::TerrainService& service) noexcept;
+        static void BindService(MiniMapLib::Services::Map::Terrain::TerrainService& service) noexcept;
         /** Reads the running build once per preparation and starts the current application world session.
          * Runs on the game thread outside render exclusion; empty build identity rejects preparation.
          */
@@ -62,7 +62,7 @@ namespace MiniMapTerrainSource
         /** Stops/drains the active owner. Deletes only after both callback detachment and receipt return. */
         static bool StopActive(bool callbacksDetached);
         /** Borrows the session/cache service and issuing texture ledger; creates no native resources. */
-        NativeTerrainPresentation(Services::Map::Terrain::TerrainService& service,
+        NativeTerrainPresentation(MiniMapLib::Services::Map::Terrain::TerrainService& service,
             MiniMap::Services::ITextures& textures);
         /** Starts/replaces the provider session using the running game's build identity. Caller holds
          * the terrain mutex; configuration/registration are CPU-only. False preserves closed admission.
@@ -79,7 +79,7 @@ namespace MiniMapTerrainSource
          */
         void Withdraw() noexcept;
         /** Draws only the selected service imagery using the supplied shared transform. Caller holds mutex. */
-        void Draw(MiniMap::Services::ICanvas& canvas, const MiniMapMap::Transform& transform,
+        void Draw(MiniMapLib::Services::ICanvas& canvas, const MiniMapMap::Transform& transform,
             float x, float y, float width, float height);
         /** Counts exactly one completed terrain callback, including empty/busy/FE frames. */
         void CompleteRenderFrame() noexcept;
@@ -99,7 +99,7 @@ namespace MiniMapTerrainSource
         struct ChunkRequest
         {
             std::string SlotId;
-            Services::Map::Terrain::TerrainService::ImageRequest Request;
+            MiniMapLib::Services::Map::Terrain::TerrainService::ImageRequest Request;
             bool Demanded = false;
             bool DeliveryAccepted = false;
             bool UploadPending = false;
@@ -135,9 +135,9 @@ namespace MiniMapTerrainSource
         void ClearForgottenEngineProviders();
         /** Tests whether the active service selection belongs to one of the five FE providers. */
         bool IsForgottenEngineSelection(
-            const Services::Map::Terrain::TerrainService::Registration& provider) const noexcept;
+            const MiniMapLib::Services::Map::Terrain::TerrainService::Registration& provider) const noexcept;
         /** Resolves the selected region through the retained authoritative definition set. */
-        const Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition*
+        const MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition*
             FindForgottenEngineDefinition(const std::string& regionId) const noexcept;
         /** Reconciles affine FE demand without using tracker coordinates for physical selection. */
         void ReconcileForgottenEngine(const MiniMapMap::PresentationSample& sample,
@@ -147,8 +147,6 @@ namespace MiniMapTerrainSource
             int x, int y, std::int64_t order);
         /** Withdraws undemanded service handles/slots without releasing their GPU receipts. */
         void WithdrawUndemandedChunks();
-        /** Completes available work for one service request with diagnostics/exception reporting. */
-        void AdvanceAcquisition();
         /** Computes unchanged rotation-safe visible native bounds and reconciles the requested set. */
         void Reconcile(const MiniMapMap::PresentationSample& sample, std::uint64_t revision,
             const MiniMapMap::Transform& transform);
@@ -160,31 +158,31 @@ namespace MiniMapTerrainSource
             int chunkX, int chunkY, std::int64_t order);
         /** Submits a fresh strictly increasing request, preserving a completed same-slot presentation. */
         void SubmitRequest(ChunkRequest& chunk,
-            Services::Map::Terrain::TerrainService::ImageRequestParameters parameters);
+            MiniMapLib::Services::Map::Terrain::TerrainService::ImageRequestParameters parameters);
         /** Routes changed availability and exact delivery evidence; removes unavailable requests. */
         void ObserveDeliveries();
         /** Attempts the first eligible image only; leaves unavailable upload admission pending. */
         void UploadNextImage();
         /** Copies service-issued selection evidence without inventing another generation system. */
-        Services::Map::Terrain::TerrainImageDelivery::Stamp SelectionStamp() const;
+        MiniMapLib::Services::Map::Terrain::TerrainImageDelivery::Stamp SelectionStamp() const;
         /** Inverts the existing shared map transform into normalized viewport world edges. */
-        static Services::Map::Terrain::TerrainViewport::View BuildView(
+        static MiniMapLib::Services::Map::Terrain::TerrainViewport::View BuildView(
             const MiniMapMap::Transform& transform, float x, float y, float width, float height);
         /** Preserves floor division and positive local chunk indices at negative coordinates. */
         static int FloorDiv(int value);
         /** Returns the original nonnegative native chunk coordinate within an eight-chunk source. */
         static int LocalChunk(int value);
 
-        static Services::Map::Terrain::TerrainService* boundService_;
+        static MiniMapLib::Services::Map::Terrain::TerrainService* boundService_;
         static NativeTerrainPresentation* active_;
-        Services::Map::Terrain::TerrainService& service_;
-        Services::Map::Terrain::TerrainViewport viewport_;
-        Services::Map::Terrain::TerrainService::Session session_;
-        Services::Map::Terrain::TerrainService::Registration registration_;
-        std::array<Services::Map::Terrain::TerrainService::Registration, 5> alternateRegistrations_{};
-        std::vector<Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition>
+        MiniMapLib::Services::Map::Terrain::TerrainService& service_;
+        MiniMapLib::Services::Map::Terrain::TerrainViewport viewport_;
+        MiniMapLib::Services::Map::Terrain::TerrainService::Session session_;
+        MiniMapLib::Services::Map::Terrain::TerrainService::Registration registration_;
+        std::array<MiniMapLib::Services::Map::Terrain::TerrainService::Registration, 5> alternateRegistrations_{};
+        std::vector<MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition>
             forgottenCaptureDefinitions_;
-        std::optional<Services::Map::Terrain::TerrainService::Selection> selection_;
+        std::optional<MiniMapLib::Services::Map::Terrain::TerrainService::Selection> selection_;
         std::list<ChunkRequest> requests_;
         std::uint64_t requestGeneration_ = 0;
         bool progressing_ = false;

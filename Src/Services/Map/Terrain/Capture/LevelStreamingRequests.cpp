@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <cstdlib>
 
-namespace Services::Map::Terrain::Capture
+namespace MiniMap::Adapters::Terrain::Capture
 {
     /** Exposes compile-time layout evidence only; no object of this derived type is constructed. */
     struct LevelStreamingRequests::NativeLayout final : ULevelStreaming

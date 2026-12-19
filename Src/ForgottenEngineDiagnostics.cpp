@@ -25,7 +25,7 @@
 
 namespace
 {
-    MiniMap::Services::Registration g_sampleKey{};
+    MiniMapLib::Services::Registration g_sampleKey{};
     std::atomic<bool> g_samplePending{false};
     std::uint64_t g_sampleSequence = 0;
     constexpr const char* kSampleKey = "F9";
@@ -63,8 +63,8 @@ bool MiniMapForgottenEngineDiagnostics::RegisterSampleKey()
     const auto receipt = MiniMap::Adapters::AlienX::GetInput().BindForgottenEngineDiagnostic(
         kSampleKey, &MiniMapForgottenEngineDiagnostics::OnSampleKeyPressed, nullptr);
     g_sampleKey = receipt.token;
-    const bool rejected = receipt.acceptance == MiniMap::Services::Acceptance::Rejected ||
-        receipt.acceptance == MiniMap::Services::Acceptance::BackendUnknown;
+    const bool rejected = receipt.acceptance == MiniMapLib::Services::Acceptance::Rejected ||
+        receipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown;
     if (!rejected)
     {
         return true;
@@ -73,8 +73,8 @@ bool MiniMapForgottenEngineDiagnostics::RegisterSampleKey()
     if (g_sampleKey.id)
     {
         const auto removal = MiniMap::Adapters::AlienX::GetInput().Remove(g_sampleKey);
-        if (removal.registry == MiniMap::Services::RegistryRemoval::RequestReturned &&
-            removal.core == MiniMap::Services::CoreDrain::Quiescent)
+        if (removal.registry == MiniMapLib::Services::RegistryRemoval::RequestReturned &&
+            removal.core == MiniMapLib::Services::CoreDrain::Quiescent)
         {
             g_sampleKey = {};
         }
@@ -90,8 +90,8 @@ void MiniMapForgottenEngineDiagnostics::UnregisterDiagnostics()
     if (g_sampleKey.id)
     {
         const auto removal = MiniMap::Adapters::AlienX::GetInput().Remove(g_sampleKey);
-        if (removal.registry == MiniMap::Services::RegistryRemoval::RequestReturned &&
-            removal.core == MiniMap::Services::CoreDrain::Quiescent)
+        if (removal.registry == MiniMapLib::Services::RegistryRemoval::RequestReturned &&
+            removal.core == MiniMapLib::Services::CoreDrain::Quiescent)
         {
             g_sampleKey = {};
         }

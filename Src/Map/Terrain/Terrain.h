@@ -30,7 +30,7 @@ namespace MiniMapTerrain
     void AdjustZoom(float wheelDelta);
 
     bool Render(
-        MiniMap::Services::ICanvas& ui,
+        MiniMapLib::Services::ICanvas& ui,
         float windowX,
         float windowY,
         float windowWidth,

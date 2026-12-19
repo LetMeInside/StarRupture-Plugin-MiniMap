@@ -11,7 +11,7 @@
 #include <exception>
 #include <cstdlib>
 
-using Services::Map::Terrain::Capture::PackageLoadOperation;
+using MiniMap::Adapters::Terrain::Capture::PackageLoadOperation;
 
 /** Supplies the real native name-pool hashing operation required by genuine FName map keys. */
 uint32 GetTypeHash(FNameEntryId entry)
@@ -26,7 +26,7 @@ void UE::Core::Private::OnInvalidSetNum(unsigned long long count)
     std::abort();
 }
 
-namespace Services::Map::Terrain::Capture
+namespace MiniMap::Adapters::Terrain::Capture
 {
     /** Holds an exact native key and the exclusive insertion claim; it owns no world or request. */
     struct PreloadWorldTypeAssociation::State final

@@ -1,4 +1,4 @@
-﻿// Adapts the game-independent GPU Building Map viewport to the MiniMap UI.
+// Adapts the game-independent GPU Building Map viewport to the MiniMap UI.
 #pragma once
 
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapGpuViewport.h>
@@ -11,7 +11,7 @@
 #include <memory>
 #include <mutex>
 
-namespace Services::Map::Buildings
+namespace MiniMapLib::Services::Map::Buildings
 {
 	class BuildingMapService;
 }
@@ -19,11 +19,6 @@ namespace Services::Map::Buildings
 namespace MiniMap::BuildingAcquisition
 {
 	class BuildingCollectorV2;
-}
-
-namespace MiniMap::Services
-{
-	class ICanvas;
 }
 
 namespace MiniMapMap
@@ -52,7 +47,7 @@ namespace MiniMapUI
 			std::uint64_t AcquisitionHash = 0;
 			std::uint64_t AcquisitionHashChanges = 0;
 			bool HasAcquisitionHash = false;
-			Services::Map::Buildings::BuildingMapPerformanceDiagnostics::RenderWork Draw;
+			MiniMapLib::Services::Map::Buildings::BuildingMapPerformanceDiagnostics::RenderWork Draw;
 		};
 
 		/** Copies and clears counters observed since the previous call. */
@@ -72,7 +67,7 @@ namespace MiniMapUI
 		BuildingLayer& operator=(BuildingLayer&&) = delete;
 
 		/** Borrows the gameplay service and creates inert collector state. */
-		explicit BuildingLayer(Services::Map::Buildings::BuildingMapService& service);
+		explicit BuildingLayer(MiniMapLib::Services::Map::Buildings::BuildingMapService& service);
 
 		/** Initializes collector resources and opens the sole GPU viewport. */
 		bool OpenViewport(double xMapUnits, double yMapUnits, double widthMapUnits, double heightMapUnits);
@@ -90,7 +85,7 @@ namespace MiniMapUI
 		void SetRenderDroneRails(bool enabled);
 
 		/** Draws current immutable GPU presentation through the MiniMap transform. */
-		void Render(MiniMap::Services::ICanvas& canvas, const MiniMapMap::Transform& transform, bool showLayer
+		void Render(MiniMapLib::Services::ICanvas& canvas, const MiniMapMap::Transform& transform, bool showLayer
 #if defined(_DEBUG)
 			, bool showSectionGrid
 #endif
@@ -103,18 +98,18 @@ namespace MiniMapUI
 #if defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
 		/** Records one callback's visibility outcome and optional draw data under the existing diagnostics lock. */
 		void RecordRenderDiagnostics(bool hidden, bool invalidTransform,
-			const Services::Map::Buildings::BuildingMapPerformanceDiagnostics::RenderWork* draw) noexcept;
+			const MiniMapLib::Services::Map::Buildings::BuildingMapPerformanceDiagnostics::RenderWork* draw) noexcept;
 #endif
 		/** Copies the viewport owner under the short ownership mutex. */
-		std::shared_ptr<Services::Map::Buildings::BuildingMapGpuViewport> AcquireViewport() const;
+		std::shared_ptr<MiniMapLib::Services::Map::Buildings::BuildingMapGpuViewport> AcquireViewport() const;
 		/** Converts the existing MiniMap world projection and inset viewport bounds. */
 		static bool TryBuildCanvasTransform(
 			const MiniMapMap::Transform& mapTransform,
-			Services::Map::Buildings::BuildingMapGpuViewport::CanvasTransform& output) noexcept;
+			MiniMapLib::Services::Map::Buildings::BuildingMapGpuViewport::CanvasTransform& output) noexcept;
 #if defined(_DEBUG)
 		/** Draws demanded and undemanded Section cells from the actual map grid and viewport bounds. */
 		static void DrawSectionGrid(
-			MiniMap::Services::ICanvas& canvas, const MiniMapMap::Transform& mapTransform, double sectionSize);
+			MiniMapLib::Services::ICanvas& canvas, const MiniMapMap::Transform& mapTransform, double sectionSize);
 		/** Resolves the signed grid range intersecting the rotated MiniMap bounds. */
 		static bool TryGetVisibleSectionGridRange(
 			const MiniMapMap::Transform& mapTransform, double sectionSize,
@@ -126,30 +121,30 @@ namespace MiniMapUI
 			double& minimumX, double& minimumY, double& maximumX, double& maximumY) noexcept;
 		/** Draws the top/left cell edges and upright coordinate label. */
 		static void DrawSectionGridCell(
-			MiniMap::Services::ICanvas& canvas, const MiniMapMap::Transform& mapTransform,
+			MiniMapLib::Services::ICanvas& canvas, const MiniMapMap::Transform& mapTransform,
 			std::int64_t gridX, std::int64_t gridY, double sectionSize);
 		/** Finds an upright label anchor inside the visible portion of a Section cell. */
 		static bool TryGetClippedSectionLabelPosition(
 			const MiniMapMap::Transform& mapTransform, std::int64_t gridX,
-			std::int64_t gridY, double sectionSize, MiniMap::Services::Vec2& output);
+			std::int64_t gridY, double sectionSize, MiniMapLib::Services::Vec2& output);
 		/** Projects a Section's four map corners for viewport clipping. */
 		static bool TryProjectSectionCell(
 			const MiniMapMap::Transform& mapTransform, std::int64_t gridX,
-			std::int64_t gridY, double sectionSize, std::array<MiniMap::Services::Vec2, 8>& output);
+			std::int64_t gridY, double sectionSize, std::array<MiniMapLib::Services::Vec2, 8>& output);
 		/** Clips one convex Section label polygon against one MiniMap viewport edge. */
 		static std::size_t ClipSectionLabelPolygon(
-			const std::array<MiniMap::Services::Vec2, 8>& input, std::size_t inputCount,
-			std::array<MiniMap::Services::Vec2, 8>& output, int edge,
-			MiniMap::Services::Vec2 clipMinimum, MiniMap::Services::Vec2 clipMaximum);
+			const std::array<MiniMapLib::Services::Vec2, 8>& input, std::size_t inputCount,
+			std::array<MiniMapLib::Services::Vec2, 8>& output, int edge,
+			MiniMapLib::Services::Vec2 clipMinimum, MiniMapLib::Services::Vec2 clipMaximum);
 		/** Draws one clipped screen-space section boundary as a one-pixel quad. */
 		static void DrawSectionGridLine(
-			MiniMap::Services::ICanvas& canvas, const MiniMapMap::Transform& mapTransform,
+			MiniMapLib::Services::ICanvas& canvas, const MiniMapMap::Transform& mapTransform,
 			double x1, double y1, double x2, double y2);
 #endif
 
-		Services::Map::Buildings::BuildingMapService* service_ = nullptr;
+		MiniMapLib::Services::Map::Buildings::BuildingMapService* service_ = nullptr;
 		std::unique_ptr<MiniMap::BuildingAcquisition::BuildingCollectorV2> buildingCollector_;
-		std::shared_ptr<Services::Map::Buildings::BuildingMapGpuViewport> gpuViewport_;
+		std::shared_ptr<MiniMapLib::Services::Map::Buildings::BuildingMapGpuViewport> gpuViewport_;
 		mutable std::mutex viewportMutex_;
 #if defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
 		mutable std::mutex diagnosticsMutex_;

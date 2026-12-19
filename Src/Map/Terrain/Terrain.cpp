@@ -1,4 +1,4 @@
-﻿// Owns terrain tick admission and the shared map transform; native service and registered routes remain exclusive.
+// Owns terrain tick admission and the shared map transform; native service and registered routes remain exclusive.
 #include "Services/Viewport.h"
 #include "../../Services/Textures.h"
 #if defined(MODLOADER_CLIENT_BUILD)
@@ -41,7 +41,7 @@ using namespace MiniMapTerrainSource::TerrainReconciliationState;
 
 namespace
 {
-    MiniMap::Services::Registration g_tickRegistration{};
+    MiniMapLib::Services::Registration g_tickRegistration{};
     using MiniMapTerrainSource::TerrainReconciliation;
     using MiniMapTerrainSource::NativeTerrainPresentation;
     using MiniMapTerrainSource::RegisteredTerrainSource;
@@ -227,7 +227,7 @@ namespace MiniMapTerrain
 
         g_zoomWorldGeneration = MiniMapMap::GetWorldGeneration();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Reset(nullptr,
+        MiniMapLib::TerrainProfile::Reset(nullptr,
             &MiniMapTerrainSource::Host::StarRuptureTerrainNativeBindings::LogPrivateStreamingDiagnostic);
 #endif
         g_updateAccumulator =
@@ -319,8 +319,8 @@ namespace MiniMapTerrain
             const auto tickReceipt = MiniMap::Services::TryRuntimeEvents()->OnTick(
                 [](void*, float delta) { OnTerrainTick(delta); }, nullptr);
             if (tickReceipt.token.id) g_tickRegistration = tickReceipt.token;
-            if (tickReceipt.acceptance == MiniMap::Services::Acceptance::Rejected ||
-                tickReceipt.acceptance == MiniMap::Services::Acceptance::BackendUnknown)
+            if (tickReceipt.acceptance == MiniMapLib::Services::Acceptance::Rejected ||
+                tickReceipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
             {
                 if (g_tickRegistration.id) MiniMap::Services::TryRuntimeEvents()->Remove(g_tickRegistration);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -354,14 +354,14 @@ namespace MiniMapTerrain
             if (g_tickRegistration.id) if (auto* events = MiniMap::Services::TryRuntimeEvents())
             {
                 const auto removal = events->Remove(g_tickRegistration);
-                if (removal.registry == MiniMap::Services::RegistryRemoval::RequestReturned &&
-                    removal.core == MiniMap::Services::CoreDrain::Quiescent) g_tickRegistration = {};
+                if (removal.registry == MiniMapLib::Services::RegistryRemoval::RequestReturned &&
+                    removal.core == MiniMapLib::Services::CoreDrain::Quiescent) g_tickRegistration = {};
             }
             return !g_tickRegistration.id;
         }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Stop();
+        MiniMapLib::TerrainProfile::Stop();
 #endif
         MiniMapMouseWheel::ClearPendingZoom();
 
@@ -370,8 +370,8 @@ namespace MiniMapTerrain
             if (auto* events = MiniMap::Services::TryRuntimeEvents())
             {
                 const auto removal = events->Remove(g_tickRegistration);
-                if (removal.registry == MiniMap::Services::RegistryRemoval::RequestReturned &&
-                    removal.core == MiniMap::Services::CoreDrain::Quiescent) g_tickRegistration = {};
+                if (removal.registry == MiniMapLib::Services::RegistryRemoval::RequestReturned &&
+                    removal.core == MiniMapLib::Services::CoreDrain::Quiescent) g_tickRegistration = {};
             }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -529,7 +529,7 @@ namespace MiniMapTerrain
 
     // Builds the common map transform and draws selected terrain under render exclusion.
     bool Render(
-        MiniMap::Services::ICanvas& ui, float windowX, float windowY,
+        MiniMapLib::Services::ICanvas& ui, float windowX, float windowY,
         float windowWidth, float windowHeight, MiniMapMap::Transform& outTransform,
         const MiniMapConfig::RenderSettings& settings)
     {
@@ -564,7 +564,7 @@ namespace MiniMapTerrain
         if (outTransform.InForgottenEngine)
         {
             // Fill independently from image coverage so unavailable rotated-image areas stay opaque.
-            ui.FilledRect(MiniMap::Services::DrawLayer::Window,
+            ui.FilledRect(MiniMapLib::Services::DrawLayer::Window,
                 {windowX, windowY}, {windowX + windowWidth, windowY + windowHeight}, 0xFF000000u, 0.0f);
         }
         if (g_registeredPresentation)

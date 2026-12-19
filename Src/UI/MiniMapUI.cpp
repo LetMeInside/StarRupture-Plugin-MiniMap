@@ -1,4 +1,4 @@
-﻿// Presents MiniMap layers and handles widget/input visibility, including the V2 building layer.
+// Presents MiniMap layers and handles widget/input visibility, including the V2 building layer.
 #include "BuildingMapLoadingTrace.h"
 #include "Services/Viewport.h"
 #include "../Map/Map.h"
@@ -33,15 +33,15 @@
 namespace
 {
     namespace S = MiniMap::Services;
-    S::Widget g_widget{};
-    S::Acceptance g_widgetAcceptance = S::Acceptance::Rejected;
+    MiniMapLib::Services::Widget g_widget{};
+    MiniMapLib::Services::Acceptance g_widgetAcceptance = MiniMapLib::Services::Acceptance::Rejected;
 
     std::atomic<bool> g_userVisible{false};
     std::atomic<uint32_t> g_blockingMenuMask{0};
     std::mutex g_bindingMutex;
     bool g_bindingsActive = false; // Protected by g_bindingMutex.
     std::atomic<bool> g_inputActive{false};
-    S::Registration g_toggleBinding{}, g_zoomInBinding{}, g_zoomOutBinding{};
+    MiniMapLib::Services::Registration g_toggleBinding{}, g_zoomInBinding{}, g_zoomOutBinding{};
     std::mutex g_buildingLayerMutex;
     std::shared_ptr<::MiniMapUI::BuildingLayer> g_buildingLayer;
     std::vector<std::shared_ptr<::MiniMapUI::BuildingLayer>> g_retiredBuildingLayers;
@@ -75,16 +75,16 @@ namespace
             return false;
         }
         const auto removal = viewport->Remove(g_widget);
-        if (removal.core != S::CoreDrain::Quiescent)
+        if (removal.core != MiniMapLib::Services::CoreDrain::Quiescent)
         {
             return false;
         }
         g_widget = {};
-        g_widgetAcceptance = S::Acceptance::Rejected;
+        g_widgetAcceptance = MiniMapLib::Services::Acceptance::Rejected;
         return true;
     }
 
-    void Render(void*, S::ICanvas& ui)
+    void Render(void*, MiniMapLib::Services::ICanvas& ui)
     {
         if (!IsEffectivelyVisible())
         {
@@ -140,8 +140,8 @@ namespace
         if (available.x > 0.0f && available.y > 0.0f)
             ui.ReserveContent(available);
 
-        MiniMap::Services::DrawLayer drawList =
-            MiniMap::Services::DrawLayer::Window;
+        MiniMapLib::Services::DrawLayer drawList =
+            MiniMapLib::Services::DrawLayer::Window;
 
         /*
          * Stage 1 placeholder.
@@ -232,7 +232,7 @@ namespace
             { const auto measured = ui.MeasureText(debugText->c_str(), false, -1.0f); textWidth = measured.x; textHeight = measured.y; };
             const float x = windowX + kMapViewportInset;
             const float y = windowY + windowHeight + kMapViewportInset;
-            const auto debugDrawList = MiniMap::Services::DrawLayer::Foreground;
+            const auto debugDrawList = MiniMapLib::Services::DrawLayer::Foreground;
             ui.FilledRect(debugDrawList, {x - 4.0f, y - 4.0f}, {x + textWidth + 4.0f, y + textHeight + 4.0f}, 0xC0202020, 3.0f);
             ui.Text(debugDrawList, {x, y}, 0xFFE0E0E0, debugText->c_str());
         }
@@ -290,15 +290,15 @@ namespace
         OnManualZoom(-1.0f);
     }
     bool RegisterAbsent(const MiniMapConfig::Keybind& binding,
-        S::Registration& token, S::SettingName preference, S::ActionFn callback)
+        MiniMapLib::Services::Registration& token, S::SettingName preference, S::ActionFn callback)
     {
         if (token.id || !binding[0]) return true;
         auto* input = S::TryInput();
         if (!input) return false;
         const auto receipt = input->BindAction({preference, binding.data()}, callback, nullptr);
         token = receipt.token; // Retain cancellation identity even on ambiguous submission.
-        return receipt.acceptance == S::Acceptance::AcceptedUnverified ||
-            receipt.acceptance == S::Acceptance::VerifiedOperational;
+        return receipt.acceptance == MiniMapLib::Services::Acceptance::AcceptedUnverified ||
+            receipt.acceptance == MiniMapLib::Services::Acceptance::VerifiedOperational;
     }
 
 }
@@ -306,7 +306,7 @@ namespace
 namespace MiniMapUI
 {
     bool BeginBuildingLayerSession(
-        ::Services::Map::Buildings::BuildingMapService& service)
+        ::MiniMapLib::Services::Map::Buildings::BuildingMapService& service)
     {
         std::shared_ptr<BuildingLayer> layer;
         try
@@ -326,7 +326,7 @@ namespace MiniMapUI
         g_buildingLayer = std::move(layer);
         g_buildingLayerViewportOpened = false;
 #if defined(_DEBUG) && defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        ::MiniMap::Diagnostics::BuildingMapLoadingTrace::Arm(&MiniMap::Services::TryLog);
+        ::MiniMapLib::Diagnostics::BuildingMapLoadingTrace::Arm(&MiniMap::Services::TryLog);
 #endif
         return true;
     }
@@ -358,7 +358,7 @@ namespace MiniMapUI
             return;
         }
 #if defined(_DEBUG) && defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        ::MiniMap::Diagnostics::BuildingMapLoadingTrace trace;
+        ::MiniMapLib::Diagnostics::BuildingMapLoadingTrace trace;
 #endif
         bool viewportOpened = false;
         {
@@ -423,15 +423,15 @@ namespace MiniMapUI
             return false;
         }
         if (g_widget.id)
-            return g_widgetAcceptance == S::Acceptance::AcceptedUnverified ||
-                g_widgetAcceptance == S::Acceptance::VerifiedOperational;
+            return g_widgetAcceptance == MiniMapLib::Services::Acceptance::AcceptedUnverified ||
+                g_widgetAcceptance == MiniMapLib::Services::Acceptance::VerifiedOperational;
         g_userVisible.store(false, std::memory_order_release);
         const auto receipt = viewport->CreateOverlay(
             {"MiniMap", {kWindowWidth, kWindowHeight}, std::nullopt}, &Render, nullptr);
         g_widget = receipt.token; // Also retain cancellation identity on ambiguity.
         g_widgetAcceptance = receipt.acceptance;
-        if (receipt.acceptance != S::Acceptance::AcceptedUnverified &&
-            receipt.acceptance != S::Acceptance::VerifiedOperational)
+        if (receipt.acceptance != MiniMapLib::Services::Acceptance::AcceptedUnverified &&
+            receipt.acceptance != MiniMapLib::Services::Acceptance::VerifiedOperational)
         {
             LOG_ERROR("MiniMap: failed to register widget");
             RemoveWidget();
@@ -497,7 +497,7 @@ namespace MiniMapUI
         MiniMapMouseWheel::Shutdown();
         std::lock_guard lock(g_bindingMutex);
         g_bindingsActive = false;
-        auto unregister = [](S::Registration& token)
+        auto unregister = [](MiniMapLib::Services::Registration& token)
         {
             if (token.id) if (auto* input = S::TryInput()) input->Remove(token);
             token = {};

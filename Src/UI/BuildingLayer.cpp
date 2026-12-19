@@ -1,4 +1,4 @@
-﻿#if defined(MODLOADER_CLIENT_BUILD)
+#if defined(MODLOADER_CLIENT_BUILD)
 
 // Connects the MiniMap's game-specific collector to the shared GPU Building Map presentation.
 #include "BuildingLayer.h"
@@ -25,7 +25,7 @@
 
 namespace MiniMapUI
 {
-	BuildingLayer::BuildingLayer(Services::Map::Buildings::BuildingMapService& service)
+	BuildingLayer::BuildingLayer(MiniMapLib::Services::Map::Buildings::BuildingMapService& service)
 		: service_(&service)
 		, buildingCollector_(std::make_unique<MiniMap::BuildingAcquisition::BuildingCollectorV2>(
 			service.GetSectionSizeMapUnits()))
@@ -55,7 +55,7 @@ namespace MiniMapUI
 
 	/** Merges completed callback-local measurements into the layer's existing report interval. */
 	void BuildingLayer::RecordRenderDiagnostics(bool hidden, bool invalidTransform,
-		const Services::Map::Buildings::BuildingMapPerformanceDiagnostics::RenderWork* draw) noexcept
+		const MiniMapLib::Services::Map::Buildings::BuildingMapPerformanceDiagnostics::RenderWork* draw) noexcept
 	{
 		std::lock_guard<std::mutex> lock(diagnosticsMutex_);
 		++diagnostics_.RenderCallbacks;
@@ -94,7 +94,7 @@ namespace MiniMapUI
 		}
 		{
 			std::lock_guard<std::mutex> lock(viewportMutex_);
-			gpuViewport_ = std::shared_ptr<Services::Map::Buildings::BuildingMapGpuViewport>(std::move(viewport));
+			gpuViewport_ = std::shared_ptr<MiniMapLib::Services::Map::Buildings::BuildingMapGpuViewport>(std::move(viewport));
 		}
 	#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 		{
@@ -102,7 +102,7 @@ namespace MiniMapUI
 			++diagnostics_.OpenSuccesses;
 			LOG_INFO("MiniMap: BuildingMap internal open world=%p collector=%p viewport=%p",
 				static_cast<void*>(MiniMapMap::GetWorld()),
-				static_cast<void*>(static_cast<Services::Map::Buildings::IBuildingCollector*>(buildingCollector_.get())),
+				static_cast<void*>(static_cast<MiniMapLib::Services::Map::Buildings::IBuildingCollector*>(buildingCollector_.get())),
 				static_cast<void*>(gpuViewport_.get()));
 		}
 	#endif
@@ -166,7 +166,7 @@ namespace MiniMapUI
 	}
 
 	void BuildingLayer::Render(
-		MiniMap::Services::ICanvas& canvas,
+		MiniMapLib::Services::ICanvas& canvas,
 		const MiniMapMap::Transform& mapTransform,
 		bool showLayer
 #if defined(_DEBUG)
@@ -187,7 +187,7 @@ namespace MiniMapUI
 #endif
 			return;
 		}
-		Services::Map::Buildings::BuildingMapGpuViewport::CanvasTransform transform{};
+		MiniMapLib::Services::Map::Buildings::BuildingMapGpuViewport::CanvasTransform transform{};
 		if (!TryBuildCanvasTransform(mapTransform, transform))
 		{
 		#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -197,11 +197,11 @@ namespace MiniMapUI
 		}
 		const auto viewport = AcquireViewport();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-		Services::Map::Buildings::BuildingMapPerformanceDiagnostics::RenderWork draw;
+		MiniMapLib::Services::Map::Buildings::BuildingMapPerformanceDiagnostics::RenderWork draw;
 #endif
 		if (viewport != nullptr)
 		{
-			viewport->Draw(canvas, MiniMap::Services::DrawLayer::Window, transform
+			viewport->Draw(canvas, MiniMapLib::Services::DrawLayer::Window, transform
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 				, &draw
 #endif
@@ -220,7 +220,7 @@ namespace MiniMapUI
 
 #if defined(_DEBUG)
 	void BuildingLayer::DrawSectionGrid(
-		MiniMap::Services::ICanvas& canvas,
+		MiniMapLib::Services::ICanvas& canvas,
 		const MiniMapMap::Transform& mapTransform,
 		double sectionSize)
 	{
@@ -233,13 +233,13 @@ namespace MiniMapUI
 		{
 			return;
 		}
-		const MiniMap::Services::Vec2 clipMinimum{
+		const MiniMapLib::Services::Vec2 clipMinimum{
 			mapTransform.CenterX - mapTransform.Width * 0.5f,
 			mapTransform.CenterY - mapTransform.Height * 0.5f};
-		const MiniMap::Services::Vec2 clipMaximum{
+		const MiniMapLib::Services::Vec2 clipMaximum{
 			mapTransform.CenterX + mapTransform.Width * 0.5f,
 			mapTransform.CenterY + mapTransform.Height * 0.5f};
-		canvas.PushClip(MiniMap::Services::DrawLayer::Window, clipMinimum, clipMaximum, true);
+		canvas.PushClip(MiniMapLib::Services::DrawLayer::Window, clipMinimum, clipMaximum, true);
 		for (std::int64_t gridY = firstGridY; gridY < endGridY; ++gridY)
 		{
 			for (std::int64_t gridX = firstGridX; gridX < endGridX; ++gridX)
@@ -247,7 +247,7 @@ namespace MiniMapUI
 				DrawSectionGridCell(canvas, mapTransform, gridX, gridY, sectionSize);
 			}
 		}
-		canvas.PopClip(MiniMap::Services::DrawLayer::Window);
+		canvas.PopClip(MiniMapLib::Services::DrawLayer::Window);
 	}
 
 	bool BuildingLayer::TryGetVisibleSectionGridRange(
@@ -325,18 +325,18 @@ namespace MiniMapUI
 	}
 
 	void BuildingLayer::DrawSectionGridCell(
-		MiniMap::Services::ICanvas& canvas,
+		MiniMapLib::Services::ICanvas& canvas,
 		const MiniMapMap::Transform& mapTransform,
 		std::int64_t gridX,
 		std::int64_t gridY,
 		double sectionSize)
 	{
-		constexpr MiniMap::Services::Color gridColor = 0x80BEBEBEu;
+		constexpr MiniMapLib::Services::Color gridColor = 0x80BEBEBEu;
 		const double left = static_cast<double>(gridX) * sectionSize;
 		const double top = static_cast<double>(gridY) * sectionSize;
 		DrawSectionGridLine(canvas, mapTransform, left, top, left + sectionSize, top);
 		DrawSectionGridLine(canvas, mapTransform, left, top, left, top + sectionSize);
-		MiniMap::Services::Vec2 labelPosition{};
+		MiniMapLib::Services::Vec2 labelPosition{};
 		if (!TryGetClippedSectionLabelPosition(mapTransform, gridX, gridY, sectionSize, labelPosition))
 		{
 			return;
@@ -344,13 +344,13 @@ namespace MiniMapUI
 		char label[64]{};
 		std::snprintf(label, sizeof(label), "(%lld, %lld)",
 			static_cast<long long>(gridX), static_cast<long long>(gridY));
-		const MiniMap::Services::Vec2 clipMaximum{
+		const MiniMapLib::Services::Vec2 clipMaximum{
 			mapTransform.CenterX + mapTransform.Width * 0.5f,
 			mapTransform.CenterY + mapTransform.Height * 0.5f};
-		const MiniMap::Services::Vec2 textSize = canvas.MeasureText(label, false, -1.0f);
+		const MiniMapLib::Services::Vec2 textSize = canvas.MeasureText(label, false, -1.0f);
 		labelPosition.x = (std::min)(labelPosition.x, clipMaximum.x - textSize.x - 2.0f);
 		labelPosition.y = (std::min)(labelPosition.y, clipMaximum.y - textSize.y - 2.0f);
-		canvas.Text(MiniMap::Services::DrawLayer::Window, labelPosition, gridColor, label);
+		canvas.Text(MiniMapLib::Services::DrawLayer::Window, labelPosition, gridColor, label);
 	}
 
 	bool BuildingLayer::TryGetClippedSectionLabelPosition(
@@ -358,19 +358,19 @@ namespace MiniMapUI
 		std::int64_t gridX,
 		std::int64_t gridY,
 		double sectionSize,
-		MiniMap::Services::Vec2& output)
+		MiniMapLib::Services::Vec2& output)
 	{
-		std::array<MiniMap::Services::Vec2, 8> polygon{};
+		std::array<MiniMapLib::Services::Vec2, 8> polygon{};
 		if (!TryProjectSectionCell(mapTransform, gridX, gridY, sectionSize, polygon))
 			return false;
-		const MiniMap::Services::Vec2 originalTopLeft = polygon[0];
-		const MiniMap::Services::Vec2 minimum{
+		const MiniMapLib::Services::Vec2 originalTopLeft = polygon[0];
+		const MiniMapLib::Services::Vec2 minimum{
 			mapTransform.CenterX - mapTransform.Width * 0.5f,
 			mapTransform.CenterY - mapTransform.Height * 0.5f};
-		const MiniMap::Services::Vec2 maximum{
+		const MiniMapLib::Services::Vec2 maximum{
 			mapTransform.CenterX + mapTransform.Width * 0.5f,
 			mapTransform.CenterY + mapTransform.Height * 0.5f};
-		std::array<MiniMap::Services::Vec2, 8> clipped{};
+		std::array<MiniMapLib::Services::Vec2, 8> clipped{};
 		std::size_t count = 4;
 		for (int edge = 0; edge < 4; ++edge)
 		{
@@ -403,7 +403,7 @@ namespace MiniMapUI
 		std::int64_t gridX,
 		std::int64_t gridY,
 		double sectionSize,
-		std::array<MiniMap::Services::Vec2, 8>& output)
+		std::array<MiniMapLib::Services::Vec2, 8>& output)
 	{
 		const double left = static_cast<double>(gridX) * sectionSize;
 		const double top = static_cast<double>(gridY) * sectionSize;
@@ -421,12 +421,12 @@ namespace MiniMapUI
 	}
 
 	std::size_t BuildingLayer::ClipSectionLabelPolygon(
-		const std::array<MiniMap::Services::Vec2, 8>& input,
+		const std::array<MiniMapLib::Services::Vec2, 8>& input,
 		std::size_t inputCount,
-		std::array<MiniMap::Services::Vec2, 8>& output,
+		std::array<MiniMapLib::Services::Vec2, 8>& output,
 		int edge,
-		MiniMap::Services::Vec2 clipMinimum,
-		MiniMap::Services::Vec2 clipMaximum)
+		MiniMapLib::Services::Vec2 clipMinimum,
+		MiniMapLib::Services::Vec2 clipMaximum)
 	{
 		if (inputCount == 0)
 		{
@@ -435,25 +435,25 @@ namespace MiniMapUI
 		const bool vertical = edge < 2;
 		const float boundary = edge == 0 ? clipMinimum.x : edge == 1 ? clipMaximum.x :
 			edge == 2 ? clipMinimum.y : clipMaximum.y;
-		const auto inside = [vertical, edge, boundary](MiniMap::Services::Vec2 point)
+		const auto inside = [vertical, edge, boundary](MiniMapLib::Services::Vec2 point)
 		{
 			const float coordinate = vertical ? point.x : point.y;
 			return edge == 0 || edge == 2 ? coordinate >= boundary : coordinate <= boundary;
 		};
-		const auto intersection = [vertical, boundary](MiniMap::Services::Vec2 first, MiniMap::Services::Vec2 second)
+		const auto intersection = [vertical, boundary](MiniMapLib::Services::Vec2 first, MiniMapLib::Services::Vec2 second)
 		{
 			const float firstCoordinate = vertical ? first.x : first.y;
 			const float secondCoordinate = vertical ? second.x : second.y;
 			const float amount = (boundary - firstCoordinate) / (secondCoordinate - firstCoordinate);
-			return vertical ? MiniMap::Services::Vec2{boundary, first.y + amount * (second.y - first.y)}
-				: MiniMap::Services::Vec2{first.x + amount * (second.x - first.x), boundary};
+			return vertical ? MiniMapLib::Services::Vec2{boundary, first.y + amount * (second.y - first.y)}
+				: MiniMapLib::Services::Vec2{first.x + amount * (second.x - first.x), boundary};
 		};
 		std::size_t outputCount = 0;
-		MiniMap::Services::Vec2 previous = input[inputCount - 1];
+		MiniMapLib::Services::Vec2 previous = input[inputCount - 1];
 		bool previousInside = inside(previous);
 		for (std::size_t index = 0; index < inputCount; ++index)
 		{
-			const MiniMap::Services::Vec2 current = input[index];
+			const MiniMapLib::Services::Vec2 current = input[index];
 			const bool currentInside = inside(current);
 			if (currentInside != previousInside)
 			{
@@ -470,7 +470,7 @@ namespace MiniMapUI
 	}
 
 	void BuildingLayer::DrawSectionGridLine(
-		MiniMap::Services::ICanvas& canvas,
+		MiniMapLib::Services::ICanvas& canvas,
 		const MiniMapMap::Transform& mapTransform,
 		double x1,
 		double y1,
@@ -491,15 +491,15 @@ namespace MiniMapUI
 			return;
 		}
 		constexpr float halfWidth = 0.5f;
-		constexpr MiniMap::Services::Color gridColor = 0x80BEBEBEu;
+		constexpr MiniMapLib::Services::Color gridColor = 0x80BEBEBEu;
 		const float offsetX = -dy / length * halfWidth;
 		const float offsetY = dx / length * halfWidth;
-		const MiniMap::Services::Vec2 a{first.X + offsetX, first.Y + offsetY};
-		const MiniMap::Services::Vec2 b{second.X + offsetX, second.Y + offsetY};
-		const MiniMap::Services::Vec2 c{second.X - offsetX, second.Y - offsetY};
-		const MiniMap::Services::Vec2 d{first.X - offsetX, first.Y - offsetY};
-		canvas.FilledTriangle(MiniMap::Services::DrawLayer::Window, {a, b, c}, gridColor);
-		canvas.FilledTriangle(MiniMap::Services::DrawLayer::Window, {a, c, d}, gridColor);
+		const MiniMapLib::Services::Vec2 a{first.X + offsetX, first.Y + offsetY};
+		const MiniMapLib::Services::Vec2 b{second.X + offsetX, second.Y + offsetY};
+		const MiniMapLib::Services::Vec2 c{second.X - offsetX, second.Y - offsetY};
+		const MiniMapLib::Services::Vec2 d{first.X - offsetX, first.Y - offsetY};
+		canvas.FilledTriangle(MiniMapLib::Services::DrawLayer::Window, {a, b, c}, gridColor);
+		canvas.FilledTriangle(MiniMapLib::Services::DrawLayer::Window, {a, c, d}, gridColor);
 	}
 #endif
 
@@ -512,7 +512,7 @@ namespace MiniMapUI
 		}
 	#endif
 		shutdownRequested_ = true;
-		std::shared_ptr<Services::Map::Buildings::BuildingMapGpuViewport> viewport;
+		std::shared_ptr<MiniMapLib::Services::Map::Buildings::BuildingMapGpuViewport> viewport;
 		{
 			std::lock_guard<std::mutex> lock(viewportMutex_);
 			viewport = std::move(gpuViewport_);
@@ -530,7 +530,7 @@ namespace MiniMapUI
 		return true;
 	}
 
-	std::shared_ptr<Services::Map::Buildings::BuildingMapGpuViewport> BuildingLayer::AcquireViewport() const
+	std::shared_ptr<MiniMapLib::Services::Map::Buildings::BuildingMapGpuViewport> BuildingLayer::AcquireViewport() const
 	{
 		std::lock_guard<std::mutex> lock(viewportMutex_);
 		return gpuViewport_;
@@ -538,7 +538,7 @@ namespace MiniMapUI
 
 	bool BuildingLayer::TryBuildCanvasTransform(
 		const MiniMapMap::Transform& mapTransform,
-		Services::Map::Buildings::BuildingMapGpuViewport::CanvasTransform& output) noexcept
+		MiniMapLib::Services::Map::Buildings::BuildingMapGpuViewport::CanvasTransform& output) noexcept
 	{
 		output = {};
 		const double scaleY = mapTransform.PixelsPerWorldUnitY > 0.0

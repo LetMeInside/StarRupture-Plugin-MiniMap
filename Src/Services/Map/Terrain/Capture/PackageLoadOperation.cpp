@@ -18,7 +18,7 @@
 #include <utility>
 #include <algorithm>
 
-using Services::Map::Terrain::Capture::PackageLoadOperation;
+using MiniMap::Adapters::Terrain::Capture::PackageLoadOperation;
 
 // Select the exact genuine overload only after UE has defined its enum and checked delegate.
 using NativePackageLoad = decltype(static_cast<int32 (*)(const FPackagePath&, FName,
@@ -136,7 +136,7 @@ void UE::Core::Private::OnInvalidArrayNum(unsigned long long count)
     std::abort();
 }
 
-namespace Services::Map::Terrain::Capture
+namespace MiniMap::Adapters::Terrain::Capture
 {
     /** Carries callback-owned state only; it never captures the operation or a TerrainService pointer. */
     struct PackageLoadOperation::State final
@@ -299,7 +299,7 @@ namespace Services::Map::Terrain::Capture
                 const auto retired = std::chrono::steady_clock::now();
                 using Milliseconds = std::chrono::duration<double, std::milli>;
                 if (auto* log = MiniMap::Services::TryLog())
-                    MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                    MiniMapLib::Services::Logf(*log, MiniMapLib::Services::Level::Info,
                         "MiniMap: terrain root timing request=%d submitToCallbackMs=%.2f callbackToDelegateRetirementMs=%.2f",
                         requestId_, Milliseconds(state_->CallbackStart - state_->SubmissionStart).count(),
                         Milliseconds(retired - state_->CallbackStart).count());
@@ -310,23 +310,23 @@ namespace Services::Map::Terrain::Capture
     }
 
     /** Borrows the extra retained package until the owner destroys this retired operation. */
-    Native::PackageHandle PackageLoadOperation::GetRetainedPackage() const noexcept
+    MiniMapLib::Services::Map::Terrain::Native::PackageHandle PackageLoadOperation::GetRetainedPackage() const noexcept
     {
         return nativeRetired_ && state_
             ? MiniMapTerrainSource::Host::StarRuptureTerrainHandleAdapter::ToHandle(state_->Package)
-            : Native::PackageHandle{};
+            : MiniMapLib::Services::Map::Terrain::Native::PackageHandle{};
     }
 
     /** A package root alone does not promise cooked export residency; completion retained this world explicitly. */
-    Native::WorldHandle PackageLoadOperation::GetRetainedWorld() const noexcept
+    MiniMapLib::Services::Map::Terrain::Native::WorldHandle PackageLoadOperation::GetRetainedWorld() const noexcept
     {
         return nativeRetired_ && state_
             ? MiniMapTerrainSource::Host::StarRuptureTerrainHandleAdapter::ToHandle(state_->World)
-            : Native::WorldHandle{};
+            : MiniMapLib::Services::Map::Terrain::Native::WorldHandle{};
     }
 
     /** Adopts the existing native reference, avoiding a second package owner after callback destruction. */
-    bool PackageLoadOperation::TransferRetainedObjects(Native::RetainedPackageObjects& objects)
+    bool PackageLoadOperation::TransferRetainedObjects(MiniMapLib::Services::Map::Terrain::Native::RetainedPackageObjects& objects)
     {
         if (!nativeRetired_ || !CanEnterNative() || !state_ || !state_->Package)
             return false;

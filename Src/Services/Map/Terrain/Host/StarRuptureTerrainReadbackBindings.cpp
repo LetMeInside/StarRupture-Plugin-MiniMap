@@ -91,7 +91,7 @@ namespace MiniMapTerrainSource::Host
     /** Preserves the shared callback owner until native render-command invocation completes. */
     void StarRuptureTerrainReadbackBindings::Submit(void* function, void* commandPipe,
         const wchar_t* name, std::uint32_t& commandSpec, std::shared_ptr<void> owner,
-        Services::Map::Terrain::Native::TerrainReadbackAccess::RenderCommand command)
+        MiniMapLib::Services::Map::Terrain::Native::TerrainReadbackAccess::RenderCommand command)
     {
         using SubmitFunction = void (*)(void*, const wchar_t*, std::uint32_t&, TStatId,
             TUniqueFunction<void(FRHICommandListImmediate&)>&&);

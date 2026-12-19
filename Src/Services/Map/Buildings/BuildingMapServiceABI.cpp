@@ -1,4 +1,4 @@
-﻿// Adapts the existing CPU-image service to a polling-only C ABI. All C++ objects,
+// Adapts the existing CPU-image service to a polling-only C ABI. All C++ objects,
 // native collector resources and temporary image borrows remain inside MiniMap.
 #include "BuildingMapServiceABI.h"
 
@@ -21,7 +21,7 @@ static_assert(sizeof(BuildingMapServiceABITable) == 72);
 static_assert(offsetof(BuildingMapServiceABITable, QueryState) == 16);
 static_assert(offsetof(BuildingMapABISectionImage, ByteCount) == 64);
 
-namespace Services::Map::Buildings
+namespace MiniMapLib::Services::Map::Buildings
 {
     /** Retains one external association; the base interface owns the concrete collector.
      * Native shutdown must precede collector destruction. Handles share one monotonic
@@ -29,9 +29,9 @@ namespace Services::Map::Buildings
      */
     struct BuildingMapServiceABI::State
     {
-        ::Services::Map::Buildings::BuildingMapService* Service = nullptr;
-        std::unique_ptr<::Services::Map::Buildings::IBuildingCollector> Collector;
-        std::unique_ptr<::Services::Map::Buildings::BuildingMapViewport> Viewport;
+        ::MiniMapLib::Services::Map::Buildings::BuildingMapService* Service = nullptr;
+        std::unique_ptr<::MiniMapLib::Services::Map::Buildings::IBuildingCollector> Collector;
+        std::unique_ptr<::MiniMapLib::Services::Map::Buildings::BuildingMapViewport> Viewport;
         uint64_t CollectorHandle = 0;
         uint64_t ViewportHandle = 0;
         uint64_t NextHandle = 1;
@@ -45,7 +45,7 @@ namespace Services::Map::Buildings
     }
 
     /** Borrows the existing plugin service after successful startup. */
-    void BuildingMapServiceABI::BindService(::Services::Map::Buildings::BuildingMapService& service) noexcept
+    void BuildingMapServiceABI::BindService(::MiniMapLib::Services::Map::Buildings::BuildingMapService& service) noexcept
     {
         GetState().Service = &service;
     }
@@ -343,7 +343,7 @@ namespace Services::Map::Buildings
         image.SectionSizeMapUnits = state.Service->GetSectionSizeMapUnits();
         image.XMapUnits = static_cast<double>(image.GridX) * image.SectionSizeMapUnits;
         image.YMapUnits = static_cast<double>(image.GridY) * image.SectionSizeMapUnits;
-        ::Services::Map::Buildings::BuildingSectionImageView borrowed;
+        ::MiniMapLib::Services::Map::Buildings::BuildingSectionImageView borrowed;
         if (!state.Viewport->TryGetCompletedImage(localX, localY, borrowed))
             return BUILDING_MAP_ABI_NO_IMAGE;
         image.Width = borrowed.PixelWidth;
@@ -376,6 +376,6 @@ namespace Services::Map::Buildings
 extern "C" __declspec(dllexport) BuildingMapABIResult BUILDING_MAP_ABI_CALL MiniMap_GetBuildingMapServiceABI(
     uint32_t version, uint32_t tableSize, BuildingMapServiceABITable* table)
 {
-    return Services::Map::Buildings::BuildingMapServiceABI::GetABI(version, tableSize, table);
+    return MiniMapLib::Services::Map::Buildings::BuildingMapServiceABI::GetABI(version, tableSize, table);
 }
 #endif

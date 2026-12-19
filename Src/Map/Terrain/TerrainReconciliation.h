@@ -1,4 +1,4 @@
-﻿// Internal terrain demand/publication helpers; all mutation stays on the game thread.
+// Internal terrain demand/publication helpers; all mutation stays on the game thread.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "RegisteredTerrainImage.h"
@@ -33,7 +33,7 @@ namespace MiniMapTerrainSource
         struct LoadedChunk
         {
             ChunkIdentity Identity;
-            MiniMap::Services::Texture Texture;
+            MiniMapLib::Services::Texture Texture;
             int GlobalChunkX = 0;
             int GlobalChunkY = 0;
             float UVMaxX = 1.0f;
@@ -47,7 +47,7 @@ namespace MiniMapTerrainSource
         struct ResidentChunk
         {
             LoadedChunk Descriptor;
-            MiniMap::Services::OwnedTexture Owner;
+            MiniMapLib::Services::OwnedTexture Owner;
             ResidentState State = ResidentState::Acquiring;
         };
         /** Synchronous acquisition admission evidence; World is an identity-only borrow. */
@@ -77,7 +77,7 @@ namespace MiniMapTerrainSource
         /** Draws current loaded chunks using the shared transform and existing image-quad API.
          * Caller holds the terrain render mutex throughout submission.
          */
-        static void DrawLoadedChunks(MiniMap::Services::ICanvas& canvas,
+        static void DrawLoadedChunks(MiniMapLib::Services::ICanvas& canvas,
             const MiniMapMap::Transform& transform, float x, float y, float width, float height);
     private:
         /** Owned synchronous work snapshot; contains no durable native texture pointer. */
@@ -98,10 +98,10 @@ namespace MiniMapTerrainSource
         static bool SameIdentity(const ChunkIdentity& left, const ChunkIdentity& right);
         /** Finds reusable descriptor identities and their resident texture views. */
         static bool ContainsIdentity(const std::vector<LoadedChunk>& chunks, const ChunkIdentity& identity);
-        static MiniMap::Services::Texture FindExistingTexture(
+        static MiniMapLib::Services::Texture FindExistingTexture(
             const std::vector<LoadedChunk>& chunks, const ChunkIdentity& identity);
         /** Acquires one chunk through the existing terrain decoder and upload path. */
-        static MiniMap::Services::Texture AcquireChunkTexture(const SourceTile& tile,
+        static MiniMapLib::Services::Texture AcquireChunkTexture(const SourceTile& tile,
             const ChunkIdentity& identity, int globalChunkX, int globalChunkY);
         /** Copies current admission, geometry and resident descriptors under the render mutex. */
         static bool Capture(Work& work, const MiniMapMap::PresentationSample& sample, uint64_t revision);
@@ -122,7 +122,7 @@ namespace MiniMapTerrainSource
         /** Returns published registered corners or unchanged legacy anchor placement. */
         static std::array<RegisteredTerrainImage::Point, 4> WorldCorners(const LoadedChunk& chunk);
         /** Projects and submits one texture using the existing UV winding. */
-        static void DrawChunk(MiniMap::Services::ICanvas& canvas,
+        static void DrawChunk(MiniMapLib::Services::ICanvas& canvas,
             const MiniMapMap::Transform& transform, const LoadedChunk& chunk);
     };
 }

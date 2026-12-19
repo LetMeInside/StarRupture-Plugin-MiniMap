@@ -616,7 +616,7 @@ namespace MiniMapNative
             return false;
         }
         const char* rendererFailureReason = nullptr;
-        NativeOrthographicRendererBindings rendererBindings{};
+        MiniMapLib::Native::NativeOrthographicRendererBindings rendererBindings{};
         rendererBindings.rendererGetRendererModule = addresses.rendererGetRendererModule;
         rendererBindings.rendererFamilyValuesConstruct = addresses.rendererFamilyValuesConstruct;
         rendererBindings.rendererFamilyConstruct = addresses.rendererFamilyConstruct;
@@ -645,7 +645,7 @@ namespace MiniMapNative
         rendererBindings.rendererWideNameConstruct = addresses.rendererWideNameConstruct;
         rendererBindings.rendererAbi = addresses.rendererAbi;
         rendererBindings.memoryMalloc = g_nativeApi.asset.memoryMalloc;
-        if (!NativeOrthographicRenderer::Initialize(rendererBindings, &rendererFailureReason))
+        if (!MiniMapLib::Native::NativeOrthographicRenderer::Initialize(rendererBindings, &rendererFailureReason))
         {
             if (failureReason) *failureReason = rendererFailureReason
                 ? rendererFailureReason : "renderer-initialization-rejected";
@@ -654,14 +654,14 @@ namespace MiniMapNative
         const char* packageLoadFailureReason = nullptr;
         if (!PublishPackageLoad(addresses, &packageLoadFailureReason))
         {
-            NativeOrthographicRenderer::Shutdown();
+            MiniMapLib::Native::NativeOrthographicRenderer::Shutdown();
             if (failureReason) *failureReason = packageLoadFailureReason
                 ? packageLoadFailureReason : "package-load-publication-rejected";
             return false;
         }
-        g_nativeApi.renderer.submitOrthographic = &NativeOrthographicRenderer::Submit;
-        g_nativeApi.renderer.allocateViewState = &NativeOrthographicRenderer::AllocateViewState;
-        g_nativeApi.renderer.destroyViewState = &NativeOrthographicRenderer::DestroyViewState;
+        g_nativeApi.renderer.submitOrthographic = &MiniMapLib::Native::NativeOrthographicRenderer::Submit;
+        g_nativeApi.renderer.allocateViewState = &MiniMapLib::Native::NativeOrthographicRenderer::AllocateViewState;
+        g_nativeApi.renderer.destroyViewState = &MiniMapLib::Native::NativeOrthographicRenderer::DestroyViewState;
         g_nativeApi.captureAdmission = candidate;
         return true;
     }
@@ -715,7 +715,7 @@ namespace MiniMapNative
 
     void Shutdown()
     {
-        NativeOrthographicRenderer::Shutdown();
+        MiniMapLib::Native::NativeOrthographicRenderer::Shutdown();
         g_nativeApi = {};
         g_bindingsInitialized = false;
         g_initialized = false;

@@ -10,26 +10,26 @@ namespace MiniMap::Adapters::AlienX
 {
     namespace S = Services;
 
-    S::Status Configuration::Availability() const
+    MiniMapLib::Services::Status Configuration::Availability() const
     {
         auto* self = GetSelf();
         if (!self || !self->config || !self->hooks || !self->config->ReadString ||
             !self->config->InitializeFromSchema || !self->config->ValidateConfig)
-            return {S::Error::Unavailable, "MiniMap: configuration interface unavailable"};
+            return {MiniMapLib::Services::Error::Unavailable, "MiniMap: configuration interface unavailable"};
 #if defined(MODLOADER_CLIENT_BUILD)
         if (!self->hooks->UI || !self->hooks->UI->RegisterOnConfigChanged ||
             !self->hooks->UI->UnregisterOnConfigChanged)
-            return {S::Error::Unavailable, "MiniMap: client configuration notification interface unavailable"};
+            return {MiniMapLib::Services::Error::Unavailable, "MiniMap: client configuration notification interface unavailable"};
 #endif
         // Public table availability does not certify the private manager's
         // initialization. Its real return values still govern startup admission.
         return {};
     }
 
-    S::Result<std::string> Configuration::ReadRaw(S::SettingName name, std::string_view missingDefault)
+    MiniMapLib::Services::Result<std::string> Configuration::ReadRaw(S::SettingName name, std::string_view missingDefault)
     {
         const auto available = Availability();
-        if (available.error != S::Error::None) return {{}, available};
+        if (available.error != MiniMapLib::Services::Error::None) return {{}, available};
         try
         {
             const std::string section(name.section), key(name.key), initial(missingDefault);
@@ -38,20 +38,20 @@ namespace MiniMap::Adapters::AlienX
             char raw[4096]{};
             auto* self = GetSelf();
             if (!self->config->ReadString(self, section.c_str(), key.c_str(), raw,
-                int(sizeof(raw)), initial.c_str())) return {{}, {S::Error::BackendFailure, {}}};
+                int(sizeof(raw)), initial.c_str())) return {{}, {MiniMapLib::Services::Error::BackendFailure, {}}};
             const auto length = strnlen_s(raw, sizeof(raw));
-            if (length == sizeof(raw)) return {{}, {S::Error::InvalidArgument, {}}};
+            if (length == sizeof(raw)) return {{}, {MiniMapLib::Services::Error::InvalidArgument, {}}};
             return {std::string(raw, length), {}};
         }
-        catch (...) { return {{}, {S::Error::BackendFailure, {}}}; }
+        catch (...) { return {{}, {MiniMapLib::Services::Error::BackendFailure, {}}}; }
     }
 
-    S::Status Configuration::PublishSchema(std::span<const S::SettingSpec> settings)
+    MiniMapLib::Services::Status Configuration::PublishSchema(std::span<const S::SettingSpec> settings)
     {
         const auto available = Availability();
-        if (available.error != S::Error::None) return available;
+        if (available.error != MiniMapLib::Services::Error::None) return available;
         if (settings.empty() || settings.size() > std::size_t((std::numeric_limits<int>::max)()))
-            return {S::Error::InvalidArgument, {}};
+            return {MiniMapLib::Services::Error::InvalidArgument, {}};
         try
         {
             if (!Schema)
@@ -70,7 +70,7 @@ namespace MiniMap::Adapters::AlienX
                     case S::SettingKind::Boolean: type = ConfigValueType::Boolean; break;
                     case S::SettingKind::Float: type = ConfigValueType::Float; break;
                     case S::SettingKind::KeyBinding: type = ConfigValueType::Keybind; break;
-                    default: return {S::Error::InvalidArgument, {}};
+                    default: return {MiniMapLib::Services::Error::InvalidArgument, {}};
                     }
                     const auto& strings = storage->Strings[i];
                     storage->Entries.push_back({strings.Section.c_str(), strings.Key.c_str(), type,
@@ -84,7 +84,7 @@ namespace MiniMap::Adapters::AlienX
             {
                 // Reinitialization may reuse the same descriptors; never free a
                 // schema the host can still borrow or replace it with new policy.
-                if (settings.size() != Schema->Entries.size()) return {S::Error::InvalidArgument, {}};
+                if (settings.size() != Schema->Entries.size()) return {MiniMapLib::Services::Error::InvalidArgument, {}};
                 for (std::size_t i = 0; i < settings.size(); ++i)
                 {
                     const auto& native = Schema->Entries[i];
@@ -95,92 +95,92 @@ namespace MiniMap::Adapters::AlienX
                         setting.defaultText != native.defaultValue || setting.description != native.description ||
                         setting.kind != kind || setting.editorMinimum.value_or(0.0f) != native.rangeMin ||
                         setting.editorMaximum.value_or(0.0f) != native.rangeMax)
-                        return {S::Error::InvalidArgument, {}};
+                        return {MiniMapLib::Services::Error::InvalidArgument, {}};
                 }
             }
             auto* self = GetSelf();
             SchemaInitialized = false;
-            if (!self->config->InitializeFromSchema(self, &Schema->Schema)) return {S::Error::BackendFailure, {}};
+            if (!self->config->InitializeFromSchema(self, &Schema->Schema)) return {MiniMapLib::Services::Error::BackendFailure, {}};
             SchemaInitialized = true;
             return {};
         }
-        catch (...) { return {S::Error::BackendFailure, {}}; }
+        catch (...) { return {MiniMapLib::Services::Error::BackendFailure, {}}; }
     }
 
-    S::Status Configuration::ValidateStoredSchema()
+    MiniMapLib::Services::Status Configuration::ValidateStoredSchema()
     {
         const auto available = Availability();
-        if (available.error != S::Error::None) return available;
-        if (!SchemaInitialized) return {S::Error::Unavailable, {}};
+        if (available.error != MiniMapLib::Services::Error::None) return available;
+        if (!SchemaInitialized) return {MiniMapLib::Services::Error::Unavailable, {}};
         try
         {
             auto* self = GetSelf();
             self->config->ValidateConfig(self, &Schema->Schema);
             return {}; // Void host request returned; not persistence/readiness certification.
         }
-        catch (...) { return {S::Error::BackendFailure, {}}; }
+        catch (...) { return {MiniMapLib::Services::Error::BackendFailure, {}}; }
     }
 
-    S::RegistrationReceipt<S::Registration> Configuration::Observe(S::ConfigChanged callback, void* user)
+    MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration> Configuration::Observe(S::ConfigChanged callback, void* user)
     {
         const auto available = Availability();
-        if (available.error != S::Error::None) return {{}, S::Acceptance::Rejected, available};
+        if (available.error != MiniMapLib::Services::Error::None) return {{}, MiniMapLib::Services::Acceptance::Rejected, available};
 #if defined(MODLOADER_CLIENT_BUILD)
-        if (!callback) return {{}, S::Acceptance::Rejected, {S::Error::InvalidArgument, {}}};
-        S::Registration token;
+        if (!callback) return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::InvalidArgument, {}}};
+        MiniMapLib::Services::Registration token;
         {
             std::lock_guard lock(ObserverMutex);
-            if (Admitting || InFlight || Registry == S::RegistryRemoval::Unknown)
-                return {{}, S::Acceptance::Rejected, {S::Error::Unavailable, {}}};
-            if (!NextObserver) return {{}, S::Acceptance::Rejected, {S::Error::Capacity, {}}};
+            if (Admitting || InFlight || Registry == MiniMapLib::Services::RegistryRemoval::Unknown)
+                return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Unavailable, {}}};
+            if (!NextObserver) return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Capacity, {}}};
             Observer = token = {NextObserver++};
             Callback = callback;
             User = user;
-            Registry = S::RegistryRemoval::NotRequested;
+            Registry = MiniMapLib::Services::RegistryRemoval::NotRequested;
             DetachRequested = false;
-            RemovalError = S::Error::None;
+            RemovalError = MiniMapLib::Services::Error::None;
             Admitting = true; // Fully prepared before the host can publish the thunk.
         }
         try
         {
             auto* self = GetSelf();
             self->hooks->UI->RegisterOnConfigChanged(self, &OnChanged);
-            return {token, S::Acceptance::AcceptedUnverified, {}};
+            return {token, MiniMapLib::Services::Acceptance::AcceptedUnverified, {}};
         }
         catch (...)
         {
             std::lock_guard lock(ObserverMutex);
             Admitting = false;
-            Registry = S::RegistryRemoval::Unknown;
-            return {token, S::Acceptance::BackendUnknown, {S::Error::BackendFailure, {}}};
+            Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
+            return {token, MiniMapLib::Services::Acceptance::BackendUnknown, {MiniMapLib::Services::Error::BackendFailure, {}}};
         }
 #else
         (void)callback;
         (void)user;
-        return {{}, S::Acceptance::Rejected, {S::Error::Unavailable, {}}};
+        return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Unavailable, {}}};
 #endif
     }
 
-    S::Removal Configuration::Remove(S::Registration token)
+    MiniMapLib::Services::Removal Configuration::Remove(MiniMapLib::Services::Registration token)
     {
         {
             std::lock_guard lock(ObserverMutex);
-            if (!token.id) return {true, S::RegistryRemoval::NotRequested, S::CoreDrain::Quiescent, {}};
+            if (!token.id) return {true, MiniMapLib::Services::RegistryRemoval::NotRequested, MiniMapLib::Services::CoreDrain::Quiescent, {}};
             // A new observation is allowed only after the prior detach returned
             // and its admitted bodies drained. Old tokens cannot close it.
             if (token.id < Observer.id)
-                return {true, S::RegistryRemoval::RequestReturned, S::CoreDrain::Quiescent, {}};
+                return {true, MiniMapLib::Services::RegistryRemoval::RequestReturned, MiniMapLib::Services::CoreDrain::Quiescent, {}};
             if (token.id != Observer.id)
-                return {false, S::RegistryRemoval::NotRequested, S::CoreDrain::Unknown, {S::Error::InvalidArgument, {}}};
+                return {false, MiniMapLib::Services::RegistryRemoval::NotRequested, MiniMapLib::Services::CoreDrain::Unknown, {MiniMapLib::Services::Error::InvalidArgument, {}}};
             Admitting = false;
             if (DetachRequested)
-                return {true, Registry, InFlight ? S::CoreDrain::Pending : S::CoreDrain::Quiescent, {RemovalError, {}}};
+                return {true, Registry, InFlight ? MiniMapLib::Services::CoreDrain::Pending : MiniMapLib::Services::CoreDrain::Quiescent, {RemovalError, {}}};
             // Reserve the single detach attempt before releasing our lock.
             DetachRequested = true;
-            RemovalError = S::Error::OwnershipUncertain;
-            Registry = S::RegistryRemoval::Unknown;
+            RemovalError = MiniMapLib::Services::Error::OwnershipUncertain;
+            Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
         }
-        S::Status status;
+        MiniMapLib::Services::Status status;
 #if defined(MODLOADER_CLIENT_BUILD)
         try
         {
@@ -189,17 +189,17 @@ namespace MiniMap::Adapters::AlienX
             {
                 self->hooks->UI->UnregisterOnConfigChanged(self, &OnChanged);
                 std::lock_guard lock(ObserverMutex);
-                Registry = S::RegistryRemoval::RequestReturned;
+                Registry = MiniMapLib::Services::RegistryRemoval::RequestReturned;
             }
-            else status.error = S::Error::Unavailable;
+            else status.error = MiniMapLib::Services::Error::Unavailable;
         }
-        catch (...) { status.error = S::Error::BackendFailure; }
+        catch (...) { status.error = MiniMapLib::Services::Error::BackendFailure; }
 #else
-        status.error = S::Error::Unavailable;
+        status.error = MiniMapLib::Services::Error::Unavailable;
 #endif
         std::lock_guard lock(ObserverMutex);
         RemovalError = status.error;
-        return {true, Registry, InFlight ? S::CoreDrain::Pending : S::CoreDrain::Quiescent, std::move(status)};
+        return {true, Registry, InFlight ? MiniMapLib::Services::CoreDrain::Pending : MiniMapLib::Services::CoreDrain::Quiescent, std::move(status)};
     }
 
     void Configuration::OnChanged(const char* section, const char* key, const char* value) noexcept

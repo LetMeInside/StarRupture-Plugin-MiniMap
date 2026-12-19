@@ -12,7 +12,7 @@
 #include "Map/MapTransform.h"
 
 #ifdef MODLOADER_CLIENT_BUILD
-#include <MiniMapLib/MiniMapLib.h>
+#include <MiniMapLib/Library.h>
 #include "Native/Fingerprints.h"
 #include "Native/NativeApi.h"
 #include "Native/MassLifecycle.h"
@@ -46,34 +46,34 @@
 static MiniMapFingerprints::ResolvedAddresses g_resolvedAddresses = {};
 namespace S = MiniMap::Services;
 static MiniMapLib::Library g_library;
-static Services::Map::Buildings::BuildingMapService* g_buildingMapService = nullptr;
+static MiniMapLib::Services::Map::Buildings::BuildingMapService* g_buildingMapService = nullptr;
 // Borrowed from Library; owns terrain cache and private streaming for this composition.
-static Services::Map::Terrain::TerrainService& g_terrainService =
+static MiniMapLib::Services::Map::Terrain::TerrainService& g_terrainService =
 	g_library.Terrain();
 static S::Hook g_commonUIActivatedHook{};
 static S::Hook g_commonUIDeactivatedHook{};
-static S::Registration g_rendererTick{}, g_beforeEnd{}, g_afterEnd{}, g_gameplayBegan{}, g_experienceReady{};
-static S::Registration g_engineShutdown{};
+static MiniMapLib::Services::Registration g_rendererTick{}, g_beforeEnd{}, g_afterEnd{}, g_gameplayBegan{}, g_experienceReady{};
+static MiniMapLib::Services::Registration g_engineShutdown{};
 static std::atomic<bool> g_engineShutdownStarted{false};
 // Lifecycle callbacks are serialized by unregister-and-drain before this receipt is reused.
 static bool g_cacheOwnersQuiescent = false;
-static bool AcceptEventRegistration(S::Registration& token, const S::RegistrationReceipt<S::Registration>& receipt)
+static bool AcceptEventRegistration(MiniMapLib::Services::Registration& token, const MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration>& receipt)
 {
     if (receipt.token.id) token = receipt.token;
-    if (receipt.acceptance == S::Acceptance::Rejected || receipt.acceptance == S::Acceptance::BackendUnknown)
+    if (receipt.acceptance == MiniMapLib::Services::Acceptance::Rejected || receipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
     {
         LOG_ERROR("MiniMap: required runtime-event registration failed (acceptance=%d)", int(receipt.acceptance));
         return false;
     }
     return true; // AcceptedUnverified preserves normal AlienX initialization.
 }
-static bool RemoveEventRegistration(S::Registration& token)
+static bool RemoveEventRegistration(MiniMapLib::Services::Registration& token)
 {
     if (!token.id) return true;
     if (auto* events = S::TryRuntimeEvents())
     {
         const auto removal = events->Remove(token);
-        if (removal.registry == S::RegistryRemoval::RequestReturned && removal.core == S::CoreDrain::Quiescent)
+        if (removal.registry == MiniMapLib::Services::RegistryRemoval::RequestReturned && removal.core == MiniMapLib::Services::CoreDrain::Quiescent)
         {
             token = {};
             return true;
@@ -236,13 +236,13 @@ static void RemoveCommonUIHooks()
         if (g_commonUIActivatedHook.id)
         {
             const auto removal = hooks->Remove(g_commonUIActivatedHook);
-            if (removal.registry != S::RegistryRemoval::RequestReturned)
+            if (removal.registry != MiniMapLib::Services::RegistryRemoval::RequestReturned)
                 LOG_ERROR("MiniMap: CommonUI activation removal remains uncertain");
         }
         if (g_commonUIDeactivatedHook.id)
         {
             const auto removal = hooks->Remove(g_commonUIDeactivatedHook);
-            if (removal.registry != S::RegistryRemoval::RequestReturned)
+            if (removal.registry != MiniMapLib::Services::RegistryRemoval::RequestReturned)
                 LOG_ERROR("MiniMap: CommonUI deactivation removal remains uncertain");
         }
     }
@@ -406,8 +406,8 @@ static void OnEngineTick(
     float deltaTime)
 {
 #if defined(_DEBUG) && defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    const bool traceCallback = ::MiniMap::Diagnostics::BuildingMapLoadingTrace::ClaimCallback();
-    ::MiniMap::Diagnostics::BuildingMapLoadingTrace::Run("Library engine tick", [&]()
+    const bool traceCallback = ::MiniMapLib::Diagnostics::BuildingMapLoadingTrace::ClaimCallback();
+    ::MiniMapLib::Diagnostics::BuildingMapLoadingTrace::Run("Library engine tick", [&]()
     {
         if (library != nullptr) library->OnEngineTick(deltaTime);
     }, traceCallback);
@@ -419,7 +419,7 @@ static void OnEngineTick(
     MiniMapMassLifecycle::MassLifecycle::ReportHookStatusIfDue();
 #endif
 #if defined(_DEBUG) && defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    ::MiniMap::Diagnostics::BuildingMapLoadingTrace::Run("UpdateBuildingLayerSession", [&]()
+    ::MiniMapLib::Diagnostics::BuildingMapLoadingTrace::Run("UpdateBuildingLayerSession", [&]()
     {
         MiniMapUI::UpdateBuildingLayerSession();
     }, traceCallback);
@@ -430,7 +430,7 @@ static void OnEngineTick(
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
     if (g_buildingMapService != nullptr)
     {
-        ::Services::Map::Buildings::BuildingSectionSchedulingDiagnosticsSnapshot diagnostics;
+        ::MiniMapLib::Services::Map::Buildings::BuildingSectionSchedulingDiagnosticsSnapshot diagnostics;
         if (g_buildingMapService->TakeSectionSchedulingDiagnosticsSnapshot(diagnostics))
         {
             const auto meanMs = [](const auto& duration)
@@ -536,7 +536,7 @@ static void OnEngineTick(
             }
             const auto operationName = [](const auto operation)
             {
-                using Operation = ::Services::Map::Buildings::BuildingMapPerformanceDiagnostics::PreparationOperation;
+                using Operation = ::MiniMapLib::Services::Map::Buildings::BuildingMapPerformanceDiagnostics::PreparationOperation;
                 switch (operation)
                 {
                 case Operation::SectionPreparationInitialization: return "section_initialization";
@@ -591,7 +591,7 @@ static void OnEngineTick(
                 }
             }
         }
-        ::Services::Map::Buildings::BuildingSpriteAcquisitionDiagnosticsSnapshot spriteDiagnostics;
+        ::MiniMapLib::Services::Map::Buildings::BuildingSpriteAcquisitionDiagnosticsSnapshot spriteDiagnostics;
         if (g_buildingMapService->TakeSpriteAcquisitionDiagnosticsSnapshot(spriteDiagnostics))
         {
             const auto meanMs = [](const auto& duration)
@@ -684,7 +684,7 @@ static void OnEngineTick(
     }
 
 #if defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
-    using BuildingPerformance = ::Services::Map::Buildings::BuildingMapPerformanceDiagnostics;
+    using BuildingPerformance = ::MiniMapLib::Services::Map::Buildings::BuildingMapPerformanceDiagnostics;
     double gpuLayerDiagnosticsIntervalMs = 0.0;
     const bool miniMapVisible = MiniMapUI::IsVisible();
     if (g_buildingMapService != nullptr && g_buildingMapService->GetMapWidthMapUnits() > 0.0)
@@ -717,7 +717,7 @@ static void OnEngineTick(
         BuildingPerformance::ReportDraw(gpuLayerDiagnosticsIntervalMs, presentationDiagnostics.Draw,
             ::MiniMap::Services::TryLog());
 
-        ::Services::Map::Buildings::BuildingSpriteAtlasDiagnosticsSnapshot atlasDiagnostics;
+        ::MiniMapLib::Services::Map::Buildings::BuildingSpriteAtlasDiagnosticsSnapshot atlasDiagnostics;
         if (g_buildingMapService != nullptr &&
             g_buildingMapService->TakeSpriteAtlasDiagnosticsSnapshot(atlasDiagnostics))
         {
@@ -757,7 +757,7 @@ static void OnEngineTick(
 
     if (g_buildingMapService != nullptr)
     {
-        ::Services::Map::Buildings::BuildingCaptureDiagnosticsSnapshot captureDiagnostics;
+        ::MiniMapLib::Services::Map::Buildings::BuildingCaptureDiagnosticsSnapshot captureDiagnostics;
         if (g_buildingMapService != nullptr && g_buildingMapService->TakeCaptureDiagnosticsSnapshot(captureDiagnostics))
         {
             const auto meanMs = [](const auto& duration)
@@ -889,7 +889,7 @@ static bool StopBuildingMapGameplaySession(bool synchronousNativeRetirement = fa
 {
     const bool layerStopComplete = MiniMapUI::EndBuildingLayerSession();
     const bool externalViewportStopComplete =
-        ::Services::Map::Buildings::BuildingMapServiceABI::EndGameSession();
+        ::MiniMapLib::Services::Map::Buildings::BuildingMapServiceABI::EndGameSession();
     if (!externalViewportStopComplete)
         LOG_ERROR("MiniMap: external Building Map viewport cleanup remains incomplete");
     const bool serviceRetired = g_library.StopBuildingGameplaySession(synchronousNativeRetirement);
@@ -951,7 +951,7 @@ bool CacheOwnerShutdown::CloseBuildingMapConsumers()
     bool complete = true;
     try
     {
-        complete = ::Services::Map::Buildings::BuildingMapServiceABI::Shutdown() && complete;
+        complete = ::MiniMapLib::Services::Map::Buildings::BuildingMapServiceABI::Shutdown() && complete;
     }
     catch (...)
     {
@@ -1311,8 +1311,6 @@ namespace MiniMap
     bool Initialize()
     {
 #ifdef MODLOADER_CLIENT_BUILD
-        // Resolve the static-library symbol during the client link.
-        fnMiniMapLib();
         g_library.ResetCacheAdmission();
         g_cacheOwnersQuiescent = false;
 #endif
@@ -1390,7 +1388,7 @@ namespace MiniMap
             return false;
         }
         const std::filesystem::path cacheRoot = pluginDirectory / L"MiniMap" / L"Cache";
-        const ::Services::Map::Terrain::TerrainService::CacheConfiguration terrainCacheConfiguration{
+        const ::MiniMapLib::Services::Map::Terrain::TerrainService::CacheConfiguration terrainCacheConfiguration{
             cacheRoot / L"Terrain"};
         if (!g_terrainService.ConfigureTerrainCache(terrainCacheConfiguration))
         {
@@ -1404,21 +1402,21 @@ namespace MiniMap
         constexpr std::uint32_t sectionResolutionPixels = 256;
 		constexpr double spriteCaptureDensityPixelsPerMapUnit =
 			1.0 / (100.0 * MiniMapMap::MinimumMetersPerPixel);
-        const std::array<::Services::Map::Buildings::SplinePolicy, 4> splinePolicies{{
+        const std::array<::MiniMapLib::Services::Map::Buildings::SplinePolicy, 4> splinePolicies{{
             {0xFFFFFF, 1.0}, // Reserved index 0 is never resolved.
             {0x000000, 1.0}, // DroneRail index 1.
             {0x80EBDD, 1.0}, // Zipline index 2.
             {0x1F1E1C, 1.0}}}; // Walkway index 3.
         auto captureBindings = MiniMapBuildingMapNative::Host::
             StarRuptureBuildingSpriteRendererBindings::Create();
-        auto buildingMapService = std::make_unique<::Services::Map::Buildings::BuildingMapService>(
+        auto buildingMapService = std::make_unique<::MiniMapLib::Services::Map::Buildings::BuildingMapService>(
             sectionSizeMapUnits,
             sectionResolutionPixels,
 			spriteCaptureDensityPixelsPerMapUnit,
             cacheRoot,
             splinePolicies,
             +[](double collectorSectionSizeMapUnits)
-                -> std::unique_ptr<::Services::Map::Buildings::IBuildingCollector>
+                -> std::unique_ptr<::MiniMapLib::Services::Map::Buildings::IBuildingCollector>
             {
                 auto collector = std::make_unique<
                     ::MiniMap::BuildingAcquisition::BuildingCollectorV2>(collectorSectionSizeMapUnits);
@@ -1725,7 +1723,7 @@ namespace MiniMap
 
         buildingMapServiceInitGuard.Keep = true;
         massLifecycleHookInitGuard.Keep = true;
-        ::Services::Map::Buildings::BuildingMapServiceABI::BindService(*g_buildingMapService);
+        ::MiniMapLib::Services::Map::Buildings::BuildingMapServiceABI::BindService(*g_buildingMapService);
 
 #endif
 

@@ -1,4 +1,4 @@
-﻿// Connects native Default and five-level FE Alternate demand to one service/viewport.
+// Connects native Default and five-level FE Alternate demand to one service/viewport.
 // Application coverage and grid/affine decisions stay outside generic terrain code.
 #include "NativeTerrainPresentation.h"
 #include "../../Services/Textures.h"
@@ -28,9 +28,9 @@
 namespace MiniMapTerrainSource
 {
     using namespace TerrainReconciliationState;
-    using TerrainService = Services::Map::Terrain::TerrainService;
-    using TerrainViewport = Services::Map::Terrain::TerrainViewport;
-    using TerrainImageDelivery = Services::Map::Terrain::TerrainImageDelivery;
+    using TerrainService = MiniMapLib::Services::Map::Terrain::TerrainService;
+    using TerrainViewport = MiniMapLib::Services::Map::Terrain::TerrainViewport;
+    using TerrainImageDelivery = MiniMapLib::Services::Map::Terrain::TerrainImageDelivery;
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
     /** Borrows only this advancement's optional timing scopes; no request, image or receipt is retained. */
@@ -50,30 +50,30 @@ namespace MiniMapTerrainSource
         /** Counts actual native upload outcomes; unchanged/skipped calls are not additional uploads. */
         void RecordUpload(TerrainViewport::UploadResult result) const noexcept
         {
-            using Counter = MiniMapTerrainProfile::Counter;
+            using Counter = MiniMapLib::TerrainProfile::Counter;
             using Result = TerrainViewport::UploadResult;
             if (uploadAttempted_)
-                MiniMapTerrainProfile::Count(result == Result::Published || result == Result::Progress ||
+                MiniMapLib::TerrainProfile::Count(result == Result::Published || result == Result::Progress ||
                     result == Result::Superseded ?
                     Counter::UploadOK : Counter::UploadFailure);
-            else if (result == Result::Rejected) MiniMapTerrainProfile::Count(Counter::Failure);
-            if (result == Result::Published) MiniMapTerrainProfile::Count(Counter::New);
+            else if (result == Result::Rejected) MiniMapLib::TerrainProfile::Count(Counter::Failure);
+            if (result == Result::Published) MiniMapLib::TerrainProfile::Count(Counter::New);
         }
     private:
         /** Counts actual acquisition phases and successful canonical CPU readiness. */
         static void Progress(void*, bool cpuReady) noexcept
         {
-            MiniMapTerrainProfile::Count(cpuReady ? MiniMapTerrainProfile::Counter::CpuReady :
-                MiniMapTerrainProfile::Counter::Progress);
+            MiniMapLib::TerrainProfile::Count(cpuReady ? MiniMapLib::TerrainProfile::Counter::CpuReady :
+                MiniMapLib::TerrainProfile::Counter::Progress);
         }
         /** Maps existing cache IO phase boundaries without moving file policy into diagnostics. */
         static void CacheActivity(void* context, TerrainService::CacheActivity activity, bool entering) noexcept
         {
             auto& observer = *static_cast<Diagnostics*>(context);
-            constexpr std::array phases{MiniMapTerrainProfile::Phase::Cache, MiniMapTerrainProfile::Phase::CacheWrite,
-                MiniMapTerrainProfile::Phase::CachePath, MiniMapTerrainProfile::Phase::CacheHeader,
-                MiniMapTerrainProfile::Phase::CacheRead, MiniMapTerrainProfile::Phase::StoreExtraction,
-                MiniMapTerrainProfile::Phase::CacheLockWait};
+            constexpr std::array phases{MiniMapLib::TerrainProfile::Phase::Cache, MiniMapLib::TerrainProfile::Phase::CacheWrite,
+                MiniMapLib::TerrainProfile::Phase::CachePath, MiniMapLib::TerrainProfile::Phase::CacheHeader,
+                MiniMapLib::TerrainProfile::Phase::CacheRead, MiniMapLib::TerrainProfile::Phase::StoreExtraction,
+                MiniMapLib::TerrainProfile::Phase::CacheLockWait};
             if (entering && activity == TerrainService::CacheActivity::Load) observer.cacheReadAdmitted_ = true;
             observer.SetScope(static_cast<std::size_t>(activity), phases[static_cast<std::size_t>(activity)], entering);
         }
@@ -83,43 +83,43 @@ namespace MiniMapTerrainSource
             const auto& observer = *static_cast<Diagnostics*>(context);
             if (!observer.cacheReadAdmitted_) return;
             using Status = TerrainService::CacheStatus;
-            using Counter = MiniMapTerrainProfile::Counter;
-            MiniMapTerrainProfile::Count(result.Status == Status::Hit ? Counter::Hit :
+            using Counter = MiniMapLib::TerrainProfile::Counter;
+            MiniMapLib::TerrainProfile::Count(result.Status == Status::Hit ? Counter::Hit :
                 (result.Status == Status::Miss ? Counter::Miss : Counter::Failure));
         }
         /** Measures the canonical requested-rectangle phase, never full-source reuse as another retrieval. */
         static void ExtractionActivity(void* context, bool entering) noexcept
         {
-            static_cast<Diagnostics*>(context)->SetScope(10, MiniMapTerrainProfile::Phase::RequestedExtraction, entering);
+            static_cast<Diagnostics*>(context)->SetScope(10, MiniMapLib::TerrainProfile::Phase::RequestedExtraction, entering);
         }
         /** Separates temporary BC1 decoding, native upload and native release elapsed time. */
         static void PresentationActivity(void* context, TerrainViewport::PresentationTrace::Activity activity,
             bool entering) noexcept
         {
             auto& observer = *static_cast<Diagnostics*>(context);
-            constexpr std::array phases{MiniMapTerrainProfile::Phase::Decode, MiniMapTerrainProfile::Phase::Upload,
-                MiniMapTerrainProfile::Phase::Free};
+            constexpr std::array phases{MiniMapLib::TerrainProfile::Phase::Decode, MiniMapLib::TerrainProfile::Phase::Upload,
+                MiniMapLib::TerrainProfile::Phase::Free};
             if (entering && activity == TerrainViewport::PresentationTrace::Activity::Upload)
                 observer.uploadAttempted_ = true;
             observer.SetScope(7 + static_cast<std::size_t>(activity), phases[static_cast<std::size_t>(activity)], entering);
         }
         /** Counts actual returned/retained attempts and logs definitive retirement or uncertain ownership. */
-        static void Released(void*, MiniMap::Services::ReleaseState result, bool returned) noexcept
+        static void Released(void*, MiniMapLib::Services::ReleaseState result, bool returned) noexcept
         {
-            MiniMapTerrainProfile::Count(returned ? MiniMapTerrainProfile::Counter::Retired :
-                MiniMapTerrainProfile::Counter::Failure);
-            MiniMapTerrainProfile::Scope logging(MiniMapTerrainProfile::Phase::ExistingLog);
+            MiniMapLib::TerrainProfile::Count(returned ? MiniMapLib::TerrainProfile::Counter::Retired :
+                MiniMapLib::TerrainProfile::Counter::Failure);
+            MiniMapLib::TerrainProfile::Scope logging(MiniMapLib::TerrainProfile::Phase::ExistingLog);
             if (returned) LOG_INFO("MiniMap: native terrain receipt retired state=%u", static_cast<unsigned>(result));
-            else if (result == MiniMap::Services::ReleaseState::OwnershipUncertain)
+            else if (result == MiniMapLib::Services::ReleaseState::OwnershipUncertain)
                 LOG_WARN("MiniMap: native terrain receipt release uncertain; owner retained");
         }
         /** Maintains the existing nested elapsed-time accounting for one balanced generic notification. */
-        void SetScope(std::size_t index, MiniMapTerrainProfile::Phase phase, bool entering) noexcept
+        void SetScope(std::size_t index, MiniMapLib::TerrainProfile::Phase phase, bool entering) noexcept
         {
             if (entering) scopes_[index].emplace(phase);
             else scopes_[index].reset();
         }
-        std::array<std::optional<MiniMapTerrainProfile::Scope>, 11> scopes_;
+        std::array<std::optional<MiniMapLib::TerrainProfile::Scope>, 11> scopes_;
         bool cacheReadAdmitted_ = false;
         bool uploadAttempted_ = false;
     };
@@ -176,12 +176,12 @@ namespace MiniMapTerrainSource
                 return false;
             }
             const auto regionId = definition.Source.SourceId.substr(separator + 1);
-            Services::Map::Terrain::ITerrainDataProvider::Coverage coverage{
+            MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::Coverage coverage{
                 definition.Source.SourceId, session_.WorldId,
-                Services::Map::Terrain::ITerrainDataProvider::CoverageRole::Alternate,
+                MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::CoverageRole::Alternate,
                 {{regionId, {{-185.340, 431508.500, edges[index]},
                     {22406.891, 449662.030, edges[index + 1]}}}}};
-            auto provider = std::make_shared<Services::Map::Terrain::TerrainCellImageProvider>(
+            auto provider = std::make_shared<MiniMapLib::Services::Map::Terrain::TerrainCellImageProvider>(
                 definition, coverage);
             alternateRegistrations_[index] = service_.RegisterProvider(std::move(provider));
             if (alternateRegistrations_[index].IsRegistered()) continue;
@@ -211,7 +211,7 @@ namespace MiniMapTerrainSource
     }
 
     /** Finds the selected output without rebuilding any capture or cache identity. */
-    const Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition*
+    const MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition*
         NativeTerrainPresentation::FindForgottenEngineDefinition(const std::string& regionId) const noexcept
     {
         for (const auto& definition : forgottenCaptureDefinitions_)
@@ -281,7 +281,7 @@ namespace MiniMapTerrainSource
             entry->SlotId = slotId;
         }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (entry->ProfilePublished) MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Reuse);
+        if (entry->ProfilePublished) MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::Reuse);
 #endif
         entry->Demanded = true;
         auto delivery = entry->Request.GetDelivery();
@@ -370,7 +370,7 @@ namespace MiniMapTerrainSource
     void NativeTerrainPresentation::ProcessWithdrawals()
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Batch profile;
+        MiniMapLib::TerrainProfile::Batch profile;
 #endif
         auto* owner = Active();
         if (!owner) return;
@@ -505,7 +505,7 @@ namespace MiniMapTerrainSource
             auto& chunk = requests_.front();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             if (chunk.Request.GetDelivery().Context.RequestGeneration)
-                MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Cancelled);
+                MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::Cancelled);
 #endif
             service_.WithdrawImageRequest(chunk.Request);
             viewport_.WithdrawSlot(chunk.SlotId);
@@ -550,7 +550,7 @@ namespace MiniMapTerrainSource
         std::uint64_t revision, const MiniMapMap::Transform& transform, bool reconcile)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Batch profile;
+        MiniMapLib::TerrainProfile::Batch profile;
 #endif
         ProgressScope scope(*this);
         if (!scope.Entered) return;
@@ -575,36 +575,8 @@ namespace MiniMapTerrainSource
         viewport_.DrainRetirements();
 #endif
         if (!IsCurrent(sample, revision)) return;
-        AdvanceAcquisition();
-        if (!IsCurrent(sample, revision)) return;
         ObserveDeliveries();
         if (IsCurrent(sample, revision)) UploadNextImage();
-    }
-
-    /** Preserves shared completion of immediately available acquisition work and existing diagnostic/exception behavior. */
-    void NativeTerrainPresentation::AdvanceAcquisition()
-    {
-        try
-        {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            MiniMapTerrainProfile::Scope acquisition(MiniMapTerrainProfile::Phase::Source);
-            Diagnostics observation;
-            const auto trace = observation.AcquisitionTrace();
-            service_.AdvanceImageRequests(trace);
-#else
-            service_.AdvanceImageRequests();
-#endif
-        }
-        catch (const std::exception& error)
-        {
-            LOG_WARN("MiniMap: native terrain acquisition interrupted: %s", error.what());
-            throw;
-        }
-        catch (...)
-        {
-            LOG_WARN("MiniMap: native terrain acquisition interrupted by an unknown exception");
-            throw;
-        }
     }
 
     /** Matches the previous native circumscribed-radius selection, including its edge epsilon. */
@@ -654,7 +626,7 @@ namespace MiniMapTerrainSource
             }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             if (entry->Request.GetDelivery().Context.RequestGeneration)
-                MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Cancelled);
+                MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::Cancelled);
 #endif
             service_.WithdrawImageRequest(entry->Request);
             viewport_.WithdrawSlot(entry->SlotId);
@@ -711,7 +683,7 @@ namespace MiniMapTerrainSource
             entry->SlotId = slotId;
         }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (entry->ProfilePublished) MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Reuse);
+        if (entry->ProfilePublished) MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::Reuse);
 #endif
         entry->Demanded = true;
         auto delivery = entry->Request.GetDelivery();
@@ -741,7 +713,7 @@ namespace MiniMapTerrainSource
         parameters.Context.RequestGeneration = ++requestGeneration_;
         const auto previous = chunk.Request.GetDelivery();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Attempts);
+        MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::Attempts);
 #endif
         auto request = previous.Context.RequestGeneration ?
             service_.ReplaceImageRequest(chunk.Request, std::move(parameters)) :
@@ -770,7 +742,7 @@ namespace MiniMapTerrainSource
             if (delivery.State == TerrainImageDelivery::Availability::Unavailable)
             {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Cancelled);
+                MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::Cancelled);
 #endif
                 if (selection_ && IsForgottenEngineSelection(selection_->Provider))
                 {
@@ -793,7 +765,7 @@ namespace MiniMapTerrainSource
                 LOG_WARN("MiniMap: native terrain request failed: %s", delivery.Error.c_str());
                 entry->FailureReported = true;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-                MiniMapTerrainProfile::Count(MiniMapTerrainProfile::Counter::Failure);
+                MiniMapLib::TerrainProfile::Count(MiniMapLib::TerrainProfile::Counter::Failure);
 #endif
             }
             if (!entry->DeliveryAccepted && delivery.State == TerrainImageDelivery::Availability::Ready)
@@ -835,7 +807,7 @@ namespace MiniMapTerrainSource
     /** Observes only actual retirement work; skipped uncertain receipts emit no repeated event. */
     bool NativeTerrainPresentation::DrainViewport(bool drawsDetached) noexcept
     {
-        MiniMapTerrainProfile::Scope retirement(MiniMapTerrainProfile::Phase::Retirement);
+        MiniMapLib::TerrainProfile::Scope retirement(MiniMapLib::TerrainProfile::Phase::Retirement);
         Diagnostics observation;
         const auto trace = observation.PresentationTrace();
         return viewport_.DrainRetirements(drawsDetached, trace);
@@ -878,7 +850,7 @@ namespace MiniMapTerrainSource
     }
 
     /** Screen geometry can change every render callback without new requests or uploads. */
-    void NativeTerrainPresentation::Draw(MiniMap::Services::ICanvas& canvas,
+    void NativeTerrainPresentation::Draw(MiniMapLib::Services::ICanvas& canvas,
         const MiniMapMap::Transform& transform, float x, float y, float width, float height)
     {
         if (progressing_ || withdrawRequested_ || !selection_) return;
@@ -895,7 +867,7 @@ namespace MiniMapTerrainSource
     bool NativeTerrainPresentation::StopAndDrain(bool callbacksDetached)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Batch profile;
+        MiniMapLib::TerrainProfile::Batch profile;
 #endif
         {
             std::lock_guard lock(g_renderMutex);

@@ -18,14 +18,14 @@ namespace MiniMapTerrainSource
     /** Holds copied source/session evidence only. The shared capability can outlive its provider;
      * native pointers and BulkData allocations exist solely in individual synchronous operations.
      */
-    class StarRuptureTerrainProvider::SourceRetrieval final : public Services::Map::Terrain::ITerrainSourceRetrieval
+    class StarRuptureTerrainProvider::SourceRetrieval final : public MiniMapLib::Services::Map::Terrain::ITerrainSourceRetrieval
     {
     public:
         /** Copies the re-resolvable sample, identity and registration, retaining no native pointer. */
         SourceRetrieval(Configuration configuration, Position sample,
-            Services::Map::Terrain::TerrainImage::Identity identity,
-            Services::Map::Terrain::TerrainImage::Registration registration,
-            Services::Map::Terrain::TerrainPageIdentity page);
+            MiniMapLib::Services::Map::Terrain::TerrainImage::Identity identity,
+            MiniMapLib::Services::Map::Terrain::TerrainImage::Registration registration,
+            MiniMapLib::Services::Map::Terrain::TerrainPageIdentity page);
         /** Re-resolves source and validates native readiness/mip metadata before any future cache decision. */
         Inspection Inspect(const SourceLocator& source) override;
         /** Revalidates inspected identity/layout, borrows a paired native BC1 copy through ingestion only. */
@@ -44,9 +44,9 @@ namespace MiniMapTerrainSource
 
         const Configuration configuration_;
         const Position sample_;
-        const Services::Map::Terrain::TerrainImage::Identity identity_;
-        const Services::Map::Terrain::TerrainImage::Registration registration_;
-        const Services::Map::Terrain::TerrainPageIdentity page_;
+        const MiniMapLib::Services::Map::Terrain::TerrainImage::Identity identity_;
+        const MiniMapLib::Services::Map::Terrain::TerrainImage::Registration registration_;
+        const MiniMapLib::Services::Map::Terrain::TerrainPageIdentity page_;
     };
 
     /** Validates values only; no current-world observation occurs in construction. */
@@ -94,7 +94,7 @@ namespace MiniMapTerrainSource
     }
 
     /** Authored tile placement matches the active eight-by-eight, 125-metre chunk anchor convention. */
-    Services::Map::Terrain::TerrainImage::Registration StarRuptureTerrainProvider::GetRegistration(
+    MiniMapLib::Services::Map::Terrain::TerrainImage::Registration StarRuptureTerrainProvider::GetRegistration(
         const SourceTile& tile)
     {
         constexpr double worldTileSize = 100.0 * MiniMapTerrainChunks::kChunkWorldSizeMeters *
@@ -105,7 +105,7 @@ namespace MiniMapTerrainSource
     }
 
     /** Encodes game-specific grid, radiation, brush and asset identity as opaque persistent source evidence. */
-    Services::Map::Terrain::TerrainImage::Identity StarRuptureTerrainProvider::GetIdentity(
+    MiniMapLib::Services::Map::Terrain::TerrainImage::Identity StarRuptureTerrainProvider::GetIdentity(
         const Configuration& configuration, const SourceTile& tile)
     {
         const auto assetName = tile.Texture->GetFullName();
@@ -118,7 +118,7 @@ namespace MiniMapTerrainSource
     }
 
     /** Keeps baseline world pages readable and separates every radiation/selected-brush pair from that baseline. */
-    Services::Map::Terrain::TerrainPageIdentity StarRuptureTerrainProvider::GetPageIdentity(
+    MiniMapLib::Services::Map::Terrain::TerrainPageIdentity StarRuptureTerrainProvider::GetPageIdentity(
         const Configuration& configuration, const SourceTile& tile)
     {
         auto collection = configuration.WorldId + "_World";
@@ -148,9 +148,9 @@ namespace MiniMapTerrainSource
 
     /** Stores immutable scalar/string evidence only; ownership is the returned shared capability. */
     StarRuptureTerrainProvider::SourceRetrieval::SourceRetrieval(Configuration configuration,
-        Position sample, Services::Map::Terrain::TerrainImage::Identity identity,
-        Services::Map::Terrain::TerrainImage::Registration registration,
-        Services::Map::Terrain::TerrainPageIdentity page)
+        Position sample, MiniMapLib::Services::Map::Terrain::TerrainImage::Identity identity,
+        MiniMapLib::Services::Map::Terrain::TerrainImage::Registration registration,
+        MiniMapLib::Services::Map::Terrain::TerrainPageIdentity page)
         : configuration_(std::move(configuration)), sample_(sample), identity_(std::move(identity)),
           registration_(registration), page_(std::move(page))
     {
@@ -266,7 +266,7 @@ namespace MiniMapTerrainSource
         if (!SameInspection(expectedSource, current)) return Status::SourceChanged;
         void* allocation = nullptr;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Scope copying(MiniMapTerrainProfile::Phase::BulkCopy);
+        MiniMapLib::TerrainProfile::Scope copying(MiniMapLib::TerrainProfile::Phase::BulkCopy);
 #endif
         const bool copied = MiniMapNative::TextureAccess::CopyBulkData(mip, &allocation, false);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS

@@ -42,7 +42,7 @@ namespace MiniMap::Adapters::AlienX
         }
     }
 
-    S::RegistrationReceipt<S::Registration> Input::BindAction(const S::ActionSpec& spec, S::ActionFn action, void* user)
+    MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration> Input::BindAction(const S::ActionSpec& spec, S::ActionFn action, void* user)
     {
         if (spec.preference.section == "General" && spec.preference.key == "ToggleMiniMap")
             return BindKey(Kind::Toggle, spec.initialCombo, action, user);
@@ -50,23 +50,23 @@ namespace MiniMap::Adapters::AlienX
             return BindKey(Kind::ZoomIn, spec.initialCombo, action, user);
         if (spec.preference.section == "Zoom" && spec.preference.key == "ZoomOutKey")
             return BindKey(Kind::ZoomOut, spec.initialCombo, action, user);
-        return {{}, S::Acceptance::Rejected, {S::Error::InvalidArgument, {}}};
+        return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::InvalidArgument, {}}};
     }
-    S::RegistrationReceipt<S::Registration> Input::BindDiagnostic(std::string_view combo, S::ActionFn action, void* user)
+    MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration> Input::BindDiagnostic(std::string_view combo, S::ActionFn action, void* user)
     {
         return BindKey(Kind::Diagnostic, combo, action, user);
     }
-    S::RegistrationReceipt<S::Registration> Input::BindForgottenEngineDiagnostic(
+    MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration> Input::BindForgottenEngineDiagnostic(
         std::string_view combo, S::ActionFn action, void* user)
     {
         return BindKey(Kind::ForgottenEngineDiagnostic, combo, action, user);
     }
 
-    S::RegistrationReceipt<S::Registration> Input::BindKey(Kind kind, std::string_view combo, S::ActionFn action, void* user)
+    MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration> Input::BindKey(Kind kind, std::string_view combo, S::ActionFn action, void* user)
     {
-        if (!KeyInputAvailable()) return {{}, S::Acceptance::Rejected, {S::Error::Unavailable, {}}};
+        if (!KeyInputAvailable()) return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Unavailable, {}}};
         if (!action || combo.empty() || combo.find('\0') != std::string_view::npos)
-            return {{}, S::Acceptance::Rejected, {S::Error::InvalidArgument, {}}};
+            return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::InvalidArgument, {}}};
         Entry* entry;
         try
         {
@@ -75,94 +75,94 @@ namespace MiniMap::Adapters::AlienX
             std::lock_guard lock(Mutex);
             auto*& current = Keys[std::size_t(kind)];
             if (current && (current->Admitting || current->InFlight ||
-                current->Registry != S::RegistryRemoval::RequestReturned))
-                return {{}, S::Acceptance::Rejected, {S::Error::Unavailable, {}}};
-            if (!NextToken) return {{}, S::Acceptance::Rejected, {S::Error::Capacity, {}}};
+                current->Registry != MiniMapLib::Services::RegistryRemoval::RequestReturned))
+                return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Unavailable, {}}};
+            if (!NextToken) return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Capacity, {}}};
             Entries.push_back({{NextToken}, kind, std::move(original), action, nullptr, user});
             ++NextToken;
             current = entry = &Entries.back();
         }
-        catch (...) { return {{}, S::Acceptance::Rejected, {S::Error::BackendFailure, {}}}; }
+        catch (...) { return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::BackendFailure, {}}}; }
         try
         {
             GetSelf()->hooks->Input->RegisterKeybindByName(entry->OriginalCombo.c_str(), EModKeyEvent::Pressed, NativeKey(kind));
-            return {entry->Token, S::Acceptance::AcceptedUnverified, {}};
+            return {entry->Token, MiniMapLib::Services::Acceptance::AcceptedUnverified, {}};
         }
         catch (...)
         {
             std::lock_guard lock(Mutex);
             entry->Admitting = false;
-            entry->Registry = S::RegistryRemoval::Unknown;
-            return {entry->Token, S::Acceptance::BackendUnknown, {S::Error::BackendFailure, {}}};
+            entry->Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
+            return {entry->Token, MiniMapLib::Services::Acceptance::BackendUnknown, {MiniMapLib::Services::Error::BackendFailure, {}}};
         }
     }
 
-    S::RegistrationReceipt<S::Registration> Input::OnWheel(S::WheelFn callback, void* user)
+    MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration> Input::OnWheel(S::WheelFn callback, void* user)
     {
-        if (!WheelInputAvailable()) return {{}, S::Acceptance::Rejected, {S::Error::Unavailable, {}}};
-        if (!callback) return {{}, S::Acceptance::Rejected, {S::Error::InvalidArgument, {}}};
+        if (!WheelInputAvailable()) return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Unavailable, {}}};
+        if (!callback) return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::InvalidArgument, {}}};
         Entry* entry;
         try
         {
             std::lock_guard lock(Mutex);
-            if (Wheel && (Wheel->Admitting || Wheel->InFlight || Wheel->Registry != S::RegistryRemoval::RequestReturned))
-                return {{}, S::Acceptance::Rejected, {S::Error::Unavailable, {}}};
-            if (!NextToken) return {{}, S::Acceptance::Rejected, {S::Error::Capacity, {}}};
+            if (Wheel && (Wheel->Admitting || Wheel->InFlight || Wheel->Registry != MiniMapLib::Services::RegistryRemoval::RequestReturned))
+                return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Unavailable, {}}};
+            if (!NextToken) return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::Capacity, {}}};
             Entries.push_back({{NextToken}, Kind::Wheel, {}, nullptr, callback, user});
             ++NextToken;
             Wheel = entry = &Entries.back();
         }
-        catch (...) { return {{}, S::Acceptance::Rejected, {S::Error::BackendFailure, {}}}; }
+        catch (...) { return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::BackendFailure, {}}}; }
         try
         {
             GetSelf()->hooks->Input->RegisterMouseWheel(&WheelThunk, entry);
-            return {entry->Token, S::Acceptance::AcceptedUnverified, {}};
+            return {entry->Token, MiniMapLib::Services::Acceptance::AcceptedUnverified, {}};
         }
         catch (...)
         {
             std::lock_guard lock(Mutex);
             entry->Admitting = false;
-            entry->Registry = S::RegistryRemoval::Unknown;
-            return {entry->Token, S::Acceptance::BackendUnknown, {S::Error::BackendFailure, {}}};
+            entry->Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
+            return {entry->Token, MiniMapLib::Services::Acceptance::BackendUnknown, {MiniMapLib::Services::Error::BackendFailure, {}}};
         }
     }
 
-    S::Removal Input::Remove(S::Registration token)
+    MiniMapLib::Services::Removal Input::Remove(MiniMapLib::Services::Registration token)
     {
         Entry* entry = nullptr;
         {
             std::lock_guard lock(Mutex);
-            if (!token.id) return {true, S::RegistryRemoval::NotRequested, S::CoreDrain::Quiescent, {}};
+            if (!token.id) return {true, MiniMapLib::Services::RegistryRemoval::NotRequested, MiniMapLib::Services::CoreDrain::Quiescent, {}};
             for (auto& candidate : Entries) if (candidate.Token.id == token.id) { entry = &candidate; break; }
-            if (!entry) return {false, S::RegistryRemoval::NotRequested, S::CoreDrain::Unknown, {S::Error::InvalidArgument, {}}};
+            if (!entry) return {false, MiniMapLib::Services::RegistryRemoval::NotRequested, MiniMapLib::Services::CoreDrain::Unknown, {MiniMapLib::Services::Error::InvalidArgument, {}}};
             entry->Admitting = false;
             if (entry->DetachRequested)
-                return {true, entry->Registry, entry->InFlight ? S::CoreDrain::Pending : S::CoreDrain::Quiescent, {entry->RemovalError, {}}};
+                return {true, entry->Registry, entry->InFlight ? MiniMapLib::Services::CoreDrain::Pending : MiniMapLib::Services::CoreDrain::Quiescent, {entry->RemovalError, {}}};
             entry->DetachRequested = true;
-            entry->Registry = S::RegistryRemoval::Unknown;
-            entry->RemovalError = S::Error::OwnershipUncertain;
+            entry->Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
+            entry->RemovalError = MiniMapLib::Services::Error::OwnershipUncertain;
         }
-        auto registry = S::RegistryRemoval::Unknown;
-        auto error = S::Error::None;
+        auto registry = MiniMapLib::Services::RegistryRemoval::Unknown;
+        auto error = MiniMapLib::Services::Error::None;
         try
         {
             if (entry->Type == Kind::Wheel && WheelInputAvailable())
             {
                 GetSelf()->hooks->Input->UnregisterMouseWheel(&WheelThunk, entry);
-                registry = S::RegistryRemoval::RequestReturned;
+                registry = MiniMapLib::Services::RegistryRemoval::RequestReturned;
             }
             else if (entry->Type != Kind::Wheel && KeyInputAvailable())
             {
                 GetSelf()->hooks->Input->UnregisterKeybindByName(entry->OriginalCombo.c_str(), EModKeyEvent::Pressed, NativeKey(entry->Type));
-                registry = S::RegistryRemoval::RequestReturned;
+                registry = MiniMapLib::Services::RegistryRemoval::RequestReturned;
             }
-            else error = S::Error::Unavailable;
+            else error = MiniMapLib::Services::Error::Unavailable;
         }
-        catch (...) { error = S::Error::BackendFailure; }
+        catch (...) { error = MiniMapLib::Services::Error::BackendFailure; }
         std::lock_guard lock(Mutex);
         entry->Registry = registry;
         entry->RemovalError = error;
-        return {true, registry, entry->InFlight ? S::CoreDrain::Pending : S::CoreDrain::Quiescent, {error, {}}};
+        return {true, registry, entry->InFlight ? MiniMapLib::Services::CoreDrain::Pending : MiniMapLib::Services::CoreDrain::Quiescent, {error, {}}};
     }
 
     void Input::DispatchKey(std::size_t index) noexcept

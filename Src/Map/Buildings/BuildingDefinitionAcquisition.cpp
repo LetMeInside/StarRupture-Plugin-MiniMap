@@ -233,7 +233,7 @@ namespace MiniMap::BuildingAcquisition
         /** Orders profile candidates exactly as the legacy definition preparation does. */
         struct ProfileCandidate
         {
-            ::Services::Map::Buildings::SplineProfileAlternative Values;
+            ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternative Values;
             std::array<std::int64_t, 12> Order{};
         };
 
@@ -253,11 +253,11 @@ namespace MiniMap::BuildingAcquisition
 
         /** Copies valid StaticMesh bounds while preserving invalid authored values for reporting. */
         static bool CopyBounds(SDK::UStaticMesh* mesh,
-            ::Services::Map::Buildings::SplineProfileAlternative& output)
+            ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternative& output)
         {
             if (!mesh)
             {
-                output.Status = ::Services::Map::Buildings::SplineProfileAlternativeStatus::MissingMesh;
+                output.Status = ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::MissingMesh;
                 return false;
             }
             const auto& bounds = mesh->ExtendedBounds;
@@ -277,9 +277,9 @@ namespace MiniMap::BuildingAcquisition
         }
 
         /** Copies component values and converts FRotator with the established legacy convention. */
-        static ::Services::Map::Buildings::SplineProfileAlternativeStatus CopyComponent(
+        static ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus CopyComponent(
             const SDK::USplineMeshComponent& component,
-            ::Services::Map::Buildings::SplineProfileAlternative& output)
+            ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternative& output)
         {
             output.Transform.Translation = CopyVector(component.RelativeLocation);
             output.Transform.RotationDegrees = {component.RelativeRotation.Pitch,
@@ -311,28 +311,28 @@ namespace MiniMap::BuildingAcquisition
             output.ForwardAxis = static_cast<std::uint8_t>(component.ForwardAxis);
             const auto finite = [](double value) { return std::isfinite(value); };
             for (const double value : output.Transform.Translation)
-                if (!finite(value)) return ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
+                if (!finite(value)) return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
             for (const double value : output.Transform.RotationDegrees)
-                if (!finite(value)) return ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
+                if (!finite(value)) return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
             for (const double value : output.Transform.Rotation)
-                if (!finite(value)) return ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
+                if (!finite(value)) return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
             for (const double value : output.Transform.Scale)
-                if (!finite(value)) return ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
+                if (!finite(value)) return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
             for (const double value : output.CrossSection.StartScale)
-                if (!finite(value)) return ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
+                if (!finite(value)) return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
             for (const double value : output.CrossSection.EndScale)
-                if (!finite(value)) return ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
+                if (!finite(value)) return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
             for (const double value : output.CrossSection.StartOffset)
-                if (!finite(value)) return ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
+                if (!finite(value)) return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
             for (const double value : output.CrossSection.EndOffset)
-                if (!finite(value)) return ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
+                if (!finite(value)) return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
             for (const double value : output.CrossSection.Up)
-                if (!finite(value)) return ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
+                if (!finite(value)) return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
             if (!finite(output.CrossSection.StartRoll) || !finite(output.CrossSection.EndRoll))
-                return ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
+                return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidValues;
             if (output.ForwardAxis > 2)
-                return ::Services::Map::Buildings::SplineProfileAlternativeStatus::Unsupported;
-            return ::Services::Map::Buildings::SplineProfileAlternativeStatus::Complete;
+                return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::Unsupported;
+            return ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::Complete;
         }
 
         /** Reads the walkway class-default spline mesh before its Blueprint component templates. */
@@ -350,8 +350,8 @@ namespace MiniMap::BuildingAcquisition
             if (!CopyBounds(splineMesh, candidate.Values))
             {
                 candidate.Values.Status = splineMesh
-                    ? ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidBounds
-                    : ::Services::Map::Buildings::SplineProfileAlternativeStatus::MissingMesh;
+                    ? ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidBounds
+                    : ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::MissingMesh;
             }
             candidates.push_back(std::move(candidate));
             return true;
@@ -383,9 +383,9 @@ namespace MiniMap::BuildingAcquisition
                     const auto componentStatus = CopyComponent(*spline, candidate.Values);
                     if (!validBounds)
                         candidate.Values.Status = spline->StaticMesh
-                            ? ::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidBounds
-                            : ::Services::Map::Buildings::SplineProfileAlternativeStatus::MissingMesh;
-                    else if (componentStatus != ::Services::Map::Buildings::SplineProfileAlternativeStatus::Complete)
+                            ? ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::InvalidBounds
+                            : ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::MissingMesh;
+                    else if (componentStatus != ::MiniMapLib::Services::Map::Buildings::SplineProfileAlternativeStatus::Complete)
                         candidate.Values.Status = componentStatus;
                     candidates.push_back(std::move(candidate));
                 }
@@ -404,14 +404,14 @@ namespace MiniMap::BuildingAcquisition
         }
 
         /** Walks one rooted entity-config parent chain and appends recognized visualization templates. */
-        ::Services::Map::Buildings::SplineProfileAcquisitionStatus AppendConfigProfiles(
+        ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus AppendConfigProfiles(
             SDK::UMassEntityConfigAsset* config, std::vector<ProfileCandidate>& candidates) const
         {
             std::unordered_set<const SDK::UMassEntityConfigAsset*> visited;
             for (; config; config = config->Config.Parent)
             {
                 if (!visited.insert(config).second || !IsArrayReadable(config->Config.Traits))
-                    return ::Services::Map::Buildings::SplineProfileAcquisitionStatus::Invalid;
+                    return ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Invalid;
                 for (auto* trait : config->Config.Traits)
                 {
                     if (!trait)
@@ -433,29 +433,29 @@ namespace MiniMap::BuildingAcquisition
                     }
                     if ((high && !AppendActorProfiles(high, 0, candidates)) ||
                         (low && !AppendActorProfiles(low, 1, candidates)))
-                        return ::Services::Map::Buildings::SplineProfileAcquisitionStatus::Invalid;
+                        return ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Invalid;
                 }
             }
-            return ::Services::Map::Buildings::SplineProfileAcquisitionStatus::Complete;
+            return ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Complete;
         }
 
         /** Loads the copied authored-class reference and appends its rank-two profile candidates. */
-        ::Services::Map::Buildings::SplineProfileAcquisitionStatus AppendAuthoredProfiles(
+        ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus AppendAuthoredProfiles(
             SDK::TSoftClassPtr<SDK::UClass> reference, TemporaryRoots& roots,
             std::vector<ProfileCandidate>& candidates) const
         {
             const auto* native = MiniMapNative::Get();
             auto* authored = static_cast<SDK::UClass*>(native->asset.loadSynchronous(&reference));
             if (!authored)
-                return ::Services::Map::Buildings::SplineProfileAcquisitionStatus::Unavailable;
+                return ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Unavailable;
             roots.Retain(authored);
             if (!AppendActorProfiles(authored, 2, candidates))
-                return ::Services::Map::Buildings::SplineProfileAcquisitionStatus::Invalid;
-            return ::Services::Map::Buildings::SplineProfileAcquisitionStatus::Complete;
+                return ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Invalid;
+            return ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Complete;
         }
 
         /** Stable-sorts and freezes profile alternatives while preserving the established selector order. */
-        static std::shared_ptr<const ::Services::Map::Buildings::SplineProfileSet> FreezeProfiles(
+        static std::shared_ptr<const ::MiniMapLib::Services::Map::Buildings::SplineProfileSet> FreezeProfiles(
             std::vector<ProfileCandidate>& candidates)
         {
             std::stable_sort(candidates.begin(), candidates.end(),
@@ -463,7 +463,7 @@ namespace MiniMap::BuildingAcquisition
                 {
                     return first.Order < second.Order;
                 });
-            auto profiles = std::make_shared<::Services::Map::Buildings::SplineProfileSet>();
+            auto profiles = std::make_shared<::MiniMapLib::Services::Map::Buildings::SplineProfileSet>();
             profiles->Alternatives.reserve(candidates.size());
             for (auto& candidate : candidates)
                 profiles->Alternatives.push_back(std::move(candidate.Values));
@@ -471,8 +471,8 @@ namespace MiniMap::BuildingAcquisition
         }
 
         /** Acquires config and authored-class profiles using temporary roots and copied soft references. */
-        std::pair<::Services::Map::Buildings::SplineProfileAcquisitionStatus,
-            std::shared_ptr<const ::Services::Map::Buildings::SplineProfileSet>> CopyProfiles(
+        std::pair<::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus,
+            std::shared_ptr<const ::MiniMapLib::Services::Map::Buildings::SplineProfileSet>> CopyProfiles(
                 const DefinitionOwner& definition) const
         {
             const auto& placement = *definition.Root;
@@ -491,26 +491,26 @@ namespace MiniMap::BuildingAcquisition
                 config = static_cast<SDK::UMassEntityConfigAsset*>(
                     MiniMapNative::Get()->asset.loadSynchronous(&configReference));
                 if (!config)
-                    return {::Services::Map::Buildings::SplineProfileAcquisitionStatus::Unavailable, {}};
+                    return {::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Unavailable, {}};
             }
             if (config && !config->IsA(ConfigAsset))
-                return {::Services::Map::Buildings::SplineProfileAcquisitionStatus::Invalid, {}};
+                return {::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Invalid, {}};
             if (config)
                 roots.Retain(config);
             std::vector<ProfileCandidate> candidates;
             if (config)
             {
                 const auto configStatus = AppendConfigProfiles(config, candidates);
-                if (configStatus != ::Services::Map::Buildings::SplineProfileAcquisitionStatus::Complete)
+                if (configStatus != ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Complete)
                     return {configStatus, FreezeProfiles(candidates)};
             }
             const auto authoredStatus = AppendAuthoredProfiles(authoredReference, roots, candidates);
-            if (authoredStatus != ::Services::Map::Buildings::SplineProfileAcquisitionStatus::Complete)
+            if (authoredStatus != ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Complete)
                 return {authoredStatus, FreezeProfiles(candidates)};
             auto profiles = FreezeProfiles(candidates);
             if (profiles->Alternatives.empty())
-                return {::Services::Map::Buildings::SplineProfileAcquisitionStatus::Unsupported, profiles};
-            return {::Services::Map::Buildings::SplineProfileAcquisitionStatus::Complete, profiles};
+                return {::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Unsupported, profiles};
+            return {::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::Complete, profiles};
         }
 
         /** Converts engine text to owned UTF-8; empty/None represents a missing reference. */

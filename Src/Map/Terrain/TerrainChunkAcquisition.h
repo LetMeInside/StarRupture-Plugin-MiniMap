@@ -1,4 +1,4 @@
-﻿// Shared synchronous BC1/CPU registered-image acquisition and RGBA texture upload.
+// Shared synchronous BC1/CPU registered-image acquisition and RGBA texture upload.
 #pragma once
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "TerrainSource.h"
@@ -13,8 +13,8 @@ namespace MiniMapTerrainSource
     {
     public:
         /** Uploads one 256-square chunk from native BC1 or owned CPU pixels into the caller's receipt. */
-        static MiniMap::Services::Texture Load(const SourceTile& tile, int x, int y,
-            MiniMap::Services::OwnedTexture& owner, bool& uncertain);
+        static MiniMapLib::Services::Texture Load(const SourceTile& tile, int x, int y,
+            MiniMapLib::Services::OwnedTexture& owner, bool& uncertain);
         /** Waits through the existing native readiness operation. Game-thread only; the caller must
          * re-resolve its source/session after this potentially reentrant call before further native access.
          * Texture is borrowed only for this operation; no cache, conversion or upload is performed.
@@ -47,8 +47,8 @@ namespace MiniMapTerrainSource
         static bool CopyChunk(int x, int y,
             const MiniMapNative::TextureAccess::MipData& mip, std::vector<uint8_t>& compressed);
         /** Validates the upload receipt while preserving all uncertain/retained outcomes. */
-        static MiniMap::Services::Texture FinishUpload(MiniMap::Services::UploadState result,
-            MiniMap::Services::OwnedTexture& owner, bool& uncertain);
+        static MiniMapLib::Services::Texture FinishUpload(MiniMapLib::Services::UploadState result,
+            MiniMapLib::Services::OwnedTexture& owner, bool& uncertain);
     };
 }
 #endif

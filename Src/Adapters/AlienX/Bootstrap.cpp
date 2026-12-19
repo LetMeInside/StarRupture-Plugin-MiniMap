@@ -730,7 +730,7 @@ namespace
     /** Resolves and validates the reflected fields written by sprite capture. */
     class ClientCaptureFieldContract
     {
-        using CaptureOffsets = Services::Map::Buildings::Capture::CaptureFieldOffsets;
+        using CaptureOffsets = MiniMapLib::Services::Map::Buildings::Capture::CaptureFieldOffsets;
 
         struct OwnerSize
         {
@@ -1159,7 +1159,7 @@ namespace
                 return false;
             }
             offsets.IsValid = true;
-            return Services::Map::Buildings::BuildingMapService::PublishCaptureMetadata(offsets);
+            return MiniMapLib::Services::Map::Buildings::BuildingMapService::PublishCaptureMetadata(offsets);
         }
     };
 
@@ -2206,7 +2206,7 @@ namespace
             LOG_ERROR("MiniMap: texture drain incomplete; runtime retained");
             return;
         }
-        Services::Map::Buildings::BuildingMapService::ResetCaptureMetadata();
+        MiniMapLib::Services::Map::Buildings::BuildingMapService::ResetCaptureMetadata();
         g_buildingMassFieldsResolved = false;
         MiniMap::BuildingAcquisition::BuildingSplineSource::ResetRuntimeFieldContract();
         MiniMap::BuildingAcquisition::BuildingSplineSource::SetPointArrayContract(-1, -1, -1, 0);
@@ -2285,7 +2285,7 @@ extern "C" __declspec(dllexport) void OnPluginLoadHooks(
     g_playerTextureFieldsResolved = false;
     g_captureFieldsResolved = false;
     MiniMap::BuildingAcquisition::BuildingDefinitionAcquisition::ResetRuntimeFieldOffsets();
-    Services::Map::Buildings::BuildingMapService::ResetCaptureMetadata();
+    MiniMapLib::Services::Map::Buildings::BuildingMapService::ResetCaptureMetadata();
     g_fowDataClassSize.offset = -1;
     g_fowDataClassSize.resolvedSize = 0;
     g_playerCharacterClassSize.offset = -1;

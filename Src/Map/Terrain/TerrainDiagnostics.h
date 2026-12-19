@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "DiagnosticExports.h"
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS && defined(MODLOADER_CLIENT_BUILD)
@@ -17,7 +17,7 @@ namespace MiniMapTerrainDiagnostics
 
     void CancelPendingDiagnostic();
 
-    MiniMap::Services::Texture GetTerrainTexture();
+    MiniMapLib::Services::Texture GetTerrainTexture();
 }
 
 #endif

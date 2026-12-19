@@ -46,7 +46,7 @@ namespace MiniMapPointsOfInterest
     void OnExperienceLoadComplete();
 
     void Render(
-        MiniMap::Services::ICanvas& ui,
+        MiniMapLib::Services::ICanvas& ui,
         const MiniMapMap::Transform& transform,
         const MiniMapConfig::POIRenderSettings& settings,
         const MiniMapConfig::FogOfWarSettings& fog);

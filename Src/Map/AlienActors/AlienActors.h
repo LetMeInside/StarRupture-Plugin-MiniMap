@@ -17,9 +17,9 @@ namespace MiniMapAlienActors
 
     // Copies viewport geometry only; acquisition remains on the engine tick.
     void SetViewport(const MiniMapMap::Transform& transform);
-    void Render(MiniMap::Services::ICanvas& ui, const MiniMapMap::Transform& transform,
+    void Render(MiniMapLib::Services::ICanvas& ui, const MiniMapMap::Transform& transform,
         const MiniMapConfig::FogOfWarSettings& fog,
-        const Services::Map::Terrain::TerrainService::SelectionCoverage* selection);
+        const MiniMapLib::Services::Map::Terrain::TerrainService::SelectionCoverage* selection);
     void Shutdown();
 }
 

@@ -15,7 +15,7 @@ namespace MiniMapBuildingMapNative::Host
     {
     public:
         /** Builds a callback table borrowing the renderer adapter's stable NativeApi context. */
-        static Services::Map::Buildings::Capture::BuildingSpriteReadbackBindings Create(void* context);
+        static MiniMapLib::Services::Map::Buildings::Capture::BuildingSpriteReadbackBindings Create(void* context);
 
     private:
         /** Shares the renderer adapter's NativeApi lifetime and completeness check. */
@@ -49,7 +49,7 @@ namespace MiniMapBuildingMapNative::Host
         /** Submits the native render callable and retains its owner through callable destruction. */
         static void SubmitRenderCommand(void* context, const wchar_t* name,
             std::uint32_t& commandSpec, std::shared_ptr<void> owner,
-            Services::Map::Buildings::Capture::BuildingSpriteReadbackBindings::RenderCommand command);
+            MiniMapLib::Services::Map::Buildings::Capture::BuildingSpriteReadbackBindings::RenderCommand command);
     };
 }
 #endif

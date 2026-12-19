@@ -45,7 +45,7 @@ namespace MiniMapFogOfWar
         const MiniMapConfig::FogOfWarSettings& fog);
 
     void Render(
-        MiniMap::Services::ICanvas& ui,
+        MiniMapLib::Services::ICanvas& ui,
         const MiniMapMap::Transform& transform,
         const MiniMapConfig::FogOfWarSettings& fog);
 

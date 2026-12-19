@@ -16,7 +16,7 @@ namespace MiniMapTerrainSource
     {
         constexpr char kOriginalWorldPackage[] = "/Game/Chimera/Maps/ChimeraMain/ChimeraMain";
         constexpr char kCaptureConfigurationRevision[] = "1";
-        using InclusionBox = Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition::InclusionBox;
+        using InclusionBox = MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition::InclusionBox;
         constexpr double kInclusionOrientationRadians = -0.2617993877991494;
         // The long spines use their individually calibrated orientations.
         constexpr std::array<InclusionBox, 24> kLevel1InclusionBoxes{{
@@ -164,10 +164,10 @@ namespace MiniMapTerrainSource
         constexpr double kImageMaximumY = 453405.29135455645;
         constexpr std::uint32_t kImageDimensionPixels = 2048;
         constexpr std::array<std::uint8_t, 3> kOpaqueBackground{0, 0, 0};
-        constexpr Services::Map::Terrain::ITerrainDataProvider::Bounds kStreamingBounds{
+        constexpr MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::Bounds kStreamingBounds{
             {-3000.0, 424000.0, 2500.0},
             {27000.0, 456000.0, 10500.0}};
-        constexpr Services::Map::Terrain::TerrainImage::Registration kImageRegistration{
+        constexpr MiniMapLib::Services::Map::Terrain::TerrainImage::Registration kImageRegistration{
             {-2124.5304861843215, 428405.29135455645},
             {25000.0, 0.0},
             {0.0, 25000.0}};
@@ -196,11 +196,11 @@ namespace MiniMapTerrainSource
         definition.CaptureHeightPixels = kImageDimensionPixels;
         definition.WidthPixels = kImageDimensionPixels;
         definition.HeightPixels = kImageDimensionPixels;
-        definition.OutputEncoding = Services::Map::Terrain::TerrainImage::Encoding::Rgba8;
+        definition.OutputEncoding = MiniMapLib::Services::Map::Terrain::TerrainImage::Encoding::Rgba8;
         definition.SRgb = true;
         definition.OpaqueBackground = kOpaqueBackground;
         definition.Exposure.ExposureMode =
-            Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition::ExposureConfiguration::Mode::Manual;
+            MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition::ExposureConfiguration::Mode::Manual;
         definition.Exposure.AutoExposureBias = 2.5999973;
         definition.Exposure.ApplyPhysicalCameraExposure = false;
         definition.Exposure.EnableEyeAdaptation = true;
@@ -210,7 +210,7 @@ namespace MiniMapTerrainSource
     }
 
     /** Returns the five independently calibrated capture slabs in physical elevation order. */
-    std::vector<Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition>
+    std::vector<MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition>
         ForgottenEngineCaptureConfiguration::CreateDefinitions()
     {
         auto level5 = CreateDefinition("ChimeraMain_ForgottenEngine1_Level5", 4985.0, 5445.0);
@@ -241,7 +241,7 @@ namespace MiniMapTerrainSource
 #if defined(MODLOADER_CLIENT_BUILD)
     /** Submits the one accepted gameplay-generation batch without taking ownership of hooks or the world. */
     bool ForgottenEngineCaptureConfiguration::RequestBatch(
-        ::Services::Map::Terrain::TerrainService& terrainService,
+        ::MiniMapLib::Services::Map::Terrain::TerrainService& terrainService,
         SDK::UWorld* gameplayWorld,
         MiniMap::Services::INativeHooks* hooks)
     {

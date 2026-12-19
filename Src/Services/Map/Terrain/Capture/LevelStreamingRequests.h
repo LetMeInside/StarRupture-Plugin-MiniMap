@@ -5,7 +5,7 @@
 #include <vector>
 namespace SDK { class ULevelStreaming; }
 
-namespace Services::Map::Terrain::Capture
+namespace MiniMap::Adapters::Terrain::Capture
 {
     /** Synchronous accessor only; the SDK caller retains the streaming object throughout each call. */
     class LevelStreamingRequests final

@@ -131,7 +131,7 @@ namespace
     std::mutex g_settingsMutex;
     Settings g_settings;
     bool g_listening = false;     // Lifecycle only.
-    S::Registration g_observation{}; // Borrowed cancellation identity, not settings ownership.
+    MiniMapLib::Services::Registration g_observation{}; // Borrowed cancellation identity, not settings ownership.
     bool g_acceptChanges = false; // Protected with Settings, including shutdown admission.
 
     bool Equal(std::string_view a, std::string_view b)
@@ -578,13 +578,13 @@ namespace MiniMapConfig
         auto toggleBeforeSchema = config->ReadRaw({"General", "ToggleMiniMap"}, kEntries[Toggle].defaultText);
         auto wheelBeforeSchema = config->ReadRaw({"Zoom", "MouseWheelKey"}, kEntries[WheelKey].defaultText);
         const auto schema = config->PublishSchema(kEntries);
-        if (schema.error != S::Error::None)
+        if (schema.error != MiniMapLib::Services::Error::None)
         {
-            if (schema.error == S::Error::Unavailable && !schema.detail.empty())
+            if (schema.error == MiniMapLib::Services::Error::Unavailable && !schema.detail.empty())
                 LOG_ERROR("%s", schema.detail.c_str());
             return false;
         }
-        if (config->ValidateStoredSchema().error != S::Error::None)
+        if (config->ValidateStoredSchema().error != MiniMapLib::Services::Error::None)
             return false;
         Settings initial;
         for (int field = 0; field < FieldCount; ++field)
@@ -629,7 +629,7 @@ namespace MiniMapConfig
         const auto receipt = config->Observe(&OnChanged, nullptr);
         g_observation = receipt.token;
         g_listening = g_observation.id != 0;
-        if (receipt.acceptance == S::Acceptance::Rejected || receipt.acceptance == S::Acceptance::BackendUnknown)
+        if (receipt.acceptance == MiniMapLib::Services::Acceptance::Rejected || receipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
         {
             Shutdown();
             return false;

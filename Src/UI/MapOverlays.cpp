@@ -107,8 +107,8 @@ namespace
 
 
     void DrawPlayerMarker(
-        MiniMap::Services::ICanvas& ui,
-        MiniMap::Services::DrawLayer drawList,
+        MiniMapLib::Services::ICanvas& ui,
+        MiniMapLib::Services::DrawLayer drawList,
         float centerX,
         float centerY,
         double markerAngleDegrees,
@@ -175,8 +175,8 @@ namespace
 
 
     void DrawPlayerCoordinates(
-        MiniMap::Services::ICanvas& ui,
-        MiniMap::Services::DrawLayer drawList,
+        MiniMapLib::Services::ICanvas& ui,
+        MiniMapLib::Services::DrawLayer drawList,
         const MiniMapMap::Transform& transform, bool coordsInUEUnits)
     {
         char coordinateText[192] = {};
@@ -212,8 +212,8 @@ namespace
 
 
     void DrawCompassLabel(
-        MiniMap::Services::ICanvas& ui,
-        MiniMap::Services::DrawLayer drawList,
+        MiniMapLib::Services::ICanvas& ui,
+        MiniMapLib::Services::DrawLayer drawList,
         const MiniMapMap::Transform& transform,
         const CompassDirection& cardinal)
     {
@@ -346,7 +346,7 @@ namespace
 namespace MiniMapOverlays
 {
     void Render(
-        MiniMap::Services::ICanvas& ui,
+        MiniMapLib::Services::ICanvas& ui,
         const MiniMapMap::Transform& transform, bool showCoordinates, bool coordsInUEUnits, bool showCompass,
         const MiniMapConfig::FogOfWarSettings& fog)
     {
@@ -355,8 +355,8 @@ namespace MiniMapOverlays
             return;
         }
 
-        MiniMap::Services::DrawLayer drawList =
-            MiniMap::Services::DrawLayer::Window;
+        MiniMapLib::Services::DrawLayer drawList =
+            MiniMapLib::Services::DrawLayer::Window;
 
         if (showCompass) for (const CompassDirection& cardinal :
             kCompassDirections)
@@ -393,12 +393,12 @@ namespace MiniMapOverlays
     }
 
     void RenderCoordinates(
-        MiniMap::Services::ICanvas& ui,
+        MiniMapLib::Services::ICanvas& ui,
         const MiniMapMap::Transform& transform,
         bool coordsInUEUnits)
     {
         if (!transform.Valid) return;
-        DrawPlayerCoordinates(ui, MiniMap::Services::DrawLayer::Window,
+        DrawPlayerCoordinates(ui, MiniMapLib::Services::DrawLayer::Window,
             transform, coordsInUEUnits);
     }
 }

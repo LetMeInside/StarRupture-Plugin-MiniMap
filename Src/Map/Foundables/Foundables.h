@@ -82,11 +82,11 @@ namespace MiniMapFoundables
     void OnExperienceLoadComplete();
 
     void Render(
-        MiniMap::Services::ICanvas& ui,
+        MiniMapLib::Services::ICanvas& ui,
         const MiniMapMap::Transform& transform,
         const MiniMapConfig::FoundableRenderSettings& settings,
         const MiniMapConfig::FogOfWarSettings& fog,
-        const Services::Map::Terrain::TerrainService::SelectionCoverage* selection);
+        const MiniMapLib::Services::Map::Terrain::TerrainService::SelectionCoverage* selection);
 
     void Shutdown();
 }

@@ -15,8 +15,8 @@
 namespace MiniMapFingerprints
 {
 #if defined(MODLOADER_CLIENT_BUILD)
-    using RendererMemberLayout = MiniMapNative::RendererMemberLayout;
-    using RendererAbiLayout = MiniMapNative::RendererAbiLayout;
+    using RendererMemberLayout = MiniMapLib::Native::RendererMemberLayout;
+    using RendererAbiLayout = MiniMapLib::Native::RendererAbiLayout;
 #else
     /** Describes one native member required by the orthographic renderer contract. */
     struct RendererMemberLayout

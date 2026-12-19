@@ -24,11 +24,11 @@ namespace
 	std::array<S::Hook, 2> HookHandles{};
 	std::array<std::atomic<bool>, 2> HookRemovalRequested{};
 	std::array<std::atomic<int>, 2> HookRemovalRegistryState{
-		static_cast<int>(S::RegistryRemoval::NotRequested),
-		static_cast<int>(S::RegistryRemoval::NotRequested)};
+		static_cast<int>(MiniMapLib::Services::RegistryRemoval::NotRequested),
+		static_cast<int>(MiniMapLib::Services::RegistryRemoval::NotRequested)};
 	std::array<std::atomic<int>, 2> HookRemovalCoreState{
-		static_cast<int>(S::CoreDrain::Unknown),
-		static_cast<int>(S::CoreDrain::Unknown)};
+		static_cast<int>(MiniMapLib::Services::CoreDrain::Unknown),
+		static_cast<int>(MiniMapLib::Services::CoreDrain::Unknown)};
 	std::atomic<int> CreateInstallState{static_cast<int>(S::HookInstallState::Rejected)};
 	std::atomic<int> DestroyInstallState{static_cast<int>(S::HookInstallState::Rejected)};
 	std::atomic<bool> InstallationAttempted{false};
@@ -135,7 +135,7 @@ namespace MiniMapMassLifecycle
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 			if (auto* log = S::TryLog())
 			{
-				S::Logf(*log, S::Level::Error,
+				MiniMapLib::Services::Logf(*log, MiniMapLib::Services::Level::Error,
 					"MiniMap: building mutation hook install failed create=%s destroy=%s",
 					HookStateName(CreateInstallState.load(std::memory_order_acquire)),
 					HookStateName(DestroyInstallState.load(std::memory_order_acquire)));
@@ -163,7 +163,7 @@ namespace MiniMapMassLifecycle
 			}
 			try
 			{
-				const S::Removal removal = hooks->Remove(HookHandles[slot]);
+				const MiniMapLib::Services::Removal removal = hooks->Remove(HookHandles[slot]);
 				HookRemovalRegistryState[slot].store(static_cast<int>(removal.registry), std::memory_order_release);
 				HookRemovalCoreState[slot].store(static_cast<int>(removal.core), std::memory_order_release);
 			}
@@ -221,7 +221,7 @@ namespace MiniMapMassLifecycle
 		LastHookStatusReport = now;
 		if (auto* log = S::TryLog())
 		{
-			S::Logf(*log, S::Level::Info,
+			MiniMapLib::Services::Logf(*log, MiniMapLib::Services::Level::Info,
 				"MiniMap: building_mutation_hook_status intervalMs=10000 "
 				"installed={create:%s destroy:%s} "
 				"removal={create:{attempted:%u registry:%d core:%d} destroy:{attempted:%u registry:%d core:%d}}",

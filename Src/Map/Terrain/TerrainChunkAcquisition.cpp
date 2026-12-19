@@ -1,4 +1,4 @@
-﻿// Acquires registered CPU images or native BC1 chunks and uploads their RGBA pixels.
+// Acquires registered CPU images or native BC1 chunks and uploads their RGBA pixels.
 // Native borrows never enter resident state.
 #include "TerrainChunkAcquisition.h"
 #include "../../Services/Textures.h"
@@ -16,8 +16,8 @@
 
 namespace MiniMapTerrainSource
 {
-    MiniMap::Services::Texture TerrainChunkAcquisition::Load(const SourceTile& tile, int x, int y,
-        MiniMap::Services::OwnedTexture& owner, bool& uncertain)
+    MiniMapLib::Services::Texture TerrainChunkAcquisition::Load(const SourceTile& tile, int x, int y,
+        MiniMapLib::Services::OwnedTexture& owner, bool& uncertain)
     {
         auto* textures = MiniMap::Services::TryTextures();
         if (!textures || !textures->Available()) return {};
@@ -32,17 +32,17 @@ namespace MiniMapTerrainSource
             std::vector<uint8_t> compressed;
             if (!ReadCompressed(tile, x, y, compressed)) return {};
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::Decode);
+            MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::Decode);
 #endif
             if (!MiniMapTerrainChunks::DecodeBC1Chunk(compressed, rgba)) return {};
         }
-        const MiniMap::Services::TextureSize size{256, 256};
-        const MiniMap::Services::TextureRequest request{{}, size};
-        MiniMap::Services::Texture texture;
+        const MiniMapLib::Services::TextureSize size{256, 256};
+        const MiniMapLib::Services::TextureRequest request{{}, size};
+        MiniMapLib::Services::Texture texture;
         {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::Upload);
-            MiniMapTerrainProfile::UploadResult result;
+            MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::Upload);
+            MiniMapLib::TerrainProfile::UploadResult result;
 #endif
             texture = FinishUpload(textures->UploadRGBA(rgba, size, request, owner), owner, uncertain);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -93,7 +93,7 @@ namespace MiniMapTerrainSource
         const auto* native = MiniMapNative::Get();
         if (!texture || !native || !native->texture.waitForPendingInitOrStreaming) return false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::Readiness);
+        MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::Readiness);
 #endif
         native->texture.waitForPendingInitOrStreaming(texture, false, true);
         return true;
@@ -103,7 +103,7 @@ namespace MiniMapTerrainSource
         const MiniMapNative::TextureAccess::PlatformData& platform)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::PlatformValidation);
+        MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::PlatformValidation);
 #endif
         if (platform.PixelFormat != 5 || platform.VTData || platform.SizeX != 2048 ||
             platform.SizeY != 2048 || platform.MipCount <= 0 || !platform.HasMipPointers) return false;
@@ -130,7 +130,7 @@ namespace MiniMapTerrainSource
     {
         {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::PlatformQuery);
+            MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::PlatformQuery);
 #endif
             if (!MiniMapNative::TextureAccess::QueryPlatformData(texture, platform)) return false;
         }
@@ -142,12 +142,12 @@ namespace MiniMapTerrainSource
         }
         {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::MipQuery);
+            MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::MipQuery);
 #endif
             if (!MiniMapNative::TextureAccess::QueryMipData(platform, 0, mip)) return false;
         }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::MipValidation);
+        MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::MipValidation);
 #endif
         const int64_t expectedBytes = static_cast<int64_t>(mip.SizeX / 4) * (mip.SizeY / 4) * 8;
         return mip.SizeX == platform.SizeX && mip.SizeY == platform.SizeY && mip.SizeZ != 0 &&
@@ -208,24 +208,24 @@ namespace MiniMapTerrainSource
         void* copy = nullptr;
         {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::BulkCopy);
+            MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::BulkCopy);
 #endif
             if (!MiniMapNative::TextureAccess::CopyBulkData(mip, &copy, false) || !copy) return false;
         }
         const std::unique_ptr<void, decltype(&MiniMapNative::TextureAccess::FreeBulkDataCopy)> owner(
             copy, &MiniMapNative::TextureAccess::FreeBulkDataCopy);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapTerrainProfile::Scope profile(MiniMapTerrainProfile::Phase::RequestedExtraction);
+        MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::RequestedExtraction);
 #endif
         return MiniMapTerrainChunks::ExtractBC1Chunk(static_cast<const uint8_t*>(copy),
             mip.SizeX, mip.SizeY, x, y, compressed);
     }
 
-    MiniMap::Services::Texture TerrainChunkAcquisition::FinishUpload(
-        MiniMap::Services::UploadState result, MiniMap::Services::OwnedTexture& owner, bool& uncertain)
+    MiniMapLib::Services::Texture TerrainChunkAcquisition::FinishUpload(
+        MiniMapLib::Services::UploadState result, MiniMapLib::Services::OwnedTexture& owner, bool& uncertain)
     {
-        using MiniMap::Services::UploadState;
-        MiniMap::Services::Texture texture;
+        using MiniMapLib::Services::UploadState;
+        MiniMapLib::Services::Texture texture;
         switch (result)
         {
         case UploadState::Complete:
@@ -244,7 +244,7 @@ namespace MiniMapTerrainSource
             uncertain = owner.HasRecord();
             break;
         }
-        return texture.id == 0 || uncertain ? MiniMap::Services::Texture{} : texture;
+        return texture.id == 0 || uncertain ? MiniMapLib::Services::Texture{} : texture;
     }
 }
 #endif

@@ -335,7 +335,7 @@
   </Target>
   <!-- Verify the independently built library before client configurations link it. -->
   <Target Name="VerifyMiniMapLibDependencies" BeforeTargets="PrepareForBuild" Condition="'$(MiniMapLibConfiguration)' != '' And '$(DesignTimeBuild)' != 'true'">
-    <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\MiniMapLib.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\MiniMapLib.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
+    <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\Library.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\Library.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
     <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
     <Error Condition="!Exists('$(MiniMapLibArchive)')" Text="MiniMapLib static library not found: $(MiniMapLibArchive). Build MiniMapLib $(MiniMapLibConfiguration)|x64 in its Visual Studio solution before building MiniMap." />
   </Target>

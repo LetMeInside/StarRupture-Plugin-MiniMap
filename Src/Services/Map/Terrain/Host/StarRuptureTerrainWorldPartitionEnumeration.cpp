@@ -12,14 +12,14 @@ namespace MiniMapTerrainSource::Host
 {
     /** Keeps the callable and visitor context alive until synchronous native partition enumeration returns. */
     void StarRuptureTerrainNativeBindings::EnumerateWorldPartitions(void*,
-        Services::Map::Terrain::Native::WorldPartitionSubsystemHandle subsystemHandle,
-        Services::Map::Terrain::Native::WorldPartitionAccess::Visitor visitor, void* visitorContext)
+        MiniMapLib::Services::Map::Terrain::Native::WorldPartitionSubsystemHandle subsystemHandle,
+        MiniMapLib::Services::Map::Terrain::Native::WorldPartitionAccess::Visitor visitor, void* visitorContext)
     {
         auto* subsystem = StarRuptureTerrainHandleAdapter::ToSdk(subsystemHandle);
         auto forward = [visitor, visitorContext](::UWorldPartition* partition)
         {
             return visitor(visitorContext,
-                Services::Map::Terrain::Native::WorldPartitionHandle::FromOpaque(partition));
+                MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle::FromOpaque(partition));
         };
         MiniMapNative::Get()->captureAdmission.enumeratePartitions(subsystem, forward);
     }

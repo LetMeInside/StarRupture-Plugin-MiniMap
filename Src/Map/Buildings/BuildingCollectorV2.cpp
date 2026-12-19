@@ -407,7 +407,7 @@ namespace MiniMap::BuildingAcquisition
         /** Hashes one source number using the shared six-decimal equivalence. */
         static void AppendAcquisitionDouble(std::uint64_t& hash, double value) noexcept
         {
-            AppendAcquisitionInteger(hash, ::Services::Map::Buildings::SourceContentPrecision::CanonicalBits(value));
+            AppendAcquisitionInteger(hash, ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::CanonicalBits(value));
         }
 
         /** Appends owned text with a length prefix and its original byte sequence. */
@@ -451,7 +451,7 @@ namespace MiniMap::BuildingAcquisition
             std::uint64_t& hash, const Facts::Quaternion& rotation, bool signEquivalent) noexcept
         {
             const bool negate = signEquivalent &&
-                ::Services::Map::Buildings::SourceContentPrecision::QuaternionNeedsNegation(rotation);
+                ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::QuaternionNeedsNegation(rotation);
             for (double value : rotation)
             {
                 AppendAcquisitionDouble(hash, negate ? -value : value);
@@ -494,7 +494,7 @@ namespace MiniMap::BuildingAcquisition
 
         /** Appends immutable authored profile alternatives and preserves absence and order. */
         static void AppendAcquisitionProfiles(std::uint64_t& hash,
-            const std::shared_ptr<const ::Services::Map::Buildings::SplineProfileSet>& profiles) noexcept
+            const std::shared_ptr<const ::MiniMapLib::Services::Map::Buildings::SplineProfileSet>& profiles) noexcept
         {
             AppendAcquisitionByte(hash, profiles ? 1 : 0);
             if (!profiles)
@@ -879,7 +879,7 @@ namespace MiniMap::BuildingAcquisition
                 auto& measurements = Owner.Diagnostics;
                 ++measurements.MembershipScans;
                 measurements.Membership.Add(totalMs);
-                ::Services::Map::Buildings::BuildingMapPerformanceDiagnostics::Game().Scan.Add(totalMs);
+                ::MiniMapLib::Services::Map::Buildings::BuildingMapPerformanceDiagnostics::Game().Scan.Add(totalMs);
                 measurements.ChunkExecution.Add(ChunkExecutionMs);
                 measurements.OwnedFactCopying.Add(OwnedFactCopyingMs);
                 measurements.Acquisition.Add(DeferredAcquisitionMs);
@@ -1344,7 +1344,7 @@ namespace MiniMap::BuildingAcquisition
         std::unordered_map<std::uint64_t, Entry> Entities;
         std::unordered_set<std::uint64_t> Pending;
         std::map<std::pair<std::int64_t, std::int64_t>,
-            std::shared_ptr<const ::Services::Map::Buildings::BuildingCandidatePublication>> RetainedSectionPublications;
+            std::shared_ptr<const ::MiniMapLib::Services::Map::Buildings::BuildingCandidatePublication>> RetainedSectionPublications;
         std::unordered_map<SDK::UAuActorPlacementData*, std::shared_ptr<DefinitionOwner>> Definitions;
         std::shared_ptr<Metadata> Types;
         RuntimeFieldContract RuntimeFields{};
@@ -2038,20 +2038,20 @@ namespace MiniMap::BuildingAcquisition
                 first.SplineClassificationStatus == second.SplineClassificationStatus &&
                 first.SplineStatus == second.SplineStatus && first.HasSpline == second.HasSpline &&
                 first.Complete == second.Complete &&
-                ::Services::Map::Buildings::SourceContentPrecision::Equal(first.Position, second.Position) &&
-                ::Services::Map::Buildings::SourceContentPrecision::Equal(first.ResolvedReach, second.ResolvedReach) &&
+                ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(first.Position, second.Position) &&
+                ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(first.ResolvedReach, second.ResolvedReach) &&
                 (first.TransformStatus == Facts::Status::Ready
-                    ? ::Services::Map::Buildings::SourceContentPrecision::EqualQuaternion(first.Rotation, second.Rotation)
-                    : ::Services::Map::Buildings::SourceContentPrecision::Equal(first.Rotation, second.Rotation)) &&
-                ::Services::Map::Buildings::SourceContentPrecision::Equal(first.SignedScale, second.SignedScale) &&
+                    ? ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::EqualQuaternion(first.Rotation, second.Rotation)
+                    : ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(first.Rotation, second.Rotation)) &&
+                ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(first.SignedScale, second.SignedScale) &&
                 definitionsMatch && splinesMatch;
         }
 
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         /** Compares copied profile values without treating shared-owner identity as content. */
         static bool SameProfiles(
-            const std::shared_ptr<const ::Services::Map::Buildings::SplineProfileSet>& first,
-            const std::shared_ptr<const ::Services::Map::Buildings::SplineProfileSet>& second)
+            const std::shared_ptr<const ::MiniMapLib::Services::Map::Buildings::SplineProfileSet>& first,
+            const std::shared_ptr<const ::MiniMapLib::Services::Map::Buildings::SplineProfileSet>& second)
         {
             return first == second || (first && second && *first == *second);
         }
@@ -2071,17 +2071,17 @@ namespace MiniMap::BuildingAcquisition
             std::uint32_t changes = 0;
             if (previous.Index != current.Index || previous.Serial != current.Serial)
                 changes |= static_cast<std::uint32_t>(Change::Identity);
-            transformChanged = !::Services::Map::Buildings::SourceContentPrecision::Equal(
+            transformChanged = !::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(
                     previous.Position, current.Position) ||
                 (previous.TransformStatus == Facts::Status::Ready && current.TransformStatus == Facts::Status::Ready
-                    ? !::Services::Map::Buildings::SourceContentPrecision::EqualQuaternion(
+                    ? !::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::EqualQuaternion(
                         previous.Rotation, current.Rotation)
-                    : !::Services::Map::Buildings::SourceContentPrecision::Equal(
+                    : !::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(
                         previous.Rotation, current.Rotation)) ||
-                !::Services::Map::Buildings::SourceContentPrecision::Equal(
+                !::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(
                     previous.SignedScale, current.SignedScale);
             if (previous.TransformStatus != current.TransformStatus ||
-                !::Services::Map::Buildings::SourceContentPrecision::Equal(previous.ResolvedReach, current.ResolvedReach) ||
+                !::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::Equal(previous.ResolvedReach, current.ResolvedReach) ||
                 transformChanged)
                 changes |= static_cast<std::uint32_t>(Change::Spatial);
             if (previous.EntityStatus != current.EntityStatus)
@@ -2195,7 +2195,7 @@ namespace MiniMap::BuildingAcquisition
                 return;
             if (auto* log = MiniMap::Services::TryLog())
             {
-                MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                MiniMapLib::Services::Logf(*log, MiniMapLib::Services::Level::Info,
                     "MiniMap: BuildingMapAcquiredFactsTrace reason=%s retained=%llu changed=%llu identity=%llu "
                     "spatial=%llu entityStatus=%llu definitionAvailability=%llu definitionValues=%llu interior=%llu "
                     "splineClassification=%llu splineFragment=%llu curveVersion=%llu splinePosition=%llu "
@@ -2240,7 +2240,7 @@ namespace MiniMap::BuildingAcquisition
         {
             if (auto* log = MiniMap::Services::TryLog())
             {
-                MiniMap::Services::Logf(*log, MiniMap::Services::Level::Info,
+                MiniMapLib::Services::Logf(*log, MiniMapLib::Services::Level::Info,
                     "MiniMap: BuildingMapTransformTrace index=%d serial=%d reason=%s "
                     "previous={transformStatus:%u resolvedReach:%.17g position:{%.17g,%.17g,%.17g} "
                     "normalizedQuaternion:{%.17g,%.17g,%.17g,%.17g} signedScale:{%.17g,%.17g,%.17g}} "
@@ -2707,7 +2707,7 @@ namespace MiniMap::BuildingAcquisition
                 if (!attemptedSplineProfiles.insert(definition.get()).second)
                     return;
                 auto facts = std::make_shared<Facts::Definition>(*definition->Facts);
-                facts->SplineProfileStatus = ::Services::Map::Buildings::SplineProfileAcquisitionStatus::NotApplicable;
+                facts->SplineProfileStatus = ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::NotApplicable;
                 definition->Facts = std::move(facts);
                 return;
             }
@@ -2721,9 +2721,9 @@ namespace MiniMap::BuildingAcquisition
         }
 
         /** Identifies profile outcomes that need no further acquisition retry. */
-        static bool IsSplineProfileTerminal(::Services::Map::Buildings::SplineProfileAcquisitionStatus status)
+        static bool IsSplineProfileTerminal(::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus status)
         {
-            using ProfileStatus = ::Services::Map::Buildings::SplineProfileAcquisitionStatus;
+            using ProfileStatus = ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus;
             return status == ProfileStatus::Complete || status == ProfileStatus::NotApplicable ||
                 status == ProfileStatus::Invalid || status == ProfileStatus::Unsupported;
         }
@@ -2744,7 +2744,7 @@ namespace MiniMap::BuildingAcquisition
                 return false;
             if (IsDroneRailDefinitionId(definition->BuildingId))
                 return definition->SplineProfileStatus ==
-                    ::Services::Map::Buildings::SplineProfileAcquisitionStatus::NotApplicable;
+                    ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::NotApplicable;
             return IsSplineProfileTerminal(definition->SplineProfileStatus);
         }
 
@@ -2763,9 +2763,9 @@ namespace MiniMap::BuildingAcquisition
         }
 
         /** Maps copied native acquisition outcomes without exposing native status values. */
-        static ::Services::Map::Buildings::BuildingCandidateSourceStatus MapSourceStatus(Status status)
+        static ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus MapSourceStatus(Status status)
         {
-            using SourceStatus = ::Services::Map::Buildings::BuildingCandidateSourceStatus;
+            using SourceStatus = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus;
             switch (status)
             {
             case Status::Ready:
@@ -2782,11 +2782,11 @@ namespace MiniMap::BuildingAcquisition
         }
 
         /** Maps definition profile evidence independently from curve and render readiness. */
-        static ::Services::Map::Buildings::BuildingCandidateSourceStatus MapSplineProfileStatus(
-            ::Services::Map::Buildings::SplineProfileAcquisitionStatus status)
+        static ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus MapSplineProfileStatus(
+            ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus status)
         {
-            using ProfileStatus = ::Services::Map::Buildings::SplineProfileAcquisitionStatus;
-            using SourceStatus = ::Services::Map::Buildings::BuildingCandidateSourceStatus;
+            using ProfileStatus = ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus;
+            using SourceStatus = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus;
             switch (status)
             {
             case ProfileStatus::Complete:
@@ -2805,10 +2805,10 @@ namespace MiniMap::BuildingAcquisition
         }
 
         /** Positively recognizes the legacy renderer's exact non-spline Base Core identity. */
-        static ::Services::Map::Buildings::BuildingCandidateSpritePass ClassifySpritePass(
+        static ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSpritePass ClassifySpritePass(
             const Facts::Building& building)
         {
-            using SpritePass = ::Services::Map::Buildings::BuildingCandidateSpritePass;
+            using SpritePass = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSpritePass;
             if (!building.DefinitionFacts || building.DefinitionFacts->ClassStatus != Status::Ready ||
                 building.DefinitionFacts->CanonicalClassPath.empty() ||
                 building.SplineClassificationStatus != Status::Ready || building.HasSpline)
@@ -2844,11 +2844,11 @@ namespace MiniMap::BuildingAcquisition
         }
 
         /** Combines required source facts while retaining the strongest unresolved evidence. */
-        static ::Services::Map::Buildings::BuildingCandidateSourceStatus CombineSourceStatus(
-            ::Services::Map::Buildings::BuildingCandidateSourceStatus first,
-            ::Services::Map::Buildings::BuildingCandidateSourceStatus second)
+        static ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus CombineSourceStatus(
+            ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus first,
+            ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus second)
         {
-            using SourceStatus = ::Services::Map::Buildings::BuildingCandidateSourceStatus;
+            using SourceStatus = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus;
             if (first == SourceStatus::Invalid || second == SourceStatus::Invalid)
                 return SourceStatus::Invalid;
             if (first == SourceStatus::Unsupported || second == SourceStatus::Unsupported)
@@ -2861,10 +2861,10 @@ namespace MiniMap::BuildingAcquisition
         }
 
         /** Maps established native position-curve modes and retains unknown modes explicitly. */
-        static ::Services::Map::Buildings::Visuals::KeyedSplineInterpolation MapInterpolationMode(
+        static ::MiniMapLib::Services::Map::Buildings::Visuals::KeyedSplineInterpolation MapInterpolationMode(
             std::uint8_t mode)
         {
-            using Interpolation = ::Services::Map::Buildings::Visuals::KeyedSplineInterpolation;
+            using Interpolation = ::MiniMapLib::Services::Map::Buildings::Visuals::KeyedSplineInterpolation;
             switch (static_cast<SDK::EInterpCurveMode>(mode))
             {
             case SDK::EInterpCurveMode::CIM_Linear:
@@ -2883,7 +2883,7 @@ namespace MiniMap::BuildingAcquisition
         /** Copies initialized position keys without applying placement to their world-space values. */
         static void CopyInitializedSplineKeys(
             const Facts::Spline& nativeSpline,
-            ::Services::Map::Buildings::BuildingCandidateSplineSource& spline)
+            ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSplineSource& spline)
         {
             spline.isLooped = nativeSpline.Position.IsLooped;
             spline.points.reserve(nativeSpline.Position.Points.size());
@@ -2900,11 +2900,11 @@ namespace MiniMap::BuildingAcquisition
         }
 
         /** Converts only the established two-point fallback to its implicit [0, 1] keyed form. */
-        static ::Services::Map::Buildings::BuildingCandidateSourceStatus CopyFallbackSplineKeys(
+        static ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus CopyFallbackSplineKeys(
             const Facts::SplineData& data,
-            ::Services::Map::Buildings::BuildingCandidateSplineSource& spline)
+            ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSplineSource& spline)
         {
-            using SourceStatus = ::Services::Map::Buildings::BuildingCandidateSourceStatus;
+            using SourceStatus = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus;
             if (data.Points.size() != 2)
             {
                 spline.unkeyedPoints.reserve(data.Points.size());
@@ -2917,21 +2917,21 @@ namespace MiniMap::BuildingAcquisition
             const Facts::SplinePoint& last = data.Points[1];
             spline.points.reserve(2);
             spline.points.push_back({0.0, first.Position, {}, first.Tangent,
-                ::Services::Map::Buildings::Visuals::KeyedSplineInterpolation::Cubic});
+                ::MiniMapLib::Services::Map::Buildings::Visuals::KeyedSplineInterpolation::Cubic});
             spline.points.push_back({1.0, last.Position, last.Tangent, {},
-                ::Services::Map::Buildings::Visuals::KeyedSplineInterpolation::Cubic});
+                ::MiniMapLib::Services::Map::Buildings::Visuals::KeyedSplineInterpolation::Cubic});
             spline.hasKeyedCurve = true;
             return SourceStatus::Complete;
         }
 
         /** Copies native spline values and provenance into the neutral publication record. */
-        static ::Services::Map::Buildings::BuildingCandidateSourceStatus CopySplineSource(
+        static ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus CopySplineSource(
             const Facts::Building& building,
-            ::Services::Map::Buildings::BuildingCandidateSplineSource& spline)
+            ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSplineSource& spline)
         {
-            using Provenance = ::Services::Map::Buildings::BuildingCandidateSplineProvenance;
-            using CoordinateSpace = ::Services::Map::Buildings::BuildingCandidateSplineCoordinateSpace;
-            using SourceStatus = ::Services::Map::Buildings::BuildingCandidateSourceStatus;
+            using Provenance = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSplineProvenance;
+            using CoordinateSpace = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSplineCoordinateSpace;
+            using SourceStatus = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus;
             if (!building.SplineFacts)
             {
                 return building.SplineStatus == Status::Ready
@@ -2978,12 +2978,12 @@ namespace MiniMap::BuildingAcquisition
         }
 
         /** Copies known neutral source facts while preserving classification and acquisition gaps. */
-        ::Services::Map::Buildings::BuildingCandidateSourceRecord BuildCandidateSourceRecord(
+        ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceRecord BuildCandidateSourceRecord(
             const Facts::Building& building) const
         {
-            using SourceKind = ::Services::Map::Buildings::BuildingCandidateSourceKind;
-            using SourceStatus = ::Services::Map::Buildings::BuildingCandidateSourceStatus;
-            using CandidateSource = ::Services::Map::Buildings::BuildingCandidateSourceRecord;
+            using SourceKind = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceKind;
+            using SourceStatus = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceStatus;
+            using CandidateSource = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceRecord;
             CandidateSource source;
             const auto definitionStatus = building.DefinitionFacts
                 ? MapSourceStatus(building.DefinitionFacts->ClassStatus)
@@ -3006,7 +3006,7 @@ namespace MiniMap::BuildingAcquisition
             if (source.kind == SourceKind::Sprite)
             {
                 source.splineProfileStatus =
-                    ::Services::Map::Buildings::SplineProfileAcquisitionStatus::NotApplicable;
+                    ::MiniMapLib::Services::Map::Buildings::SplineProfileAcquisitionStatus::NotApplicable;
                 source.spritePass = ClassifySpritePass(building);
                 source.status = CombineSourceStatus(definitionStatus, transformStatus);
             }
@@ -3018,7 +3018,7 @@ namespace MiniMap::BuildingAcquisition
                     IsDroneRailDefinitionId(building.DefinitionFacts->BuildingId))
                 {
                     source.splineGeometryMode =
-                        ::Services::Map::Buildings::BuildingCandidateSplineGeometryMode::SyntheticThinRibbon;
+                        ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSplineGeometryMode::SyntheticThinRibbon;
                     source.syntheticThinRibbonHalfWidthMapUnits = 7.5;
                 }
                 if (building.DefinitionFacts)
@@ -3034,10 +3034,10 @@ namespace MiniMap::BuildingAcquisition
             return source;
         }
 
-        using CandidateOccurrence = ::Services::Map::Buildings::BuildingCandidateOccurrence;
-        using CandidateSourceRecord = ::Services::Map::Buildings::BuildingCandidateSourceRecord;
-        using CandidatePublication = ::Services::Map::Buildings::BuildingCandidatePublication;
-        using CollectionRegion = ::Services::Map::Buildings::BuildingCollectionRegion;
+        using CandidateOccurrence = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateOccurrence;
+        using CandidateSourceRecord = ::MiniMapLib::Services::Map::Buildings::BuildingCandidateSourceRecord;
+        using CandidatePublication = ::MiniMapLib::Services::Map::Buildings::BuildingCandidatePublication;
+        using CollectionRegion = ::MiniMapLib::Services::Map::Buildings::BuildingCollectionRegion;
         using PublicationKey = std::pair<std::int64_t, std::int64_t>;
 
         /** Indexes one exact Section cell in the service's zero-origin grid. */
@@ -3509,7 +3509,7 @@ namespace MiniMap::BuildingAcquisition
                 CoverageRequest == 0 || CoverageContentHash != AcquisitionContentHash ||
                 !IsRegionContained(RequestedRegion, CommittedCoverage))
             {
-                throw ::Services::Map::Buildings::SectionPublicationUnavailable(
+                throw ::MiniMapLib::Services::Map::Buildings::SectionPublicationUnavailable(
                     "No successful committed regional acquisition is available.");
             }
             ValidateRequestedSectionRegions(sectionRegions);
@@ -4138,7 +4138,7 @@ namespace MiniMap::BuildingAcquisition
         std::uint64_t& hash,
         const BuildingAcquiredFacts::Quaternion& rotation) noexcept
     {
-        const bool negate = ::Services::Map::Buildings::SourceContentPrecision::QuaternionNeedsNegation(rotation);
+        const bool negate = ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::QuaternionNeedsNegation(rotation);
         for (double value : rotation)
             AppendHashDouble(hash, negate ? -value : value);
     }
@@ -4162,7 +4162,7 @@ namespace MiniMap::BuildingAcquisition
     /** Hashes one floating value with the shared six-decimal source policy. */
     void BuildingCollectorV2::AppendHashDouble(std::uint64_t& hash, double value) noexcept
     {
-        AppendHashInteger(hash, ::Services::Map::Buildings::SourceContentPrecision::CanonicalBits(value));
+        AppendHashInteger(hash, ::MiniMapLib::Services::Map::Buildings::SourceContentPrecision::CanonicalBits(value));
     }
 
     /** Exposes a finite XY origin independently of rotation, scale or Z validity. */
@@ -4204,7 +4204,7 @@ namespace MiniMap::BuildingAcquisition
         state_->Types = std::move(types);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         LOG_INFO("MiniMap: BuildingMap collection initialized collector=%p state=%p",
-            static_cast<void*>(static_cast<::Services::Map::Buildings::IBuildingCollector*>(this)),
+            static_cast<void*>(static_cast<::MiniMapLib::Services::Map::Buildings::IBuildingCollector*>(this)),
             static_cast<void*>(state_.get()));
 #endif
         return true;
@@ -4224,7 +4224,7 @@ namespace MiniMap::BuildingAcquisition
 
     /** Maps service units directly to native centimetres and reuses the accepted-request transaction. */
     bool BuildingCollectorV2::SetAcquisitionRegion(
-        const ::Services::Map::Buildings::BuildingCollectionRegion& region) noexcept
+        const ::MiniMapLib::Services::Map::Buildings::BuildingCollectionRegion& region) noexcept
     {
         const Facts::Region nativeRegion{
             region.xMapUnits,
@@ -4254,9 +4254,9 @@ namespace MiniMap::BuildingAcquisition
     }
 
     /** Looks up or transactionally builds exact retained Section publications. */
-    std::vector<std::shared_ptr<const ::Services::Map::Buildings::BuildingCandidatePublication>>
+    std::vector<std::shared_ptr<const ::MiniMapLib::Services::Map::Buildings::BuildingCandidatePublication>>
     BuildingCollectorV2::AcquireSectionPublications(
-        std::span<const ::Services::Map::Buildings::BuildingCollectionRegion> sectionRegions) const
+        std::span<const ::MiniMapLib::Services::Map::Buildings::BuildingCollectionRegion> sectionRegions) const
     {
         return state_->BuildSectionPublications(sectionRegions);
     }

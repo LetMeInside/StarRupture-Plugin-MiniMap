@@ -1,12 +1,12 @@
 #pragma once
 
 #include "Log.h"
+#include "Viewport.h"
 
 namespace MiniMap::Services
 {
     class IConfiguration;
     class IRuntimeEvents;
-    class IViewport;
     class ITextures;
     class IInput;
     class INativeHooks;

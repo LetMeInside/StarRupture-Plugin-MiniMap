@@ -16,7 +16,7 @@ namespace MiniMapBuildingMapNative::Host
     {
     public:
         /** Returns a complete table only while its NativeApi context and required operations are available. */
-        static Services::Map::Buildings::Capture::BuildingSpriteRendererBindings Create();
+        static MiniMapLib::Services::Map::Buildings::Capture::BuildingSpriteRendererBindings Create();
 
     private:
         friend class StarRuptureBuildingSpriteReadbackBindings;
@@ -33,11 +33,11 @@ namespace MiniMapBuildingMapNative::Host
         static void* CreateWorld(void* context, std::int32_t worldType, bool transactional,
             bool nameIsNone, std::uintptr_t outer, bool shouldHandle,
             std::int32_t worldTypeForInitialization,
-            const Services::Map::Buildings::Capture::BuildingWorldInitialization& values,
+            const MiniMapLib::Services::Map::Buildings::Capture::BuildingWorldInitialization& values,
             bool createPhysicsScene);
         /** Initializes one created world with the original by-value native structure. */
         static void InitializeWorld(void* context, void* world,
-            const Services::Map::Buildings::Capture::BuildingWorldInitialization& values);
+            const MiniMapLib::Services::Map::Buildings::Capture::BuildingWorldInitialization& values);
         /** Forwards the renderer's existing world component update flags. */
         static void UpdateWorldComponents(void* context, void* world,
             bool reattach, bool updateCollision, void* contextObject);
@@ -54,11 +54,11 @@ namespace MiniMapBuildingMapNative::Host
         static void ReleaseObject(void* context, void* object);
         /** Begins deferred actor spawning with the supplied transform and collision policy. */
         static void* BeginDeferredActorSpawn(void* context, void* world, void* actorClass,
-            const Services::Map::Buildings::Capture::BuildingActorSpawnTransform& transform,
+            const MiniMapLib::Services::Map::Buildings::Capture::BuildingActorSpawnTransform& transform,
             bool alwaysSpawn, bool multiplyWithRoot);
         /** Finishes deferred actor spawning with the supplied transform policy. */
         static void* FinishActorSpawning(void* context, void* actor,
-            const Services::Map::Buildings::Capture::BuildingActorSpawnTransform& transform,
+            const MiniMapLib::Services::Map::Buildings::Capture::BuildingActorSpawnTransform& transform,
             bool multiplyWithRoot);
         /** Calls the generated actor-bounds wrapper and copies its vector outputs. */
         static void GetActorBounds(void* context, const void* actor,
@@ -79,7 +79,7 @@ namespace MiniMapBuildingMapNative::Host
             void* sweepHitResult, bool teleport);
         /** Converts the selected show flags to generated SDK values for one synchronous call. */
         static void SetShowFlagSettings(void* context, void* captureComponent,
-            const Services::Map::Buildings::Capture::BuildingShowFlagSetting* settings,
+            const MiniMapLib::Services::Map::Buildings::Capture::BuildingShowFlagSetting* settings,
             std::size_t count);
         /** Initializes the target through the current resolved native function. */
         static void InitializeRenderTarget(void* context, void* renderTarget,
@@ -100,7 +100,7 @@ namespace MiniMapBuildingMapNative::Host
         /** Destroys the native renderer fence after the library proves retirement. */
         static void DestroyRenderFence(void* context, void* storage);
         /** Borrows MiniMap's logger for a synchronous library logging operation. */
-        static MiniMap::Services::ILog* GetLogger(void* context);
+        static MiniMapLib::Services::ILog* GetLogger(void* context);
     };
 }
 #endif

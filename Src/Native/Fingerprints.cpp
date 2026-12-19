@@ -36,7 +36,7 @@ namespace MiniMapFingerprints
         const auto resolveRequired = [&](const RequiredScan& request) -> uintptr_t
         {
             const auto result = scanner.Resolve(request);
-            if (result.status.error != MiniMap::Services::Error::None ||
+            if (result.status.error != MiniMapLib::Services::Error::None ||
                 !result.value || !*result.value)
             {
                 scanFailed = true;
@@ -2560,7 +2560,7 @@ namespace MiniMapFingerprints
             if (field == &ResolvedAddresses::captureIsHLODEnabled)
                 request.followRel32At = 12;
             const auto result = scanner.Resolve(request);
-            if (result.status.error != MiniMap::Services::Error::None ||
+            if (result.status.error != MiniMapLib::Services::Error::None ||
                 !result.value || !*result.value)
                 return false;
             if (field == &ResolvedAddresses::captureLoadingSuspended)
@@ -2689,7 +2689,7 @@ namespace MiniMapFingerprints
             request.idaPattern = binding.Pattern;
             request.kind = binding.Kind;
             const auto result = scanner.Resolve(request);
-            if (result.status.error != MiniMap::Services::Error::None ||
+            if (result.status.error != MiniMapLib::Services::Error::None ||
                 !result.value || !*result.value)
                 return false;
             uintptr_t value = *result.value;
