@@ -2391,7 +2391,6 @@ namespace MiniMapFingerprints
             "MiniMap::PrivateWorld::WorldPartitionGetIntersectingCells",
             "MiniMap::PrivateWorld::QuerySourceConstructor",
             "MiniMap::PrivateWorld::QuerySourceDestructor",
-            "MiniMap::PrivateWorld::WorldPartitionStreamingPolicyOffset",
             "MiniMap::PrivateWorld::WorldPartitionRuntimeCellDataOffset",
             "MiniMap::PrivateWorld::IsHLODEnabled",
             "MiniMap::PrivateWorld::CreateStreamingContext",
@@ -2453,7 +2452,6 @@ namespace MiniMapFingerprints
             "4C 8B DC 55 53 41 56 49 8D 6B 88",
             "0F 10 05 ?? ?? ?? ?? 33 C0 0F 11 01 F2 0F 10 05 ?? ?? ?? ?? F2 0F 11 41 10 48 89 41",
             "48 89 5C 24 08 57 48 83 EC 20 48 8B F9 48 8B 89 ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? C7 87 ?? ?? ?? ?? 00 00 00 00 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? 33 D2 48 8D 8F ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? C7 87 ?? ?? ?? ?? 00 00 00 00 48 8B 8F ?? ?? ?? ?? 48 85 C9 74 ?? E8 ?? ?? ?? ?? 48 8D 4F ?? E8 ?? ?? ??",
-            "48 8B 8B ?? ?? ?? ?? 48 85 C9 74 ?? FF 83 38 01 00 00 48 8B D7 48 8B 01 48 8B 5C 24 30 48 83 C4 20 5F",
             "48 8D 95 ?? ?? ?? ?? 48 8B 8F ?? ?? ?? ?? 48 8B 01 FF 90 ?? ?? ?? ?? 44 38 25 ?? ?? ?? ?? 0F 10 85 ?? ?? ?? ?? 48 89 7D 50",
             "49 8B 4E 28 E8 ?? ?? ?? ?? 4C 8B E8 E8 ?? ?? ?? ?? 48 8B 1F 48 63 4F 08 48 69 E9 08 01 00 00 88 44 24 21",
             "48 89 74 24 18 57 48 83 EC 20 48 8B F2 48 8B F9 48 85 D2 0F 84 ?? ?? ?? ?? 48 8B CA E8 ?? ?? ?? ??",
@@ -2505,7 +2503,6 @@ namespace MiniMapFingerprints
             &ResolvedAddresses::captureWorldPartitionQuery,
             &ResolvedAddresses::captureQuerySourceConstructor,
             &ResolvedAddresses::captureQuerySourceDestructor,
-            &ResolvedAddresses::captureStreamingPolicyOffset,
             &ResolvedAddresses::captureRuntimeCellDataOffset,
             &ResolvedAddresses::captureIsHLODEnabled,
             &ResolvedAddresses::captureCreateStreamingContext,
@@ -2550,7 +2547,6 @@ namespace MiniMapFingerprints
                 field == &ResolvedAddresses::captureHashNameEntry ||
                 field == &ResolvedAddresses::captureHasEndOfFrameUpdates ||
                 field == &ResolvedAddresses::captureQuerySourceConstructor ||
-                field == &ResolvedAddresses::captureStreamingPolicyOffset ||
                 field == &ResolvedAddresses::captureRuntimeCellDataOffset ||
                 field == &ResolvedAddresses::captureLoadingSuspended ||
                 field == &ResolvedAddresses::captureWorldTypePreloadMap;
@@ -2567,8 +2563,6 @@ namespace MiniMapFingerprints
                 resolved[index] = DecodeLoadingSuspendedGlobal(*result.value);
             else if (field == &ResolvedAddresses::captureWorldTypePreloadMap)
                 resolved[index] = DecodeWorldTypePreloadMap(*result.value);
-            else if (field == &ResolvedAddresses::captureStreamingPolicyOffset)
-                resolved[index] = DecodeStreamingPolicyOffset(*result.value);
             else if (field == &ResolvedAddresses::captureRuntimeCellDataOffset)
                 resolved[index] = DecodeRuntimeCellDataOffset(*result.value);
             else
@@ -2579,9 +2573,7 @@ namespace MiniMapFingerprints
                     ? "native loading-suspended storage reference could not be decoded"
                     : fields[index] == &ResolvedAddresses::captureWorldTypePreloadMap
                         ? "native preload-map reference could not be decoded"
-                        : fields[index] == &ResolvedAddresses::captureStreamingPolicyOffset
-                            ? "native StreamingPolicy displacement could not be decoded"
-                            : "native runtime-cell data displacement could not be decoded";
+                        : "native runtime-cell data displacement could not be decoded";
                 scanner.Fail(keys[index], reason);
                 return false;
             }
@@ -2995,25 +2987,6 @@ namespace MiniMapFingerprints
         std::memcpy(&displacement, instruction.data() + 3, sizeof(displacement));
         const auto map = static_cast<uintptr_t>(static_cast<std::intptr_t>(anchor + 7) + displacement);
         return MiniMapNative::IsMemoryRangeReadable(map, 80, alignof(void*)) ? map : 0;
-#else
-        (void)anchor;
-        return 0;
-#endif
-    }
-
-    /** Decodes the aligned StreamingPolicy displacement from the matched completion instruction. */
-    uintptr_t Fingerprints::DecodeStreamingPolicyOffset(uintptr_t anchor)
-    {
-#if defined(MODLOADER_CLIENT_BUILD)
-        std::array<unsigned char, 7> instruction{};
-        if (!MiniMapNative::ReadMemory(anchor, instruction.data(), instruction.size()) ||
-            instruction[0] != 0x48 || instruction[1] != 0x8B || instruction[2] != 0x8B)
-            return 0;
-        std::int32_t displacement = 0;
-        std::memcpy(&displacement, instruction.data() + 3, sizeof(displacement));
-        if (displacement <= 0 || displacement % static_cast<std::int32_t>(alignof(void*)) != 0)
-            return 0;
-        return static_cast<uintptr_t>(displacement);
 #else
         (void)anchor;
         return 0;

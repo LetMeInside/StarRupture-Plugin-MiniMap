@@ -4,6 +4,7 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 #include <MiniMapLib/Services/Map/Terrain/Native/TerrainNativeBindings.h>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -92,6 +93,53 @@ namespace MiniMapTerrainSource::Host
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component,
             MiniMapLib::Services::Map::Terrain::Native::WorldHandle world);
         static bool CaptureBindingsAvailable(void* context);
+        /** Advances World Partition through the resolved secondary-interface receiver. */
+        static void AdvancePrivateWorldPartition(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::WorldPartitionSubsystemHandle subsystem);
+        /** Advances native level streaming with the genuine unset timeout value. */
+        static void AdvancePrivateWorldLevels(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::WorldHandle world);
+        /** Flushes private-world visibility using the native visibility enum value. */
+        static void FlushPrivateWorldVisibility(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::WorldHandle world);
+        /** Copies level registration, visibility and actor-routing completion observations. */
+        static bool ReadPrivateWorldLevelState(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level,
+            bool includeReadinessState, bool includeActorInitializationState,
+            MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::BasicLevelState& state);
+        /** Routes all eligible actors using the original nonpositive-count native behavior. */
+        static void RoutePrivateWorldActorInitialization(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level);
+        /** Reports the native world teardown bit for component-creation eligibility. */
+        static bool IsPrivateWorldTearingDown(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::WorldHandle world);
+        /** Copies registration and render-state observations for one borrowed component. */
+        static bool ReadPrivateWorldComponentState(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component,
+            bool includeRenderState, bool renderStateWhenUnregistered,
+            MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::BasicComponentState& state);
+        /** Calls UActorComponent::GetOwner with the original UE inline implementation. */
+        static MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase GetNativeComponentOwner(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component);
+        /** Calls AActor::IsActorInitialized with the original native inline method. */
+        static bool IsNativeActorInitialized(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase actor);
+        /** Calls UActorComponent::HasBeenInitialized with the original native inline method. */
+        static bool HasNativeComponentBeenInitialized(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component);
+        /** Checks the exact Unreal class-default-object and archetype flag combination. */
+        static bool IsNativeTemplateOrArchetype(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object);
+        /** Visits ULevel::Actors in native order using borrowed object identities. */
+        static bool EnumeratePrivateWorldActors(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level,
+            MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::ActorVisitor visitor,
+            void* visitorContext);
+        /** Visits AActor::GetComponents() in the native TSet iteration order. */
+        static bool EnumeratePrivateActorComponents(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase actor,
+            MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::ComponentVisitor visitor,
+            void* visitorContext);
         static void SetObjectFlags(void* context,
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object, std::uint32_t flags);
         static void SetRenderTargetProperties(void* context,
@@ -118,12 +166,55 @@ namespace MiniMapTerrainSource::Host
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source);
         static void SetStreamingSourceIncludeBehavior(void* context,
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source);
+        /** Replaces native target grids from a synchronously borrowed neutral name sequence. */
+        static void ReplaceStreamingSourceTargetGrids(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source,
+            const MiniMapLib::Services::Map::Terrain::Native::NativeNameIdentity* targetGrids,
+            std::size_t targetGridCount);
+        /** Replaces the native shape array with one default-constructed configured shape. */
+        static void ReplaceStreamingSourceShape(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source,
+            bool useGridLoadingRange, float radius);
         static void EnableStreamingSource(void* context,
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source);
         static bool IsStreamingSourceEnabled(void* context,
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source);
         static bool IsStreamingSourceComplete(void* context,
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source);
+        /** Runs the native query under stack-owned context/arrays and synchronously visits borrowed candidates. */
+        static bool QueryRuntimeCellCandidates(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::WorldHandle world,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase streamingPolicy,
+            const MiniMapLib::Services::Map::Terrain::Native::RuntimeCellQueryDescription& query,
+            MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::RuntimeCellCandidateVisitor visitor,
+            void* visitorContext, std::size_t& candidateCount);
+        /** Reads the native effective state while the query-owned context is still borrowed. */
+        static MiniMapLib::Services::Map::Terrain::Native::RuntimeCellEffectiveState
+            GetRuntimeCellEffectiveState(void* context,
+                MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase cell, void* streamingContext);
+        /** Reads the native HLOD subsystem flag for one candidate. */
+        static bool IsRuntimeHlodEnabled(void* context);
+        /** Reads the native runtime-cell HLOD flag. */
+        static bool IsRuntimeCellHlod(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase cell);
+        /** Reads runtime-cell bounds through the verified runtime-data field displacement. */
+        static bool ReadRuntimeCellBounds(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase cell,
+            MiniMapLib::Services::Map::Terrain::Native::RuntimeCellBounds& bounds);
+        /** Visits native reflected fields in the original derived-first field-chain order. */
+        static bool EnumerateRuntimeCellFields(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase cell,
+            MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::RuntimeCellFieldVisitor visitor,
+            void* visitorContext);
+        /** Copies object-property type facts without applying shared acceptance rules. */
+        static bool ReadRuntimeCellPropertyFacts(void* context, void* field,
+            MiniMapLib::Services::Map::Terrain::Native::RuntimeCellPropertyFacts& facts);
+        /** Reads the object stored by an already accepted native object property. */
+        static MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase GetRuntimeCellPropertyObject(
+            void* context, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase cell, void* property);
+        /** Reads the source package name through the native cell interface virtual operation. */
+        static MiniMapLib::Services::Map::Terrain::Native::NativeNameIdentity GetRuntimeCellPackageName(
+            void* context, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase cell);
         /** Checks the original SDK spawn, retain and component registration bindings. */
         static bool SourceConstructionAvailable(void* context);
         /** Resolves generated SDK Terrain classes for the reusable UE resident-level traversal. */
@@ -185,7 +276,7 @@ namespace MiniMapTerrainSource::Host
         /** Invokes the matching native fence destructor after completion. */
         static void DestroyPrivateWorldFence(void* context, void* storage);
         /** Begins the native fence at the supplied genuine UE synchronization depth. */
-        static void BeginPrivateWorldFence(void* context, void* storage, std::int32_t syncDepth);
+        static void BeginPrivateWorldFence(void* context, void* storage);
         /** Polls native fence completion without waiting. */
         static bool PollPrivateWorldFence(void* context, const void* storage);
         /** Performs only the existing explicit-shutdown fence wait. */
@@ -442,6 +533,22 @@ namespace MiniMapTerrainSource::Host
         /** Formats SDK light shadow, channel, and atmosphere properties. */
         static void AppendDirectionalDiagnosticShadowProperties(std::string& detail,
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component);
+        /** Configures one native query source from the shared query description. */
+        static void ConfigureRuntimeCellQuerySource(void* querySource,
+            const MiniMapLib::Services::Map::Terrain::Native::RuntimeCellQueryDescription& query);
+        /** Constructs/configures native query storage before invoking the prepared-query operation. */
+        static bool BuildAndRunRuntimeCellQuery(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase streamingPolicy,
+            const MiniMapLib::Services::Map::Terrain::Native::RuntimeCellQueryDescription& query,
+            const void* streamingContext,
+            MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::RuntimeCellCandidateVisitor visitor,
+            void* visitorContext, std::size_t& candidateCount);
+        /** Executes a prepared native query and synchronously visits its borrowed cells. */
+        static bool RunRuntimeCellQuery(void* context,
+            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase streamingPolicy,
+            void* querySource, void* streamingContext,
+            MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::RuntimeCellCandidateVisitor visitor,
+            void* visitorContext, std::size_t& candidateCount);
     };
 }
 #endif

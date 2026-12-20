@@ -239,7 +239,6 @@ namespace MiniMapFingerprints
         uintptr_t captureWorldPartitionQuery = 0;
         uintptr_t captureQuerySourceConstructor = 0;
         uintptr_t captureQuerySourceDestructor = 0;
-        uintptr_t captureStreamingPolicyOffset = 0;
         uintptr_t captureRuntimeCellDataOffset = 0;
         uintptr_t captureIsHLODEnabled = 0;
         uintptr_t captureCreateStreamingContext = 0;
@@ -291,8 +290,6 @@ namespace MiniMapFingerprints
         static std::span<const AddressField> CaptureBindingFields() noexcept;
         /** Decodes the verified startup MOV's RIP-relative function-pointer destination. */
         static uintptr_t DecodeLoadingSuspendedGlobal(uintptr_t anchor);
-        /** Decodes the StreamingPolicy displacement from the resolved native completion function. */
-        static uintptr_t DecodeStreamingPolicyOffset(uintptr_t anchor);
         /** Decodes the runtime-cell data displacement before native virtual bounds dispatch. */
         static uintptr_t DecodeRuntimeCellDataOffset(uintptr_t anchor);
         /** Decodes the native PostLoad map-data load back to the genuine enclosing preload map. */

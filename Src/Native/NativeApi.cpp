@@ -4,6 +4,7 @@
 #include "NativeApi.h"
 #include "DefinitionAcquisitionCore.h"
 #include "Fingerprints.h"
+#include "RHITextureAcquisition.h"
 #include "plugin_helpers.h"
 
 #ifndef NOMINMAX
@@ -599,8 +600,6 @@ namespace MiniMapNative
             addresses.captureQuerySourceConstructor);
         candidate.querySourceDestructor = reinterpret_cast<CaptureAdmissionApi::QuerySourceDestructor*>(
             addresses.captureQuerySourceDestructor);
-        candidate.streamingPolicyOffset = static_cast<std::uint32_t>(
-            addresses.captureStreamingPolicyOffset);
         candidate.runtimeCellDataOffset = static_cast<std::uint32_t>(
             addresses.captureRuntimeCellDataOffset);
         candidate.isHLODEnabled = reinterpret_cast<CaptureAdmissionApi::HLODEnabled*>(
@@ -645,6 +644,18 @@ namespace MiniMapNative
         rendererBindings.rendererWideNameConstruct = addresses.rendererWideNameConstruct;
         rendererBindings.rendererAbi = addresses.rendererAbi;
         rendererBindings.memoryMalloc = g_nativeApi.asset.memoryMalloc;
+        rendererBindings.getRenderTargetBase =
+            &MiniMapBuildingMapNative::RHITextureAcquisition::GetRenderTargetBase;
+        rendererBindings.constructTextureReference =
+            &MiniMapBuildingMapNative::RHITextureAcquisition::ConstructTextureReference;
+        rendererBindings.destroyTextureReference =
+            &MiniMapBuildingMapNative::RHITextureAcquisition::DestroyTextureReference;
+        rendererBindings.isTextureReferenceValid =
+            &MiniMapBuildingMapNative::RHITextureAcquisition::IsTextureReferenceValid;
+        rendererBindings.getTextureReferenceDescription =
+            &MiniMapBuildingMapNative::RHITextureAcquisition::GetTextureReferenceDescription;
+        rendererBindings.getTextureReferencePointer =
+            &MiniMapBuildingMapNative::RHITextureAcquisition::GetTextureReferencePointer;
         if (!MiniMapLib::Native::NativeOrthographicRenderer::Initialize(rendererBindings, &rendererFailureReason))
         {
             if (failureReason) *failureReason = rendererFailureReason

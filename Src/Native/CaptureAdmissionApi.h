@@ -61,7 +61,6 @@ namespace MiniMapNative
         std::uintptr_t worldPartitionQuery = 0;
         QuerySourceConstructor* querySourceConstructor = nullptr;
         QuerySourceDestructor* querySourceDestructor = nullptr;
-        std::uint32_t streamingPolicyOffset = 0;
         std::uint32_t runtimeCellDataOffset = 0;
         HLODEnabled* isHLODEnabled = nullptr;
         // Keep the hidden-return and native enum signatures out of this transport header.
@@ -98,7 +97,6 @@ namespace MiniMapNative
             if (!worldPartitionQuery) return "worldPartitionQuery";
             if (!querySourceConstructor) return "querySourceConstructor";
             if (!querySourceDestructor) return "querySourceDestructor";
-            if (!streamingPolicyOffset) return "streamingPolicyOffset";
             if (!runtimeCellDataOffset) return "runtimeCellDataOffset";
             if (!isHLODEnabled) return "isHLODEnabled";
             if (!createStreamingContext) return "createStreamingContext";
