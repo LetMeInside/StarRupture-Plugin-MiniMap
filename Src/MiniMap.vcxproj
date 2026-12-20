@@ -76,12 +76,6 @@
   <PropertyGroup>
     <MiniMapLibRoot Condition="'$(MiniMapLibRoot)' == ''">..\..\..\..\MiniMapLib\Solution</MiniMapLibRoot>
     <MiniMapLibDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(MiniMapLibSolutionDirectory)'))</MiniMapLibDirectory>
-    <MiniMapLibUnrealToolsDirectory Condition="Exists('$(MiniMapLibDirectory)Tools\Extract-RHIGPUReadbackCompat.py')">$(MiniMapLibDirectory)Tools\</MiniMapLibUnrealToolsDirectory>
-    <MiniMapLibUnrealToolsDirectory Condition="'$(MiniMapLibUnrealToolsDirectory)' == '' And Exists('$(MiniMapLibDirectory)Solution\Tools\Extract-RHIGPUReadbackCompat.py')">$(MiniMapLibDirectory)Solution\Tools\</MiniMapLibUnrealToolsDirectory>
-    <MiniMapLibConsumerGpuReadbackCompatibilityEnabled Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">true</MiniMapLibConsumerGpuReadbackCompatibilityEnabled>
-    <MiniMapLibConsumerUnrealEngineRoot>$(MiniMapUnrealEngineRootNormalized)</MiniMapLibConsumerUnrealEngineRoot>
-    <MiniMapLibConsumerGpuReadbackHeaderPath>$(IntDir)Generated\Unreal\RHIGPUReadbackCompat.h</MiniMapLibConsumerGpuReadbackHeaderPath>
-    <MiniMapLibConsumerUnifiedErrorHeaderPath>$(IntDir)UEHeaderOverlay\Experimental\UnifiedError\UnifiedError.h</MiniMapLibConsumerUnifiedErrorHeaderPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MiniMapLibConfiguration)' != ''">
     <MiniMapLibArchive Condition="'$(MiniMapLibArchive)' == ''">$(MiniMapLibDirectory)bin\$(Platform)\$(MiniMapLibConfiguration)\MiniMapLib.lib</MiniMapLibArchive>
@@ -367,14 +361,7 @@
     <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
     <Error Condition="!Exists('$(MiniMapLibArchive)')" Text="MiniMapLib static library not found: $(MiniMapLibArchive). Build MiniMapLib $(MiniMapLibConfiguration)|x64 in its Visual Studio solution before building MiniMap." />
   </Target>
-  <!-- Run MiniMapLib's checked compatibility generators for the consumer's own clean intermediates. -->
-  <Target Name="PrepareMiniMapConsumerGpuReadbackCompatibility" BeforeTargets="ClCompile" Condition="'$(MiniMapLibConsumerGpuReadbackCompatibilityEnabled)' == 'true' And '$(DesignTimeBuild)' != 'true'">
-    <Error Condition="'$(MiniMapLibUnrealToolsDirectory)' == ''" Text="MiniMapLib Unreal compatibility generators are missing from the MiniMapLib source checkout." />
-    <Error Condition="!Exists('$(MiniMapLibUnrealToolsDirectory)Extract-RHIGPUReadbackCompat.py')" Text="MiniMapLib GPU readback compatibility generator is missing from the MiniMapLib source checkout." />
-    <Error Condition="!Exists('$(MiniMapLibUnrealToolsDirectory)Generate-UnifiedErrorCompat.py')" Text="MiniMapLib UnifiedError compatibility generator is missing from the MiniMapLib source checkout." />
-    <Exec Command="python &quot;$(MiniMapLibUnrealToolsDirectory)Extract-RHIGPUReadbackCompat.py&quot; --unreal-root &quot;$(MiniMapLibConsumerUnrealEngineRoot).&quot; --output &quot;$(MiniMapLibConsumerGpuReadbackHeaderPath)&quot;" />
-    <Exec Command="python &quot;$(MiniMapLibUnrealToolsDirectory)Generate-UnifiedErrorCompat.py&quot; --unreal-root &quot;$(MiniMapLibConsumerUnrealEngineRoot).&quot; --output &quot;$(MiniMapLibConsumerUnifiedErrorHeaderPath)&quot;" />
-  </Target>
+  <Import Project="$(MiniMapLibSolutionDirectory)\Build\Unreal\MiniMapLib.UnrealAdapter.targets" Condition="'$(MiniMapLibSolutionDirectory)' != ''" />
   <Import Project="$(MiniMapLibSolutionDirectory)\Build\MiniMapLib.MsvcToolchain.targets" Condition="'$(MiniMapLibConfiguration)' != '' And '$(MiniMapLibSolutionDirectory)' != ''" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

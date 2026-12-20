@@ -3,7 +3,7 @@
 #include "StarRuptureBuildingSpriteReadbackBindings.h"
 #include "StarRuptureBuildingSpriteRendererBindings.h"
 #include "Services/Map/Native/StarRuptureNativeGpuReadbackBindings.h"
-#include "Native/RHITextureAcquisition.h"
+#include <MiniMapLib/Services/Map/Native/UnrealTextureReferenceAdapter.h>
 
 namespace MiniMapBuildingMapNative::Host
 {
@@ -19,8 +19,10 @@ namespace MiniMapBuildingMapNative::Host
         bindings.Context = context;
         bindings.IsAvailable = &IsAvailable;
         bindings.Texture.Context = context;
-        bindings.Texture.Acquire = &RHITextureAcquisition::AcquireRenderThreadTexture;
-        bindings.Texture.Release = &RHITextureAcquisition::ReleaseRenderThreadTexture;
+        bindings.Texture.Acquire =
+            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::AcquireRenderThreadTexture;
+        bindings.Texture.Release =
+            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::ReleaseRenderThreadTexture;
         bindings.Readback = MiniMapNative::Host::StarRuptureNativeGpuReadbackBindings::Create(context);
         return bindings;
     }

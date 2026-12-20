@@ -4,8 +4,8 @@
 #include "NativeApi.h"
 #include "DefinitionAcquisitionCore.h"
 #include "Fingerprints.h"
-#include "RHITextureAcquisition.h"
 #include "plugin_helpers.h"
+#include <MiniMapLib/Services/Map/Native/UnrealTextureReferenceAdapter.h>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -645,17 +645,17 @@ namespace MiniMapNative
         rendererBindings.rendererAbi = addresses.rendererAbi;
         rendererBindings.memoryMalloc = g_nativeApi.asset.memoryMalloc;
         rendererBindings.getRenderTargetBase =
-            &MiniMapBuildingMapNative::RHITextureAcquisition::GetRenderTargetBase;
+            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::GetRenderTargetBase;
         rendererBindings.constructTextureReference =
-            &MiniMapBuildingMapNative::RHITextureAcquisition::ConstructTextureReference;
+            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::ConstructTextureReference;
         rendererBindings.destroyTextureReference =
-            &MiniMapBuildingMapNative::RHITextureAcquisition::DestroyTextureReference;
+            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::DestroyTextureReference;
         rendererBindings.isTextureReferenceValid =
-            &MiniMapBuildingMapNative::RHITextureAcquisition::IsTextureReferenceValid;
+            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::IsTextureReferenceValid;
         rendererBindings.getTextureReferenceDescription =
-            &MiniMapBuildingMapNative::RHITextureAcquisition::GetTextureReferenceDescription;
+            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::GetTextureReferenceDescription;
         rendererBindings.getTextureReferencePointer =
-            &MiniMapBuildingMapNative::RHITextureAcquisition::GetTextureReferencePointer;
+            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::GetTextureReferencePointer;
         if (!MiniMapLib::Native::NativeOrthographicRenderer::Initialize(rendererBindings, &rendererFailureReason))
         {
             if (failureReason) *failureReason = rendererFailureReason

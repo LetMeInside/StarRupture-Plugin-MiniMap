@@ -9,6 +9,7 @@
 #include "Native/RHITextureAcquisition.h"
 #include "Services/Map/Native/StarRuptureNativeGpuReadbackBindings.h"
 #include <MiniMapLib/Services/Map/Terrain/Native/TerrainNativeBindings.h>
+#include <MiniMapLib/Services/Map/Native/UnrealTextureReferenceAdapter.h>
 #include "Native/NativeApi.h"
 #include "Services/Log.h"
 #include "SDK/Engine_classes.hpp"
@@ -168,8 +169,10 @@ namespace MiniMapTerrainSource::Host
         bindings.Readback.IsAvailable = &AreReadbackBindingsAvailable;
         bindings.Readback.GetTargetResource = &GetReadbackTargetResource;
         bindings.Readback.Texture.Context = bindings.Readback.Context;
-        bindings.Readback.Texture.Acquire = &MiniMapBuildingMapNative::RHITextureAcquisition::AcquireRenderThreadTexture;
-        bindings.Readback.Texture.Release = &MiniMapBuildingMapNative::RHITextureAcquisition::ReleaseRenderThreadTexture;
+        bindings.Readback.Texture.Acquire =
+            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::AcquireRenderThreadTexture;
+        bindings.Readback.Texture.Release =
+            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::ReleaseRenderThreadTexture;
         bindings.Readback.GpuReadback = MiniMapNative::Host::StarRuptureNativeGpuReadbackBindings::Create(
             bindings.Readback.Context);
         const auto* nativeApi = MiniMapNative::Get();
@@ -869,7 +872,7 @@ namespace MiniMapTerrainSource::Host
         ConfigureRuntimeCellQuerySource(querySource, query);
         const auto* nativeStreamingContext =
             static_cast<const ::FWorldPartitionStreamingContext*>(streamingContext);
-        return RunRuntimeCellQuery(context, streamingPolicy, querySource,
+        return RunRuntimeCellQuery(context, streamingPolicy, &querySources,
             const_cast<::FWorldPartitionStreamingContext*>(nativeStreamingContext),
             visitor, visitorContext, candidateCount);
     }

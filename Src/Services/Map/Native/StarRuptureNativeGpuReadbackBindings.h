@@ -22,44 +22,35 @@ namespace MiniMapNative::Host
         static bool IsReadbackAvailable(void* context);
         /** Initializes Unreal's explicit GPU count before constructing readback objects. */
         static bool InitializeNativeCapture(void* context);
-        /** Copies native texture format, extent and sample count into neutral values. */
-        static bool GetTextureDescription(void* context, void* texture,
-            MiniMapLib::Services::Map::Native::GpuReadbackTextureDescription& description);
-        /** Allocates exact native readback storage with its paired engine allocator. */
+        /** Forwards allocation to MiniMapLib with the admitted engine allocator. */
         static void* Allocate(void* context, std::size_t size, std::uint32_t alignment);
-        /** Frees readback storage through its paired engine allocator. */
+        /** Forwards storage release to MiniMapLib with its paired allocator. */
         static void Free(void* context, void* allocation);
-        /** Constructs one native GPU readback object in supplied storage. */
+        /** Forwards native construction with the admitted constructor. */
         static void* ConstructReadback(void* context, void* storage);
-        /** Destroys one constructed native GPU readback object. */
+        /** Forwards native destruction with the admitted destructor. */
         static void DestroyReadback(void* context, void* readback);
-        /** Executes a shared resource transition on the immediate RHI command list. */
+        /** Forwards a transition request with the admitted native transition function. */
         static void TransitionTexture(void* context, void* commandList, void* texture,
             MiniMapLib::Services::Map::Native::GpuReadbackTransition transition);
-        /** Submits the selected texture region to the native readback staging resource. */
+        /** Forwards the readback copy request with its admitted native function. */
         static void CopyReadback(void* context, void* readback, void* commandList,
             void* texture, std::int32_t sourceX, std::int32_t sourceY,
             std::int32_t sourceZ, std::uint32_t mipIndex, std::int32_t width,
             std::int32_t height, std::int32_t depth);
-        /** Reports whether the native readback base owns a GPU fence. */
-        static bool HasReadbackFence(void* context, void* readback);
-        /** Applies Unreal's existing nonblocking readiness predicate. */
-        static bool IsReadbackReady(void* context, void* readback);
-        /** Performs the existing immediate RHI flush with supplied native arguments. */
+        /** Forwards the flush with its admitted native function and arguments. */
         static bool FlushImmediate(void* context, void* commandList,
             std::int32_t flushArgument, std::int32_t submitFlagsArgument);
-        /** Waits for the last-copy GPU mask and returns Unreal's readiness result. */
-        static bool WaitForGpuCopy(void* context, void* commandList, void* readback);
-        /** Maps staging pixels and returns the native pitch and buffer height. */
+        /** Forwards mapping with the admitted native lock function. */
         static void* LockReadback(void* context, void* readback,
             std::int32_t& pitchPixels, std::int32_t* bufferHeight);
-        /** Unmaps staging pixels after shared CPU extraction. */
+        /** Forwards unmapping with the admitted native unlock function. */
         static void UnlockReadback(void* context, void* readback);
-        /** Retains the shared operation owner through native callable destruction. */
+        /** Forwards command submission facts to the shared typed adapter. */
         static void SubmitRenderCommand(void* context, const wchar_t* name,
             std::uint32_t& commandSpec, std::shared_ptr<void> owner,
             MiniMapLib::Services::Map::Native::NativeGpuReadbackBindings::RenderCommand command);
-        /** Initializes Unreal's fixed explicit GPU count from the resolved native value. */
+        /** Applies the host's existing explicit GPU count initialization policy. */
         static bool InitializeGpuCount(void* context);
     };
 }
