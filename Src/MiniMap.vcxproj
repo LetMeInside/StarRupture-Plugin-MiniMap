@@ -37,17 +37,25 @@
     <RootNamespace>MiniMap</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
   </PropertyGroup>
+  <PropertyGroup>
+    <MiniMapLibRoot Condition="'$(MiniMapLibRoot)' == ''">..\..\..\..\MiniMapLib\Solution</MiniMapLibRoot>
+    <MiniMapLibSolutionDirectory Condition="Exists('$(MiniMapLibRoot)\Src\MiniMapLib\Library.h')">$(MiniMapLibRoot)</MiniMapLibSolutionDirectory>
+    <MiniMapLibSolutionDirectory Condition="'$(MiniMapLibSolutionDirectory)' == '' And Exists('$(MiniMapLibRoot)\Solution\Src\MiniMapLib\Library.h')">$(MiniMapLibRoot)\Solution</MiniMapLibSolutionDirectory>
+  </PropertyGroup>
+  <Import Project="$(MiniMapLibSolutionDirectory)\Build\MiniMapLib.MsvcToolchain.props" Condition="('$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release') And '$(MiniMapLibSolutionDirectory)' != ''" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
   <PropertyGroup Condition="'$(Configuration)'=='Debug' Or '$(Configuration)'=='Client Debug' Or '$(Configuration)'=='Client Debug Experimental' Or '$(Configuration)'=='Server Debug'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <UseDebugLibraries>true</UseDebugLibraries>
     <PlatformToolset>v143</PlatformToolset>
+    <VCToolsVersion Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapLibSupportedVCToolsDirectoryVersion)</VCToolsVersion>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)'=='Release' Or '$(Configuration)'=='Client Release' Or '$(Configuration)'=='Server Release'" Label="Configuration">
     <ConfigurationType>DynamicLibrary</ConfigurationType>
     <UseDebugLibraries>false</UseDebugLibraries>
     <PlatformToolset>v143</PlatformToolset>
+    <VCToolsVersion Condition="'$(Configuration)' == 'Client Release'">$(MiniMapLibSupportedVCToolsDirectoryVersion)</VCToolsVersion>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
@@ -67,7 +75,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <MiniMapLibRoot Condition="'$(MiniMapLibRoot)' == ''">..\..\..\..\MiniMapLib\Solution</MiniMapLibRoot>
-    <MiniMapLibDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(MiniMapLibRoot)'))</MiniMapLibDirectory>
+    <MiniMapLibDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(MiniMapLibSolutionDirectory)'))</MiniMapLibDirectory>
     <MiniMapLibUnrealToolsDirectory Condition="Exists('$(MiniMapLibDirectory)Tools\Extract-RHIGPUReadbackCompat.py')">$(MiniMapLibDirectory)Tools\</MiniMapLibUnrealToolsDirectory>
     <MiniMapLibUnrealToolsDirectory Condition="'$(MiniMapLibUnrealToolsDirectory)' == '' And Exists('$(MiniMapLibDirectory)Solution\Tools\Extract-RHIGPUReadbackCompat.py')">$(MiniMapLibDirectory)Solution\Tools\</MiniMapLibUnrealToolsDirectory>
     <MiniMapLibConsumerGpuReadbackCompatibilityEnabled Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">true</MiniMapLibConsumerGpuReadbackCompatibilityEnabled>
@@ -354,6 +362,7 @@
   </Target>
   <!-- Verify the independently built library before client configurations link it. -->
   <Target Name="VerifyMiniMapLibDependencies" BeforeTargets="PrepareForBuild" Condition="'$(MiniMapLibConfiguration)' != '' And '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(MiniMapLibSolutionDirectory)' == ''" Text="MiniMapLibRoot must identify either the MiniMapLib solution directory or the MiniMapLib repository root containing its Solution directory." />
     <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\Library.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\Library.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
     <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
     <Error Condition="!Exists('$(MiniMapLibArchive)')" Text="MiniMapLib static library not found: $(MiniMapLibArchive). Build MiniMapLib $(MiniMapLibConfiguration)|x64 in its Visual Studio solution before building MiniMap." />
@@ -366,5 +375,6 @@
     <Exec Command="python &quot;$(MiniMapLibUnrealToolsDirectory)Extract-RHIGPUReadbackCompat.py&quot; --unreal-root &quot;$(MiniMapLibConsumerUnrealEngineRoot).&quot; --output &quot;$(MiniMapLibConsumerGpuReadbackHeaderPath)&quot;" />
     <Exec Command="python &quot;$(MiniMapLibUnrealToolsDirectory)Generate-UnifiedErrorCompat.py&quot; --unreal-root &quot;$(MiniMapLibConsumerUnrealEngineRoot).&quot; --output &quot;$(MiniMapLibConsumerUnifiedErrorHeaderPath)&quot;" />
   </Target>
+  <Import Project="$(MiniMapLibSolutionDirectory)\Build\MiniMapLib.MsvcToolchain.targets" Condition="'$(MiniMapLibConfiguration)' != '' And '$(MiniMapLibSolutionDirectory)' != ''" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
