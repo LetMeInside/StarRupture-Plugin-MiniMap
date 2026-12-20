@@ -68,6 +68,12 @@
   <PropertyGroup>
     <MiniMapLibRoot Condition="'$(MiniMapLibRoot)' == ''">..\..\..\..\MiniMapLib\Solution</MiniMapLibRoot>
     <MiniMapLibDirectory>$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(MiniMapLibRoot)'))</MiniMapLibDirectory>
+    <MiniMapLibUnrealToolsDirectory Condition="Exists('$(MiniMapLibDirectory)Tools\Extract-RHIGPUReadbackCompat.py')">$(MiniMapLibDirectory)Tools\</MiniMapLibUnrealToolsDirectory>
+    <MiniMapLibUnrealToolsDirectory Condition="'$(MiniMapLibUnrealToolsDirectory)' == '' And Exists('$(MiniMapLibDirectory)Solution\Tools\Extract-RHIGPUReadbackCompat.py')">$(MiniMapLibDirectory)Solution\Tools\</MiniMapLibUnrealToolsDirectory>
+    <MiniMapLibConsumerGpuReadbackCompatibilityEnabled Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">true</MiniMapLibConsumerGpuReadbackCompatibilityEnabled>
+    <MiniMapLibConsumerUnrealEngineRoot>$(MiniMapUnrealEngineRootNormalized)</MiniMapLibConsumerUnrealEngineRoot>
+    <MiniMapLibConsumerGpuReadbackHeaderPath>$(IntDir)Generated\Unreal\RHIGPUReadbackCompat.h</MiniMapLibConsumerGpuReadbackHeaderPath>
+    <MiniMapLibConsumerUnifiedErrorHeaderPath>$(IntDir)UEHeaderOverlay\Experimental\UnifiedError\UnifiedError.h</MiniMapLibConsumerUnifiedErrorHeaderPath>
   </PropertyGroup>
   <PropertyGroup Condition="'$(MiniMapLibConfiguration)' != ''">
     <MiniMapLibArchive Condition="'$(MiniMapLibArchive)' == ''">$(MiniMapLibDirectory)bin\$(Platform)\$(MiniMapLibConfiguration)\MiniMapLib.lib</MiniMapLibArchive>
@@ -129,7 +135,6 @@
     <ClInclude Include="Services\Map\Terrain\Host\StarRuptureTerrainHookBackend.h" />
     <ClInclude Include="Services\Map\Terrain\Host\StarRuptureTerrainPackageLoad.h" />
     <ClInclude Include="Services\Map\Terrain\Host\StarRuptureTerrainNativeBindings.h" />
-    <ClInclude Include="Services\Map\Terrain\Host\StarRuptureTerrainReadbackBindings.h" />
     <ClInclude Include="Services\Map\Buildings\BuildingMapServiceABI.h" />
     <ClInclude Include="Map\Buildings\BuildingSpatialAdmission.h" />
     <ClInclude Include="Map\RuntimeFieldAccess.h" />
@@ -167,6 +172,7 @@
     <ClInclude Include="Native\MapMenuDevSettingsLookup.h" />
     <ClInclude Include="PluginPaths.h" />
     <ClInclude Include="Native\RHITextureAcquisition.h" />
+    <ClInclude Include="Services\Map\Native\StarRuptureNativeGpuReadbackBindings.h" />
     <ClInclude Include="Native\CaptureRetirementCore.h" />
     <ClInclude Include="Native\CaptureAdmissionApi.h" />
     <ClInclude Include="Native\PackageLoadApi.h" />
@@ -179,11 +185,6 @@
     <ClCompile Include="Services\Map\Terrain\Host\StarRuptureTerrainNativeBindings.cpp">
       <WholeProgramOptimization>false</WholeProgramOptimization>
       <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-    </ClCompile>
-    <ClCompile Include="Services\Map\Terrain\Host\StarRuptureTerrainReadbackBindings.cpp">
-      <WholeProgramOptimization>false</WholeProgramOptimization>
-      <PreprocessorDefinitions Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapClientReadbackUnrealDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Release' Or '$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental'">$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="Services\Map\Terrain\Host\StarRuptureTerrainWorldPartitionEnumeration.cpp">
       <WholeProgramOptimization>false</WholeProgramOptimization>
@@ -235,8 +236,11 @@
     </ClCompile>
     <ClCompile Include="Services\Map\Buildings\Capture\StarRuptureBuildingSpriteReadbackBindings.cpp">
       <WholeProgramOptimization>false</WholeProgramOptimization>
-      <PreprocessorDefinitions Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">$(MiniMapClientReadbackUnrealDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <ClCompile Include="Services\Map\Native\StarRuptureNativeGpuReadbackBindings.cpp">
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <PreprocessorDefinitions Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">$(MiniMapClientReadbackUnrealDefinitions);$(MiniMapClientGpuReadbackCompatibilityDefinitions);%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)' == 'Client Debug' Or '$(Configuration)' == 'Client Debug Experimental' Or '$(Configuration)' == 'Client Release'">$(IntDir)UEHeaderOverlay;$(IntDir);$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\Core\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RHI\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\TraceLog\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\AutoRTFM\Public;$(MiniMapUnrealEngineRootNormalized)Engine\Source\Runtime\RenderCore\Public;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <ClCompile Include="Services\Runtime.cpp" />
     <ClCompile Include="Adapters\AlienX\Bootstrap.cpp" />
@@ -347,6 +351,14 @@
     <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\Library.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\Library.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
     <Error Condition="!Exists('$(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h')" Text="MiniMapLib header not found: $(MiniMapLibDirectory)Src\MiniMapLib\Services\Map\Buildings\IImageDestination.h. Set MiniMapLibRoot to the MiniMapLib solution directory." />
     <Error Condition="!Exists('$(MiniMapLibArchive)')" Text="MiniMapLib static library not found: $(MiniMapLibArchive). Build MiniMapLib $(MiniMapLibConfiguration)|x64 in its Visual Studio solution before building MiniMap." />
+  </Target>
+  <!-- Run MiniMapLib's checked compatibility generators for the consumer's own clean intermediates. -->
+  <Target Name="PrepareMiniMapConsumerGpuReadbackCompatibility" BeforeTargets="ClCompile" Condition="'$(MiniMapLibConsumerGpuReadbackCompatibilityEnabled)' == 'true' And '$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(MiniMapLibUnrealToolsDirectory)' == ''" Text="MiniMapLib Unreal compatibility generators are missing from the MiniMapLib source checkout." />
+    <Error Condition="!Exists('$(MiniMapLibUnrealToolsDirectory)Extract-RHIGPUReadbackCompat.py')" Text="MiniMapLib GPU readback compatibility generator is missing from the MiniMapLib source checkout." />
+    <Error Condition="!Exists('$(MiniMapLibUnrealToolsDirectory)Generate-UnifiedErrorCompat.py')" Text="MiniMapLib UnifiedError compatibility generator is missing from the MiniMapLib source checkout." />
+    <Exec Command="python &quot;$(MiniMapLibUnrealToolsDirectory)Extract-RHIGPUReadbackCompat.py&quot; --unreal-root &quot;$(MiniMapLibConsumerUnrealEngineRoot).&quot; --output &quot;$(MiniMapLibConsumerGpuReadbackHeaderPath)&quot;" />
+    <Exec Command="python &quot;$(MiniMapLibUnrealToolsDirectory)Generate-UnifiedErrorCompat.py&quot; --unreal-root &quot;$(MiniMapLibConsumerUnrealEngineRoot).&quot; --output &quot;$(MiniMapLibConsumerUnifiedErrorHeaderPath)&quot;" />
   </Target>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

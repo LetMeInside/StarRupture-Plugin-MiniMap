@@ -228,34 +228,6 @@ namespace MiniMapTerrainSource::Host
         /** Borrows the SDK render-target resource on the game thread while its target remains rooted. */
         static void* GetReadbackTargetResource(void* context,
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase target);
-        /** Reads the authoritative explicit GPU count required by the existing RHI inline operations. */
-        static std::uint32_t GetReadbackGpuCount(void* context);
-        /** Allocates readback storage with MiniMap's resolved engine allocator. */
-        static void* AllocateReadbackNative(void* context, std::size_t size, std::uint32_t alignment);
-        /** Returns readback storage to the matching MiniMap-native allocator. */
-        static void FreeReadbackNative(void* context, void* allocation);
-        /** Constructs the genuine Unreal texture-readback object through its resolved native constructor. */
-        static void* ConstructTextureReadback(void* context, void* storage);
-        /** Destroys one successfully constructed Unreal texture-readback object. */
-        static void DestroyTextureReadback(void* context, void* readback);
-        /** Invokes the resolved native readback copy with the exact source and extent. */
-        static void CopyTextureReadback(void* context, void* readback, void* commandList, void* texture,
-            std::int32_t sourceX, std::int32_t sourceY, std::int32_t sourceZ, std::uint32_t mipIndex,
-            std::int32_t width, std::int32_t height, std::int32_t depth);
-        /** Maps the genuine readback buffer and returns its reported pitch and height. */
-        static void* LockTextureReadback(void* context, void* readback, std::int32_t& pitchPixels,
-            std::int32_t* bufferHeight);
-        /** Unmaps one previously mapped readback buffer. */
-        static void UnlockTextureReadback(void* context, void* readback);
-        /** Invokes one existing native RHI transition operation for the library-created transition. */
-        static void TransitionReadbackResources(void* context, void* commandList,
-            const void* transitionInfo, std::int32_t transitionCount);
-        /** Performs the existing explicit RHI-thread flush at synchronous teardown only. */
-        static bool FlushReadbackImmediate(void* context, void* commandList);
-        /** Submits the library-owned callable through the existing native render-command queue. */
-        static void SubmitReadbackRenderCommand(void* context, const wchar_t* name,
-            std::uint32_t& commandSpec, std::shared_ptr<void> owner,
-            MiniMapLib::Services::Map::Terrain::Native::TerrainReadbackAccess::RenderCommand command);
         /** Reads an object's immediate SDK outer. */
         static MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase GetOuter(
             void* context, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object);

@@ -6,8 +6,8 @@
 #include "StarRuptureTerrainHandleAdapter.h"
 #include "Services/Map/Terrain/Capture/LevelStreamingRequests.h"
 #include "Native/RHITextureAcquisition.h"
+#include "Services/Map/Native/StarRuptureNativeGpuReadbackBindings.h"
 #include <MiniMapLib/Services/Map/Terrain/Native/TerrainNativeBindings.h>
-#include "StarRuptureTerrainReadbackBindings.h"
 #include "Native/NativeApi.h"
 #include "Services/Log.h"
 #include "SDK/Engine_classes.hpp"
@@ -123,17 +123,11 @@ namespace MiniMapTerrainSource::Host
         bindings.Readback.Context = const_cast<MiniMapNative::NativeApi*>(MiniMapNative::Get());
         bindings.Readback.IsAvailable = &AreReadbackBindingsAvailable;
         bindings.Readback.GetTargetResource = &GetReadbackTargetResource;
-        bindings.Readback.GetExplicitGpuCount = &GetReadbackGpuCount;
-        bindings.Readback.Allocate = &AllocateReadbackNative;
-        bindings.Readback.Free = &FreeReadbackNative;
-        bindings.Readback.ConstructReadback = &ConstructTextureReadback;
-        bindings.Readback.DestroyReadback = &DestroyTextureReadback;
-        bindings.Readback.CopyReadback = &CopyTextureReadback;
-        bindings.Readback.LockReadback = &LockTextureReadback;
-        bindings.Readback.UnlockReadback = &UnlockTextureReadback;
-        bindings.Readback.TransitionResources = &TransitionReadbackResources;
-        bindings.Readback.FlushImmediate = &FlushReadbackImmediate;
-        bindings.Readback.SubmitRenderCommand = &SubmitReadbackRenderCommand;
+        bindings.Readback.Texture.Context = bindings.Readback.Context;
+        bindings.Readback.Texture.Acquire = &MiniMapBuildingMapNative::RHITextureAcquisition::AcquireRenderThreadTexture;
+        bindings.Readback.Texture.Release = &MiniMapBuildingMapNative::RHITextureAcquisition::ReleaseRenderThreadTexture;
+        bindings.Readback.GpuReadback = MiniMapNative::Host::StarRuptureNativeGpuReadbackBindings::Create(
+            bindings.Readback.Context);
         const auto* nativeApi = MiniMapNative::Get();
         bindings.PrivateWorld.Context = const_cast<MiniMapNative::NativeApi*>(nativeApi);
         bindings.PrivateWorld.GetNativeContext = &GetCurrentWorldNativeContext;
@@ -1032,117 +1026,6 @@ namespace MiniMapTerrainSource::Host
         return MiniMapBuildingMapNative::RHITextureAcquisition::GetRenderTargetResourceOnGameThread(renderTarget);
     }
 
-    /** Reads the explicit GPU count from the same published native binding set. */
-    std::uint32_t StarRuptureTerrainNativeBindings::GetReadbackGpuCount(void* context)
-    {
-        const auto* api = MiniMapNative::Get();
-        if (!api || api != context || !api->texture.explicitGpuCount)
-            return 0;
-        return *api->texture.explicitGpuCount;
-    }
-
-    /** Allocates readback storage with the engine allocator that owns its eventual free. */
-    void* StarRuptureTerrainNativeBindings::AllocateReadbackNative(void* context,
-        std::size_t size, std::uint32_t alignment)
-    {
-        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        return api && api->asset.memoryMalloc ? api->asset.memoryMalloc(size, alignment) : nullptr;
-    }
-
-    /** Frees readback storage with its paired engine memory-free operation. */
-    void StarRuptureTerrainNativeBindings::FreeReadbackNative(void* context, void* allocation)
-    {
-        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        if (api && api->texture.memoryFree)
-            api->texture.memoryFree(allocation);
-    }
-
-    /** Constructs a genuine UE GPU texture readback at the caller-provided native allocation. */
-    void* StarRuptureTerrainNativeBindings::ConstructTextureReadback(void* context, void* storage)
-    {
-        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        if (!api || !api->texture.readbackConstruct)
-            return nullptr;
-        return StarRuptureTerrainReadbackBindings::Construct(
-            reinterpret_cast<void*>(api->texture.readbackConstruct), storage);
-    }
-
-    /** Destroys one successfully constructed readback through its resolved native destructor. */
-    void StarRuptureTerrainNativeBindings::DestroyTextureReadback(void* context, void* readback)
-    {
-        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        if (api && api->texture.readbackDestroy)
-            StarRuptureTerrainReadbackBindings::Destroy(
-                reinterpret_cast<void*>(api->texture.readbackDestroy), readback);
-    }
-
-    /** Invokes the resolved native RHI copy with the library's original source and extent values. */
-    void StarRuptureTerrainNativeBindings::CopyTextureReadback(void* context, void* readback,
-        void* commandList, void* texture, std::int32_t sourceX, std::int32_t sourceY,
-        std::int32_t sourceZ, std::uint32_t mipIndex, std::int32_t width,
-        std::int32_t height, std::int32_t depth)
-    {
-        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        if (api && api->texture.readbackCopy)
-            StarRuptureTerrainReadbackBindings::Copy(
-                reinterpret_cast<void*>(api->texture.readbackCopy), readback, commandList, texture,
-                sourceX, sourceY, sourceZ, mipIndex, width, height, depth);
-    }
-
-    /** Locks the readback staging buffer and reports its native pitch and height. */
-    void* StarRuptureTerrainNativeBindings::LockTextureReadback(void* context, void* readback,
-        std::int32_t& pitchPixels, std::int32_t* bufferHeight)
-    {
-        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        if (!api || !api->texture.readbackLock)
-            return nullptr;
-        return StarRuptureTerrainReadbackBindings::Lock(
-            reinterpret_cast<void*>(api->texture.readbackLock), readback, pitchPixels, bufferHeight);
-    }
-
-    /** Unlocks the staging buffer after the library has copied its pitched rows. */
-    void StarRuptureTerrainNativeBindings::UnlockTextureReadback(void* context, void* readback)
-    {
-        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        if (api && api->texture.readbackUnlock)
-            StarRuptureTerrainReadbackBindings::Unlock(
-                reinterpret_cast<void*>(api->texture.readbackUnlock), readback);
-    }
-
-    /** Keeps the transition object and ordering in MiniMapLib while resolving the native RHI entry in MiniMap. */
-    void StarRuptureTerrainNativeBindings::TransitionReadbackResources(void* context,
-        void* commandList, const void* transitionInfo, std::int32_t transitionCount)
-    {
-        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        if (api && api->texture.transitionResources)
-            StarRuptureTerrainReadbackBindings::Transition(
-                reinterpret_cast<void*>(api->texture.transitionResources), commandList,
-                transitionInfo, transitionCount);
-    }
-
-    /** Uses the established native flush constants only for explicit synchronous retirement. */
-    bool StarRuptureTerrainNativeBindings::FlushReadbackImmediate(void* context, void* commandList)
-    {
-        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        if (!api || !api->texture.immediateFlush)
-            return false;
-        return StarRuptureTerrainReadbackBindings::Flush(
-            reinterpret_cast<void*>(api->texture.immediateFlush), commandList,
-            MiniMapNative::TextureApi::FlushRhiThreadArgument,
-            MiniMapNative::TextureApi::NoSubmitFlagsArgument);
-    }
-
-    /** Wraps the library's callable in the existing genuine Unreal render-command owner. */
-    void StarRuptureTerrainNativeBindings::SubmitReadbackRenderCommand(void* context,
-        const wchar_t* name, std::uint32_t& commandSpec, std::shared_ptr<void> owner,
-        MiniMapLib::Services::Map::Terrain::Native::TerrainReadbackAccess::RenderCommand command)
-    {
-        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        StarRuptureTerrainReadbackBindings::Submit(
-            reinterpret_cast<void*>(api->texture.submitRenderCommand), api->texture.renderCommandPipe,
-            name, commandSpec, std::move(owner), command);
-    }
-
     /** Reads the immediate outer of a borrowed SDK UObject. */
     MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::GetOuter(
         void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object)
@@ -1877,3 +1760,4 @@ namespace MiniMapTerrainSource::Host
     }
 }
 #endif
+
