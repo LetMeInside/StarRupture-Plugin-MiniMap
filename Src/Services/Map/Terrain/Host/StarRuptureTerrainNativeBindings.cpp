@@ -177,6 +177,14 @@ namespace MiniMapTerrainSource::Host
         bindings.Readback.GpuReadback = MiniMapNative::Host::StarRuptureNativeGpuReadbackBindings::Create(
             bindings.Readback.Context);
         const auto* nativeApi = MiniMapNative::Get();
+        bindings.NativeRenderer.IsInitialized =
+            &MiniMapLib::Native::NativeOrthographicRenderer::IsInitialized;
+        if (nativeApi)
+        {
+            bindings.NativeRenderer.AllocateViewState = nativeApi->renderer.allocateViewState;
+            bindings.NativeRenderer.DestroyViewState = nativeApi->renderer.destroyViewState;
+            bindings.NativeRenderer.Submit = nativeApi->renderer.submitOrthographic;
+        }
         bindings.PrivateWorld.Context = const_cast<MiniMapNative::NativeApi*>(nativeApi);
         bindings.PrivateWorld.GetNativeContext = &GetCurrentWorldNativeContext;
         bindings.PrivateWorld.InitializeWorld = &InitializePrivateWorld;
