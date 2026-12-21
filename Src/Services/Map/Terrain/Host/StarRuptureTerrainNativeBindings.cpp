@@ -10,6 +10,7 @@
 #include "Services/Map/Native/StarRuptureNativeGpuReadbackBindings.h"
 #include <MiniMapLib/Services/Map/Terrain/Native/TerrainNativeBindings.h>
 #include <MiniMapLib/Services/Map/Native/UnrealTextureReferenceAdapter.h>
+#include <MiniMapLib/Services/Map/Native/UnrealPrivateWorldAdapter.h>
 #include "Native/NativeApi.h"
 #include "Services/Log.h"
 #include "SDK/Engine_classes.hpp"
@@ -505,31 +506,26 @@ namespace MiniMapTerrainSource::Host
         MiniMapLib::Services::Map::Terrain::Native::WorldPartitionSubsystemHandle subsystem)
     {
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        auto* nativeSubsystem = static_cast<::UWorldPartitionSubsystem*>(subsystem.GetOpaque());
-        auto* streamingInterface = static_cast<::IStreamingWorldSubsystemInterface*>(nativeSubsystem);
-        api->captureAdmission.updatePartition(streamingInterface);
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::AdvancePartition(
+            reinterpret_cast<void*>(api->captureAdmission.updatePartition), subsystem);
     }
 
     /** Constructs the genuine unset timeout and calls the resolved native UWorld overload. */
     void StarRuptureTerrainNativeBindings::AdvancePrivateWorldLevels(void* context,
         MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
-        static_assert(sizeof(TOptional<const UE::FTimeout>) == 24);
-        using NativeUpdate = void(::UWorld*, const TOptional<const UE::FTimeout>&);
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        const auto update = reinterpret_cast<NativeUpdate*>(api->captureAdmission.updateLevels);
-        const TOptional<const UE::FTimeout> timeout;
-        update(static_cast<::UWorld*>(world.GetOpaque()), timeout);
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::AdvanceLevels(
+            reinterpret_cast<void*>(api->captureAdmission.updateLevels), world);
     }
 
     /** Translates the neutral visibility flush request to the native enum overload. */
     void StarRuptureTerrainNativeBindings::FlushPrivateWorldVisibility(void* context,
         MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
-        using NativeFlush = void(::UWorld*, EFlushLevelStreamingType);
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        const auto flush = reinterpret_cast<NativeFlush*>(api->captureAdmission.flushVisibility);
-        flush(static_cast<::UWorld*>(world.GetOpaque()), EFlushLevelStreamingType::Visibility);
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::FlushVisibility(
+            reinterpret_cast<void*>(api->captureAdmission.flushVisibility), world);
     }
 
     /** Copies native level bits and the inline actor-routing completion observation. */
@@ -538,17 +534,8 @@ namespace MiniMapTerrainSource::Host
         bool includeReadinessState, bool includeActorInitializationState,
         MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::BasicLevelState& state)
     {
-        const auto* nativeLevel = static_cast<const ::ULevel*>(level.GetOpaque());
-        if (!nativeLevel)
-            return false;
-        if (includeReadinessState)
-        {
-            state.ComponentsRegistered = nativeLevel->bAreComponentsCurrentlyRegistered != 0;
-            state.Visible = nativeLevel->bIsVisible != 0;
-        }
-        if (includeActorInitializationState)
-            state.ActorInitializationComplete = nativeLevel->IsFinishedRouteActorInitialization();
-        return true;
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::ReadLevelState(
+            level, includeReadinessState, includeActorInitializationState, state);
     }
 
     /** Invokes unrestricted native actor routing with the established zero actor limit. */
@@ -556,16 +543,15 @@ namespace MiniMapTerrainSource::Host
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        auto* nativeLevel = reinterpret_cast<SDK::ULevel*>(level.GetOpaque());
-        api->captureAdmission.routeActorInitialize(nativeLevel, 0);
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::RouteActorInitialization(
+            reinterpret_cast<void*>(api->captureAdmission.routeActorInitialize), level);
     }
 
     /** Reads the native teardown state used to gate component creation. */
     bool StarRuptureTerrainNativeBindings::IsPrivateWorldTearingDown(void*,
         MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
-        const auto* nativeWorld = static_cast<const ::UWorld*>(world.GetOpaque());
-        return !nativeWorld || nativeWorld->bIsTearingDown != 0;
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::IsWorldTearingDown(world);
     }
 
     /** Copies native component registration and render-state predicates. */
@@ -574,13 +560,8 @@ namespace MiniMapTerrainSource::Host
         bool includeRenderState, bool renderStateWhenUnregistered,
         MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::BasicComponentState& state)
     {
-        const auto* nativeComponent = static_cast<const ::UActorComponent*>(component.GetOpaque());
-        if (!nativeComponent)
-            return false;
-        state.Registered = nativeComponent->IsRegistered();
-        if (includeRenderState && (renderStateWhenUnregistered || state.Registered))
-            state.RenderStateCreated = nativeComponent->IsRenderStateCreated();
-        return true;
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::ReadComponentState(
+            component, includeRenderState, renderStateWhenUnregistered, state);
     }
 
     /** Calls UActorComponent::GetOwner with the original UE inline implementation. */
@@ -588,33 +569,28 @@ namespace MiniMapTerrainSource::Host
         StarRuptureTerrainNativeBindings::GetNativeComponentOwner(void*,
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component)
     {
-        const auto* nativeComponent = static_cast<const ::UActorComponent*>(component.GetOpaque());
-        return MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(
-            nativeComponent->GetOwner());
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::GetComponentOwner(component);
     }
 
     /** Calls AActor::IsActorInitialized with the original native inline method. */
     bool StarRuptureTerrainNativeBindings::IsNativeActorInitialized(void*,
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase actor)
     {
-        const auto* nativeActor = static_cast<const ::AActor*>(actor.GetOpaque());
-        return nativeActor->IsActorInitialized();
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::IsActorInitialized(actor);
     }
 
     /** Calls UActorComponent::HasBeenInitialized with the original native inline method. */
     bool StarRuptureTerrainNativeBindings::HasNativeComponentBeenInitialized(void*,
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component)
     {
-        const auto* nativeComponent = static_cast<const ::UActorComponent*>(component.GetOpaque());
-        return nativeComponent->HasBeenInitialized();
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::HasComponentBeenInitialized(component);
     }
 
     /** Checks the exact Unreal class-default-object and archetype flag combination. */
     bool StarRuptureTerrainNativeBindings::IsNativeTemplateOrArchetype(void*,
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object)
     {
-        const auto* nativeObject = static_cast<const ::UObject*>(object.GetOpaque());
-        return nativeObject->HasAnyFlags(RF_ClassDefaultObject | RF_ArchetypeObject);
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::IsTemplateOrArchetype(object);
     }
 
     /** Visits ULevel::Actors in native order using borrowed object identities. */
@@ -623,18 +599,8 @@ namespace MiniMapTerrainSource::Host
         MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::ActorVisitor visitor,
         void* visitorContext)
     {
-        const auto* nativeLevel = static_cast<const ::ULevel*>(level.GetOpaque());
-        if (!nativeLevel || !visitor)
-            return false;
-        for (const auto& actorReference : nativeLevel->Actors)
-        {
-            const auto* nativeActor = actorReference.Get();
-            if (!visitor(visitorContext,
-                MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(
-                    const_cast<::AActor*>(nativeActor))))
-                return false;
-        }
-        return true;
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::EnumerateLevelActors(
+            level, visitor, visitorContext);
     }
 
     /** Visits AActor::GetComponents() in the native TSet iteration order. */
@@ -643,16 +609,8 @@ namespace MiniMapTerrainSource::Host
         MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::ComponentVisitor visitor,
         void* visitorContext)
     {
-        const auto* nativeActor = static_cast<const ::AActor*>(actor.GetOpaque());
-        if (!nativeActor || !visitor)
-            return false;
-        for (::UActorComponent* nativeComponent : const_cast<::AActor*>(nativeActor)->GetComponents())
-        {
-            if (!visitor(visitorContext,
-                MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(nativeComponent)))
-                return false;
-        }
-        return true;
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::EnumerateActorComponents(
+            actor, visitor, visitorContext);
     }
 
     /** Preserves the original 0x40 object-flag operation. */
@@ -752,9 +710,7 @@ namespace MiniMapTerrainSource::Host
     void StarRuptureTerrainNativeBindings::SetStreamingSourceIncludeBehavior(void*,
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source)
     {
-        auto* sdkSource = static_cast<SDK::UWorldPartitionStreamingSourceComponent*>(
-            StarRuptureTerrainHandleAdapter::ToSdk(source));
-        sdkSource->TargetBehavior = SDK::EStreamingSourceTargetBehavior::Include;
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::SetStreamingSourceIncludeBehavior(source);
     }
 
     /** Replaces native target grids in the supplied order using Unreal FName construction and TArray allocation. */
@@ -763,14 +719,8 @@ namespace MiniMapTerrainSource::Host
         const MiniMapLib::Services::Map::Terrain::Native::NativeNameIdentity* targetGrids,
         std::size_t targetGridCount)
     {
-        auto* nativeSource = static_cast<::UWorldPartitionStreamingSourceComponent*>(source.GetOpaque());
-        nativeSource->TargetGrids.Reset();
-        for (std::size_t index = 0; index < targetGridCount; ++index)
-        {
-            const auto& grid = targetGrids[index];
-            nativeSource->TargetGrids.Add(::FName::CreateFromDisplayId(
-                ::FNameEntryId::FromUnstableInt(grid.ComparisonIndex), grid.Number));
-        }
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::ReplaceStreamingSourceTargetGrids(
+            source, targetGrids, targetGridCount);
     }
 
     /** Resets native shapes and appends one default-constructed shape with the supplied portable settings. */
@@ -778,28 +728,22 @@ namespace MiniMapTerrainSource::Host
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source,
         bool useGridLoadingRange, float radius)
     {
-        auto* nativeSource = static_cast<::UWorldPartitionStreamingSourceComponent*>(source.GetOpaque());
-        nativeSource->Shapes.Reset();
-        ::FStreamingSourceShape shape;
-        shape.bUseGridLoadingRange = useGridLoadingRange;
-        shape.Radius = radius;
-        nativeSource->Shapes.Add(shape);
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::ReplaceStreamingSourceShape(
+            source, useGridLoadingRange, radius);
     }
 
     /** Invokes the existing SDK streaming-source enable method. */
     void StarRuptureTerrainNativeBindings::EnableStreamingSource(void*,
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source)
     {
-        static_cast<SDK::UWorldPartitionStreamingSourceComponent*>(
-            StarRuptureTerrainHandleAdapter::ToSdk(source))->EnableStreamingSource();
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::EnableStreamingSource(source);
     }
 
     /** Reads the existing SDK streaming-source enabled observation. */
     bool StarRuptureTerrainNativeBindings::IsStreamingSourceEnabled(void*,
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase source)
     {
-        return static_cast<SDK::UWorldPartitionStreamingSourceComponent*>(
-            StarRuptureTerrainHandleAdapter::ToSdk(source))->IsStreamingSourceEnabled();
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::IsStreamingSourceEnabled(source);
     }
 
     /** Reads native completion for the retained streaming-source component. */
@@ -826,110 +770,12 @@ namespace MiniMapTerrainSource::Host
             !admission.querySourceDestructor || !admission.createStreamingContext ||
             !admission.runtimeCellDataOffset || !admission.isHLODEnabled || !admission.effectiveCellState)
             return false;
-        alignas(::FWorldPartitionStreamingContext)
-            std::byte contextStorage[sizeof(::FWorldPartitionStreamingContext)]{};
-        using CreateContext = ::FWorldPartitionStreamingContext*(__fastcall*)(
-            ::FWorldPartitionStreamingContext*, const ::UWorld*);
-        const auto createContext = reinterpret_cast<CreateContext>(admission.createStreamingContext);
-        const auto* streamingContext = createContext(
-            reinterpret_cast<::FWorldPartitionStreamingContext*>(contextStorage),
-            static_cast<const ::UWorld*>(world.GetOpaque()));
-        if (!streamingContext || !streamingContext->IsValid())
-            return false;
-        return BuildAndRunRuntimeCellQuery(context, streamingPolicy, query, streamingContext,
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::QueryRuntimeCellCandidates(
+            reinterpret_cast<void*>(admission.worldPartitionQuery),
+            reinterpret_cast<void*>(admission.querySourceConstructor),
+            reinterpret_cast<void*>(admission.querySourceDestructor),
+            reinterpret_cast<void*>(admission.createStreamingContext), world, streamingPolicy, query,
             visitor, visitorContext, candidateCount);
-    }
-
-    /** Owns the query-source constructor/destructor pair around native configuration and hash enumeration. */
-    bool StarRuptureTerrainNativeBindings::BuildAndRunRuntimeCellQuery(void* context,
-        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase streamingPolicy,
-        const MiniMapLib::Services::Map::Terrain::Native::RuntimeCellQueryDescription& query,
-        const void* streamingContext,
-        MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::RuntimeCellCandidateVisitor visitor,
-        void* visitorContext, std::size_t& candidateCount)
-    {
-        const auto* nativeApi = static_cast<const MiniMapNative::NativeApi*>(context);
-        const auto& admission = nativeApi->captureAdmission;
-        TArray<::FWorldPartitionStreamingQuerySource> querySources;
-        const int32 querySourceIndex = querySources.AddUninitialized(1);
-        auto* querySource = &querySources[querySourceIndex];
-        using QuerySourceConstructor = void*(void*);
-        using QuerySourceDestructor = void(void*);
-        const auto constructQuerySource =
-            reinterpret_cast<QuerySourceConstructor*>(admission.querySourceConstructor);
-        const auto destroyQuerySource =
-            reinterpret_cast<QuerySourceDestructor*>(admission.querySourceDestructor);
-        void* constructedQuerySource = constructQuerySource(querySource);
-        ON_SCOPE_EXIT
-        {
-            destroyQuerySource(querySource);
-            querySources.SetNumUnsafeInternal(0);
-        };
-        if (constructedQuerySource != querySource)
-        {
-            return false;
-        }
-        ConfigureRuntimeCellQuerySource(querySource, query);
-        const auto* nativeStreamingContext =
-            static_cast<const ::FWorldPartitionStreamingContext*>(streamingContext);
-        return RunRuntimeCellQuery(context, streamingPolicy, &querySources,
-            const_cast<::FWorldPartitionStreamingContext*>(nativeStreamingContext),
-            visitor, visitorContext, candidateCount);
-    }
-
-    /** Configures the native query source without applying candidate eligibility or selection policy. */
-    void StarRuptureTerrainNativeBindings::ConfigureRuntimeCellQuerySource(void* querySource,
-        const MiniMapLib::Services::Map::Terrain::Native::RuntimeCellQueryDescription& query)
-    {
-        auto& nativeQuery = *static_cast<::FWorldPartitionStreamingQuerySource*>(querySource);
-        nativeQuery.Location = FVector(query.SourcePosition[0], query.SourcePosition[1], query.SourcePosition[2]);
-        nativeQuery.Radius = query.Radius;
-        nativeQuery.bUseGridLoadingRange = false;
-        nativeQuery.bDataLayersOnly = false;
-        nativeQuery.bSpatialQuery = true;
-        nativeQuery.TargetBehavior = ::EStreamingSourceTargetBehavior::Include;
-        for (std::size_t index = 0; index < query.TargetGridCount; ++index)
-        {
-            const auto& grid = query.TargetGrids[index];
-            nativeQuery.TargetGrids.Add(::FName::CreateFromDisplayId(
-                ::FNameEntryId::FromUnstableInt(grid.ComparisonIndex), grid.Number));
-        }
-        for (std::size_t index = 0; index < query.DataLayerCount; ++index)
-        {
-            const auto& layer = query.DataLayers[index];
-            nativeQuery.DataLayers.Add(::FName::CreateFromDisplayId(
-                ::FNameEntryId::FromUnstableInt(layer.ComparisonIndex), layer.Number));
-        }
-        ::FStreamingSourceShape shape;
-        shape.bUseGridLoadingRange = false;
-        shape.Radius = query.Radius;
-        nativeQuery.Shapes.Add(shape);
-    }
-
-    /** Calls the matched policy query and visits its native result array before that array is destroyed. */
-    bool StarRuptureTerrainNativeBindings::RunRuntimeCellQuery(void* context,
-        MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase streamingPolicy,
-        void* querySource, void* streamingContext,
-        MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::RuntimeCellCandidateVisitor visitor,
-        void* visitorContext, std::size_t& candidateCount)
-    {
-        const auto* nativeApi = static_cast<const MiniMapNative::NativeApi*>(context);
-        using Query = bool(__fastcall*)(const ::UWorldPartitionStreamingPolicy*,
-            const TArray<::FWorldPartitionStreamingQuerySource>&, TArray<const ::IWorldPartitionCell*>&);
-        const auto queryFunction = reinterpret_cast<Query>(nativeApi->captureAdmission.worldPartitionQuery);
-        TArray<const ::IWorldPartitionCell*> candidates;
-        if (!queryFunction(static_cast<const ::UWorldPartitionStreamingPolicy*>(streamingPolicy.GetOpaque()),
-                *static_cast<const TArray<::FWorldPartitionStreamingQuerySource>*>(querySource), candidates))
-            return false;
-        candidateCount = static_cast<std::size_t>(candidates.Num());
-        for (const ::IWorldPartitionCell* candidate : candidates)
-        {
-            if (!candidate || !visitor(visitorContext,
-                    MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(
-                        const_cast<::IWorldPartitionCell*>(candidate)), streamingContext))
-                return false;
-        }
-        return true;
     }
 
     /** Reads effective state through the existing native function signature and translates only its enum value. */
@@ -965,9 +811,7 @@ namespace MiniMapTerrainSource::Host
     bool StarRuptureTerrainNativeBindings::IsRuntimeCellHlod(void*,
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase cell)
     {
-        const auto* interfaceCell = static_cast<const ::IWorldPartitionCell*>(cell.GetOpaque());
-        const auto* nativeCell = static_cast<const ::UWorldPartitionRuntimeCell*>(interfaceCell);
-        return nativeCell->GetIsHLOD();
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::IsRuntimeCellHlod(cell);
     }
 
     /** Copies actual runtime-cell streaming bounds while keeping the fingerprinted field displacement host-side. */
@@ -975,23 +819,10 @@ namespace MiniMapTerrainSource::Host
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase cell,
         MiniMapLib::Services::Map::Terrain::Native::RuntimeCellBounds& bounds)
     {
-        bounds = {};
         const auto* nativeApi = static_cast<const MiniMapNative::NativeApi*>(context);
         const auto offset = nativeApi->captureAdmission.runtimeCellDataOffset;
-        if (!offset || !cell)
-            return false;
-        const auto* interfaceCell = static_cast<const ::IWorldPartitionCell*>(cell.GetOpaque());
-        const auto* nativeCell = static_cast<const ::UWorldPartitionRuntimeCell*>(interfaceCell);
-        const auto* dataField = reinterpret_cast<const TObjectPtr<::UWorldPartitionRuntimeCellData>*>(
-            reinterpret_cast<const std::byte*>(nativeCell) + offset);
-        const auto* cellData = dataField->Get();
-        if (!cellData)
-            return false;
-        const ::FBox nativeBounds = cellData->GetStreamingBounds();
-        bounds.Valid = nativeBounds.IsValid != 0;
-        bounds.Minimum = {nativeBounds.Min.X, nativeBounds.Min.Y, nativeBounds.Min.Z};
-        bounds.Maximum = {nativeBounds.Max.X, nativeBounds.Max.Y, nativeBounds.Max.Z};
-        return true;
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::ReadRuntimeCellBounds(
+            offset, cell, bounds);
     }
 
     /** Visits native fields in the exact class and linked-property order used by the original reflection walk. */
@@ -1000,55 +831,16 @@ namespace MiniMapTerrainSource::Host
         MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::RuntimeCellFieldVisitor visitor,
         void* visitorContext)
     {
-        if (!cell || !visitor)
-            return false;
-        const auto* interfaceCell = static_cast<const ::IWorldPartitionCell*>(cell.GetOpaque());
-        const auto* nativeCell = static_cast<const ::UWorldPartitionRuntimeCell*>(interfaceCell);
-        for (const ::UStruct* currentType = nativeCell->GetClass(); currentType;
-            currentType = currentType->GetSuperStruct())
-        {
-            for (::FField* field = currentType->ChildProperties; field; field = field->Next)
-            {
-                const ::FName fieldName = field->NamePrivate;
-                const auto comparisonIndex = fieldName.GetComparisonIndex().ToUnstableInt();
-                const auto number = fieldName.GetNumber();
-                MiniMapLib::Services::Map::Terrain::Native::NativeNameIdentity name;
-                if (comparisonIndex <= static_cast<std::uint32_t>((std::numeric_limits<std::int32_t>::max)()) &&
-                    number >= 0)
-                    name = {static_cast<std::int32_t>(comparisonIndex), static_cast<std::uint32_t>(number)};
-                if (!visitor(visitorContext, name, field))
-                    return false;
-            }
-        }
-        return true;
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::EnumerateRuntimeCellFields(
+            cell, visitor, visitorContext);
     }
 
     /** Copies object-property layout and type identity facts without deciding whether the property is acceptable. */
     bool StarRuptureTerrainNativeBindings::ReadRuntimeCellPropertyFacts(void*, void* field,
         MiniMapLib::Services::Map::Terrain::Native::RuntimeCellPropertyFacts& facts)
     {
-        facts = {};
-        if (!field)
-            return false;
-        auto* objectProperty = ::CastField<::FObjectPropertyBase>(static_cast<::FField*>(field));
-        if (!objectProperty)
-            return true;
-        facts.IsObjectProperty = true;
-        facts.ArrayDimension = objectProperty->ArrayDim;
-        facts.ElementSize = static_cast<std::size_t>(objectProperty->GetElementSize());
-        facts.Property = objectProperty;
-        if (!objectProperty->PropertyClass)
-            return true;
-        facts.PropertyClass = MiniMapLib::Services::Map::Terrain::Native::ClassHandle::FromOpaque(
-            objectProperty->PropertyClass);
-        const ::FName propertyClassName = objectProperty->PropertyClass->GetFName();
-        const auto comparisonIndex = propertyClassName.GetComparisonIndex().ToUnstableInt();
-        const auto number = propertyClassName.GetNumber();
-        if (comparisonIndex <= static_cast<std::uint32_t>((std::numeric_limits<std::int32_t>::max)()) &&
-            number >= 0)
-            facts.PropertyClassName = {static_cast<std::int32_t>(comparisonIndex),
-                static_cast<std::uint32_t>(number)};
-        return true;
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::ReadRuntimeCellPropertyFacts(
+            field, facts);
     }
 
     /** Reads one property value after MiniMapLib has accepted its reflected property facts. */
@@ -1056,11 +848,8 @@ namespace MiniMapTerrainSource::Host
         StarRuptureTerrainNativeBindings::GetRuntimeCellPropertyObject(void*,
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase cell, void* property)
     {
-        const auto* interfaceCell = static_cast<const ::IWorldPartitionCell*>(cell.GetOpaque());
-        const auto* nativeCell = static_cast<const ::UWorldPartitionRuntimeCell*>(interfaceCell);
-        const auto* objectProperty = static_cast<const ::FObjectPropertyBase*>(property);
-        return MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(
-            objectProperty->GetObjectPropertyValue_InContainer(nativeCell));
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::GetRuntimeCellPropertyObject(
+            cell, property);
     }
 
     /** Copies the native cell interface package identity without string conversion. */
@@ -1068,14 +857,7 @@ namespace MiniMapTerrainSource::Host
         StarRuptureTerrainNativeBindings::GetRuntimeCellPackageName(void*,
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase cell)
     {
-        const auto* nativeCell = static_cast<const ::IWorldPartitionCell*>(cell.GetOpaque());
-        const ::FName packageName = nativeCell->GetLevelPackageName();
-        const auto comparisonIndex = packageName.GetComparisonIndex().ToUnstableInt();
-        const auto number = packageName.GetNumber();
-        if (comparisonIndex > static_cast<std::uint32_t>((std::numeric_limits<std::int32_t>::max)()) ||
-            number < 0)
-            return {};
-        return {static_cast<std::int32_t>(comparisonIndex), static_cast<std::uint32_t>(number)};
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::GetRuntimeCellPackageName(cell);
     }
 
     /** Checks the original required NativeApi construction, retention and registration operations. */
@@ -1118,24 +900,21 @@ namespace MiniMapTerrainSource::Host
     bool StarRuptureTerrainNativeBindings::IsAtmosphericSun(void*,
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase light)
     {
-        const auto* nativeLight =
-            static_cast<const SDK::UDirectionalLightComponent*>(light.GetOpaque());
-        return nativeLight && nativeLight->bAtmosphereSunLight &&
-            nativeLight->AtmosphereSunLightIndex == 0;
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::IsAtmosphericSun(light);
     }
 
     /** Reads the generated SDK directional-light intensity property. */
     float StarRuptureTerrainNativeBindings::GetDirectionalLightIntensity(void*,
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase light)
     {
-        return static_cast<SDK::UDirectionalLightComponent*>(light.GetOpaque())->Intensity;
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::GetDirectionalLightIntensity(light);
     }
 
     /** Reads the generated SDK directional-light visibility property. */
     bool StarRuptureTerrainNativeBindings::IsDirectionalLightVisible(void*,
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase light)
     {
-        return static_cast<SDK::UDirectionalLightComponent*>(light.GetOpaque())->bVisible;
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::IsDirectionalLightVisible(light);
     }
 
     /** Calls the generated SDK visibility setter with the supplied propagation argument. */
@@ -1382,25 +1161,25 @@ namespace MiniMapTerrainSource::Host
     /** Constructs native-sized fence storage using the host's resolved Unreal constructor. */
     void StarRuptureTerrainNativeBindings::ConstructPrivateWorldFence(void* context, void* storage)
     {
-        static_assert(sizeof(::FRenderCommandFence) == 8 && alignof(::FRenderCommandFence) == 8);
-        static_assert(sizeof(::FRenderCommandFence) <= 32);
-        static_assert(alignof(::FRenderCommandFence) <= alignof(std::max_align_t));
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        api->texture.renderFenceConstruct(storage);
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::ConstructRenderFence(
+            reinterpret_cast<void*>(api->texture.renderFenceConstruct), storage);
     }
 
     /** Destroys one completed native fence through the matching resolved Unreal destructor. */
     void StarRuptureTerrainNativeBindings::DestroyPrivateWorldFence(void* context, void* storage)
     {
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        api->texture.renderFenceDestroy(storage);
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::DestroyRenderFence(
+            reinterpret_cast<void*>(api->texture.renderFenceDestroy), storage);
     }
 
     /** Begins native cleanup retirement at the verified RHI-thread synchronization depth. */
     void StarRuptureTerrainNativeBindings::BeginPrivateWorldFence(void* context, void* storage)
     {
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        api->texture.renderFenceBegin(storage,
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::BeginRenderFence(
+            reinterpret_cast<void*>(api->texture.renderFenceBegin), storage,
             static_cast<std::int32_t>(::FRenderCommandFence::ESyncDepth::RHIThread));
     }
 
@@ -1408,7 +1187,8 @@ namespace MiniMapTerrainSource::Host
     bool StarRuptureTerrainNativeBindings::PollPrivateWorldFence(void* context, const void* storage)
     {
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        return api->texture.renderFencePoll(storage);
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::PollRenderFence(
+            reinterpret_cast<void*>(api->texture.renderFencePoll), storage);
     }
 
     /** Uses the existing explicit-shutdown wait binding with its original flush argument. */
@@ -1416,7 +1196,8 @@ namespace MiniMapTerrainSource::Host
         void* context, const void* storage, bool flush)
     {
         const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
-        api->captureAdmission.waitRenderFence(storage, flush);
+        MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::WaitRenderFence(
+            reinterpret_cast<void*>(api->captureAdmission.waitRenderFence), storage, flush);
     }
 
     /** Returns the current NativeApi used by the original world initialization sequence. */
@@ -1540,12 +1321,11 @@ namespace MiniMapTerrainSource::Host
         return MiniMapBuildingMapNative::RHITextureAcquisition::GetRenderTargetResourceOnGameThread(renderTarget);
     }
 
-    /** Reads the immediate outer of a borrowed SDK UObject. */
+    /** Reads the immediate outer of a borrowed Unreal object. */
     MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase StarRuptureTerrainNativeBindings::GetOuter(
         void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase object)
     {
-        const auto* sdkObject = StarRuptureTerrainHandleAdapter::ToSdk(object);
-        return StarRuptureTerrainHandleAdapter::ToHandle(sdkObject->Outer);
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::GetOuter(object);
     }
 
     /** Checks the generated network-driver field used by the private-world admission guard. */
@@ -1577,9 +1357,7 @@ namespace MiniMapTerrainSource::Host
         StarRuptureTerrainNativeBindings::GetPersistentLevel(
             void*, MiniMapLib::Services::Map::Terrain::Native::WorldHandle world)
     {
-        const auto* sdkWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
-        return StarRuptureTerrainHandleAdapter::ToHandle(
-            static_cast<SDK::UObject*>(sdkWorld->PersistentLevel));
+        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::GetPersistentLevel(world);
     }
 
     /** Reads a level's existing WorldSettings field without retaining it. */
@@ -1588,8 +1366,7 @@ namespace MiniMapTerrainSource::Host
             void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase level)
     {
         auto* sdkLevel = static_cast<SDK::ULevel*>(StarRuptureTerrainHandleAdapter::ToSdk(level));
-        return StarRuptureTerrainHandleAdapter::ToHandle(
-            static_cast<SDK::UObject*>(sdkLevel->WorldSettings));
+        return StarRuptureTerrainHandleAdapter::ToHandle(static_cast<SDK::UObject*>(sdkLevel->WorldSettings));
     }
 
     /** Reads the world partition pointer already exposed by generated world settings. */
@@ -1597,7 +1374,8 @@ namespace MiniMapTerrainSource::Host
         StarRuptureTerrainNativeBindings::GetWorldPartition(
             void*, MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase settings)
     {
-        auto* sdkSettings = static_cast<SDK::AWorldSettings*>(StarRuptureTerrainHandleAdapter::ToSdk(settings));
+        auto* sdkSettings = static_cast<SDK::AWorldSettings*>(
+            StarRuptureTerrainHandleAdapter::ToSdk(settings));
         return StarRuptureTerrainHandleAdapter::ToHandle(sdkSettings->WorldPartition);
     }
 
@@ -1636,13 +1414,19 @@ namespace MiniMapTerrainSource::Host
     {
         const auto* sdkWorld = StarRuptureTerrainHandleAdapter::ToSdk(world);
         if (!sdkWorld || !visitor)
+        {
             return false;
+        }
+
         for (auto* level : sdkWorld->Levels)
         {
             if (!visitor(visitorContext,
                     MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase::FromOpaque(level)))
+            {
                 return false;
+            }
         }
+
         return true;
     }
 

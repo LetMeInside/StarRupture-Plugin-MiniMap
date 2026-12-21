@@ -533,22 +533,6 @@ namespace MiniMapTerrainSource::Host
         /** Formats SDK light shadow, channel, and atmosphere properties. */
         static void AppendDirectionalDiagnosticShadowProperties(std::string& detail,
             MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase component);
-        /** Configures one native query source from the shared query description. */
-        static void ConfigureRuntimeCellQuerySource(void* querySource,
-            const MiniMapLib::Services::Map::Terrain::Native::RuntimeCellQueryDescription& query);
-        /** Constructs/configures native query storage before invoking the prepared-query operation. */
-        static bool BuildAndRunRuntimeCellQuery(void* context,
-            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase streamingPolicy,
-            const MiniMapLib::Services::Map::Terrain::Native::RuntimeCellQueryDescription& query,
-            const void* streamingContext,
-            MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::RuntimeCellCandidateVisitor visitor,
-            void* visitorContext, std::size_t& candidateCount);
-        /** Executes a prepared native query and synchronously visits its borrowed cells. */
-        static bool RunRuntimeCellQuery(void* context,
-            MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase streamingPolicy,
-            void* querySource, void* streamingContext,
-            MiniMapLib::Services::Map::Terrain::Native::PrivateWorldAccess::RuntimeCellCandidateVisitor visitor,
-            void* visitorContext, std::size_t& candidateCount);
     };
 }
 #endif
