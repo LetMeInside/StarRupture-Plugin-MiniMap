@@ -900,7 +900,8 @@ namespace MiniMapTerrainSource::Host
     bool StarRuptureTerrainNativeBindings::IsAtmosphericSun(void*,
         MiniMapLib::Services::Map::Terrain::Native::ObjectHandleBase light)
     {
-        return MiniMapLib::Services::Map::Native::UnrealPrivateWorldAdapter::IsAtmosphericSun(light);
+        const auto* nativeLight = static_cast<const SDK::UDirectionalLightComponent*>(light.GetOpaque());
+        return nativeLight && nativeLight->bAtmosphereSunLight && nativeLight->AtmosphereSunLightIndex == 0;
     }
 
     /** Reads the generated SDK directional-light intensity property. */
