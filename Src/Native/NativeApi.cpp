@@ -5,7 +5,6 @@
 #include "DefinitionAcquisitionCore.h"
 #include "Fingerprints.h"
 #include "plugin_helpers.h"
-#include <MiniMapLib/Services/Map/Native/UnrealTextureReferenceAdapter.h>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -644,18 +643,6 @@ namespace MiniMapNative
         rendererBindings.rendererWideNameConstruct = addresses.rendererWideNameConstruct;
         rendererBindings.rendererAbi = addresses.rendererAbi;
         rendererBindings.memoryMalloc = g_nativeApi.asset.memoryMalloc;
-        rendererBindings.getRenderTargetBase =
-            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::GetRenderTargetBase;
-        rendererBindings.constructTextureReference =
-            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::ConstructTextureReference;
-        rendererBindings.destroyTextureReference =
-            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::DestroyTextureReference;
-        rendererBindings.isTextureReferenceValid =
-            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::IsTextureReferenceValid;
-        rendererBindings.getTextureReferenceDescription =
-            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::GetTextureReferenceDescription;
-        rendererBindings.getTextureReferencePointer =
-            &MiniMapLib::Services::Map::Native::UnrealTextureReferenceAdapter::GetTextureReferencePointer;
         if (!MiniMapLib::Native::NativeOrthographicRenderer::Initialize(rendererBindings, &rendererFailureReason))
         {
             if (failureReason) *failureReason = rendererFailureReason
