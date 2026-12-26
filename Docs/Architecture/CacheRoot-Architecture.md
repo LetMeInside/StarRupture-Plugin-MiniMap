@@ -1,6 +1,6 @@
 # MiniMap cache lifecycle
 
-The plugin supplies the executable path and the cache root under its module directory (`MiniMap/Cache`). Its clear callback invokes both service owners and combines their results. [plugin.cpp](../../Src/plugin.cpp) · [CacheRoot compatibility and metadata](https://github.com/LetMeInside/MiniMapLib/blob/develop/Docs/Architecture/CacheRoot-Architecture.md)
+The plugin supplies the executable path and the cache root under its module directory (`MiniMap/Cache`). MiniMapLib derives its Terrain and Buildings cache subtrees and performs invalidation and exit clearing through Library-owned orchestration. The consumer retains only startup policy and quiescence responsibility. [plugin.cpp](../../Src/plugin.cpp) · [CacheRoot compatibility and metadata](https://github.com/LetMeInside/MiniMapLib/blob/develop/Docs/Architecture/CacheRoot-Architecture.md)
 
 ## Gameplay and application lifecycle
 

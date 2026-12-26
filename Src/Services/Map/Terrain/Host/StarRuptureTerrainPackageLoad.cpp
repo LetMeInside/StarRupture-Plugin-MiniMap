@@ -1,15 +1,87 @@
-// Instantiates the existing StarRupture package-load and callback-retirement implementation.
+// Supplies StarRupture native facts to the reusable external package carrier.
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "StarRuptureTerrainPackageLoad.h"
-#include "Services/Map/Terrain/Capture/PackageLoadOperation.h"
+#include "Native/NativeApi.h"
+#include <Services/Log.h>
+#include <Unreal/PackageLoading/External/UnrealExternalPackageLoadRequest.h>
 
 namespace MiniMapTerrainSource::Host
 {
-    /** Creates one inert request carrier; the caller owns its lifetime through native retirement. */
+    /** Returns the logger selected by the existing StarRupture diagnostic architecture. */
+    MiniMapLib::Services::ILog* StarRuptureTerrainPackageLoad::GetDiagnosticLog(void*)
+    {
+        return MiniMap::Services::TryLog();
+    }
+
+    /** Configures stable native facts and creates one inert Library-owned request. */
     std::unique_ptr<MiniMapLib::Services::Map::Terrain::Native::IPackageLoadRequest>
         StarRuptureTerrainPackageLoad::Create()
     {
-        return std::make_unique<MiniMap::Adapters::Terrain::Capture::PackageLoadOperation>();
+        if (!ConfigureExternalPackageLoad(const_cast<MiniMapNative::NativeApi*>(MiniMapNative::Get())))
+        {
+            return nullptr;
+        }
+        return std::make_unique<
+            MiniMapLib::Services::Map::Terrain::Native::UnrealExternalPackageLoadRequest>();
+    }
+
+    /** Queries the existing typed player API without moving it into MiniMapLib. */
+    bool StarRuptureTerrainPackageLoad::IsGameThread(void* context)
+    {
+        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
+        return api && api->player.isGameThread && api->player.isGameThread();
+    }
+
+    /** Queries the existing typed world API before touching the native preload map. */
+    bool StarRuptureTerrainPackageLoad::IsGarbageCollectingAndLocking(void* context)
+    {
+        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
+        return api && api->world.isGarbageCollectingAndLocking &&
+            api->world.isGarbageCollectingAndLocking();
+    }
+
+    /** Preserves package-scoped world discovery from the host capture-admission API. */
+    void* StarRuptureTerrainPackageLoad::FindWorldInPackage(void* context, void* package)
+    {
+        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
+        return api->captureAdmission.findWorldInPackage(
+            static_cast<SDK::UPackage*>(package));
+    }
+
+    /** Retains the exact returned object through the existing NativeApi ownership function. */
+    void StarRuptureTerrainPackageLoad::RetainObject(void* context, void* object)
+    {
+        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
+        api->asset.retainObject(static_cast<SDK::UObject*>(object));
+    }
+
+    /** Releases the exact retained object through its existing NativeApi function. */
+    void StarRuptureTerrainPackageLoad::ReleaseObject(void* context, void* object)
+    {
+        const auto* api = static_cast<const MiniMapNative::NativeApi*>(context);
+        api->asset.releaseObject(static_cast<SDK::UObject*>(object));
+    }
+
+    /** Installs immutable ABI facts once and rejects any later replacement. */
+    bool StarRuptureTerrainPackageLoad::ConfigureExternalPackageLoad(void* context)
+    {
+        auto* api = static_cast<MiniMapNative::NativeApi*>(context);
+        if (!api || !api->player.isGameThread || !api->world.isGarbageCollectingAndLocking ||
+            !api->captureAdmission.findWorldInPackage || !api->asset.retainObject || !api->asset.releaseObject)
+        {
+            return false;
+        }
+
+        MiniMapLib::Services::Map::Terrain::Native::ExternalPackageLoadHostAccess host{};
+        host.Context = api;
+        host.IsGameThread = &IsGameThread;
+        host.IsGarbageCollectingAndLocking = &IsGarbageCollectingAndLocking;
+        host.FindWorld = &FindWorldInPackage;
+        host.Retain = &RetainObject;
+        host.Release = &ReleaseObject;
+        host.GetDiagnosticLog = &GetDiagnosticLog;
+        return MiniMapLib::Services::Map::Terrain::Native::UnrealExternalPackageLoadRequest::Configure(
+            api->packageLoad, host);
     }
 }
 #endif

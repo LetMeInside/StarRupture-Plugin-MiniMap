@@ -22,7 +22,7 @@
 #include <SDK/CoreUObject_classes.hpp>
 #include <SDK/CoreUObject_structs.hpp>
 #include <SDK/MassEntity_structs.hpp>
-#include <MiniMapLib/Services/Map/Native/ReadbackUEConfiguration.h>
+#include <Unreal/Compatibility/ReadbackUEConfiguration.h>
 #include <MassExecutionContext.h>
 #include <MassArchetypeTypes.h>
 #include <algorithm>

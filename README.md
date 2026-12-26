@@ -137,3 +137,7 @@ When reporting a problem, please include:
 - Relevant Mod Loader log output, if available.
 
 For marker problems, also mention whether the corresponding marker is visible and enabled on the normal in-game map.
+
+## Discord Community
+
+Join the [MiniMapLib & Mods Discord community](https://discord.gg/ah4ezwnW97) for technical support, development discussions, feature suggestions and project announcements. Use [GitHub Issues](https://github.com/LetMeInside/StarRupture-Plugin-MiniMap/issues) for confirmed development issues.

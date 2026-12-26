@@ -1,6 +1,6 @@
 // Bridges the SDK-resolved partition entry to genuine Unreal TFunctionRef without generated SDK definitions.
 #if defined(MODLOADER_CLIENT_BUILD)
-#include <MiniMapLib/Services/Map/Native/ReadbackUEConfiguration.h>
+#include <Unreal/Compatibility/ReadbackUEConfiguration.h>
 #include "Native/NativeApi.h"
 #include "StarRuptureTerrainNativeBindings.h"
 #include "StarRuptureTerrainHandleAdapter.h"

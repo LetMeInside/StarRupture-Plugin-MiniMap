@@ -1,16 +1,12 @@
-// Declares the StarRupture adapter for engine-specific GPU readback operations.
+// Declares the StarRupture adapter for engine-specific GPU readback facts.
 #pragma once
 
 #if defined(MODLOADER_CLIENT_BUILD)
 #include <MiniMapLib/Services/Map/Native/NativeGpuReadbackBindings.h>
 
-#include <cstddef>
-#include <cstdint>
-#include <memory>
-
 namespace MiniMapNative::Host
 {
-    /** Supplies native GPU readback primitives without depending on map capture subsystems. */
+    /** Supplies qualified native facts and host GPU initialization to the reusable readback producer. */
     class StarRuptureNativeGpuReadbackBindings final
     {
     public:
@@ -18,40 +14,15 @@ namespace MiniMapNative::Host
         static MiniMapLib::Services::Map::Native::NativeGpuReadbackBindings Create(void* context);
 
     private:
-        /** Checks only the NativeApi operations used by native GPU readback. */
+        /** Checks the admitted GPU functions and published NativeApi identity. */
         static bool IsReadbackAvailable(void* context);
-        /** Initializes Unreal's explicit GPU count before constructing readback objects. */
+
+        /** Preserves the host explicit GPU count initialization policy. */
         static bool InitializeNativeCapture(void* context);
-        /** Forwards allocation to MiniMapLib with the admitted engine allocator. */
-        static void* Allocate(void* context, std::size_t size, std::uint32_t alignment);
-        /** Forwards storage release to MiniMapLib with its paired allocator. */
-        static void Free(void* context, void* allocation);
-        /** Forwards native construction with the admitted constructor. */
-        static void* ConstructReadback(void* context, void* storage);
-        /** Forwards native destruction with the admitted destructor. */
-        static void DestroyReadback(void* context, void* readback);
-        /** Forwards a transition request with the admitted native transition function. */
-        static void TransitionTexture(void* context, void* commandList, void* texture,
-            MiniMapLib::Services::Map::Native::GpuReadbackTransition transition);
-        /** Forwards the readback copy request with its admitted native function. */
-        static void CopyReadback(void* context, void* readback, void* commandList,
-            void* texture, std::int32_t sourceX, std::int32_t sourceY,
-            std::int32_t sourceZ, std::uint32_t mipIndex, std::int32_t width,
-            std::int32_t height, std::int32_t depth);
-        /** Forwards the flush with its admitted native function and arguments. */
-        static bool FlushImmediate(void* context, void* commandList,
-            std::int32_t flushArgument, std::int32_t submitFlagsArgument);
-        /** Forwards mapping with the admitted native lock function. */
-        static void* LockReadback(void* context, void* readback,
-            std::int32_t& pitchPixels, std::int32_t* bufferHeight);
-        /** Forwards unmapping with the admitted native unlock function. */
-        static void UnlockReadback(void* context, void* readback);
-        /** Forwards command submission facts to the shared typed adapter. */
-        static void SubmitRenderCommand(void* context, const wchar_t* name,
-            std::uint32_t& commandSpec, std::shared_ptr<void> owner,
-            MiniMapLib::Services::Map::Native::NativeGpuReadbackBindings::RenderCommand command);
-        /** Applies the host's existing explicit GPU count initialization policy. */
+
+        /** Validates and initializes Unreal's explicit GPU count once. */
         static bool InitializeGpuCount(void* context);
+
     };
 }
 #endif

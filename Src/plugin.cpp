@@ -321,18 +321,6 @@ static bool InstallCommonUIHooks()
 #include <cstdint>
 #endif
 
-#ifdef MODLOADER_CLIENT_BUILD
-static bool ClearPersistentCaches()
-{
-    const auto result = g_library.ClearOwnedCaches();
-    if (!result.Succeeded())
-        LOG_ERROR("MiniMap: persistent cache clearing failed (terrain=%d, buildings=%d)",
-            result.TerrainCleared, result.BuildingsCleared);
-    return result.Succeeded();
-}
-
-#endif
-
 // Preserve the centralized mandatory resolution chain through a borrowed service.
 void MiniMap::Adapters::AlienX::ResolveNativeDependencies(
     MiniMap::Services::IRequiredScanner& scanner)
@@ -974,7 +962,7 @@ void CacheOwnerShutdown::ClearOwnerCaches(bool clearRequested,
     bool clearAttempted = false;
     const bool clearSucceeded = g_library.ClearCachesOnExit(
         clearRequested && cacheWasAdmitted,
-        true, &ClearPersistentCaches, clearAttempted);
+        true, clearAttempted);
     if (clearAttempted && clearSucceeded)
     {
         LOG_INFO("MiniMap: exit persistent caches cleared after service-owned IO shutdown");
@@ -1388,13 +1376,6 @@ namespace MiniMap
             return false;
         }
         const std::filesystem::path cacheRoot = pluginDirectory / L"MiniMap" / L"Cache";
-        const ::MiniMapLib::Services::Map::Terrain::TerrainService::CacheConfiguration terrainCacheConfiguration{
-            cacheRoot / L"Terrain"};
-        if (!g_terrainService.ConfigureTerrainCache(terrainCacheConfiguration))
-        {
-            LOG_ERROR("MiniMap: terrain cache configuration could not be associated");
-            return false;
-        }
         MiniMapTerrainSource::NativeTerrainPresentation::BindService(g_terrainService);
 
         // These approved settings use native centimeters and the established direct-index policy table.
@@ -1496,7 +1477,7 @@ namespace MiniMap
         std::filesystem::path executablePath;
         MiniMap::PluginPaths::PluginPaths::GetExecutablePath(executablePath, &cacheFailure);
         if (!g_library.InitializeCaches(cacheRoot, executablePath,
-                MiniMapConfig::ClearCache(), &ClearPersistentCaches, cacheFailure))
+                MiniMapConfig::ClearCache(), cacheFailure))
         {
             LOG_ERROR("MiniMap: persistent cache initialization failed: %s",
                 cacheFailure ? cacheFailure : "cache root unavailable");

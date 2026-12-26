@@ -1,6 +1,6 @@
 // Defines the validated Unreal runtime symbols used by the client native integration.
 #if defined(MODLOADER_CLIENT_BUILD)
-#include <MiniMapLib/Services/Map/Native/ReadbackUEConfiguration.h>
+#include <Unreal/Compatibility/ReadbackUEConfiguration.h>
 #define RHI_API
 #define RENDERCORE_API
 #define WITH_MGPU 1

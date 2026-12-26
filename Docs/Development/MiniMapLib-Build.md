@@ -11,7 +11,7 @@ MiniMapLib's canonical solution provides one archive per configuration:
 
 Client Debug and Client Debug Experimental consume the Debug archive. Client Release consumes the Release archive. The generic and Server MiniMap configurations do not link MiniMapLib. There are no game-specific or Unreal-specific canonical archive variants.
 
-`MiniMapLibRoot` identifies the MiniMapLib solution directory containing `Src/MiniMapLib.vcxproj`. Set the property in the standard Visual Studio per-user property sheet when the library checkout is not in the repository's expected relative location. `MiniMapLibArchive` can override the selected archive path. The source include root is the `Src` directory.
+`MiniMapLibRoot` identifies the MiniMapLib solution directory containing `Src/MiniMapLib.vcxproj`. Set the property in the standard Visual Studio per-user property sheet when the library checkout is not in the repository's expected relative location. `MiniMapLibArchive` can override the selected archive path. Portable Library headers use the `Src` include root; consumer compiled adapter headers use the `Adapters` include root. The shared Unreal adapter targets register adapter translation units from `Adapters/Unreal` without adding them to `MiniMapLib.vcxproj`.
 
 ## Canonical toolchain contract
 

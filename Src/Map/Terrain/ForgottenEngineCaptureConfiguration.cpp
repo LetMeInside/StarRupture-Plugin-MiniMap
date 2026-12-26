@@ -198,6 +198,7 @@ namespace MiniMapTerrainSource
         definition.HeightPixels = kImageDimensionPixels;
         definition.OutputEncoding = MiniMapLib::Services::Map::Terrain::TerrainImage::Encoding::Rgba8;
         definition.SRgb = true;
+        definition.EnableNiagaraParticles = true;
         definition.OpaqueBackground = kOpaqueBackground;
         definition.Exposure.ExposureMode =
             MiniMapLib::Services::Map::Terrain::ITerrainDataProvider::CaptureDefinition::ExposureConfiguration::Mode::Manual;

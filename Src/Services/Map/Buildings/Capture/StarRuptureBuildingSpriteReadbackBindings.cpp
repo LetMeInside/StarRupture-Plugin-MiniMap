@@ -3,7 +3,7 @@
 #include "StarRuptureBuildingSpriteReadbackBindings.h"
 #include "StarRuptureBuildingSpriteRendererBindings.h"
 #include "Services/Map/Native/StarRuptureNativeGpuReadbackBindings.h"
-#include <MiniMapLib/Services/Map/Native/UnrealTextureReferenceAdapter.h>
+#include <Unreal/TextureReference/UnrealTextureReferenceAdapter.h>
 
 namespace MiniMapBuildingMapNative::Host
 {
