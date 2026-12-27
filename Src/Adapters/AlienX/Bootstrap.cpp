@@ -2217,14 +2217,6 @@ namespace
     }
 }
 
-namespace MiniMap::Services
-{
-    ILog& Logger() noexcept
-    {
-        return g_log;
-    }
-}
-
 namespace MiniMap::Adapters::AlienX
 {
     IPluginSelf* GetSelf() noexcept { return g_self; }
@@ -2260,6 +2252,16 @@ namespace MiniMap::Adapters::AlienX
             int(g_baseline.Captured && textures && g_baseline.ImGuiTextures &&
                 static_cast<const void*>(textures) == g_baseline.ImGuiTextures));
     }
+}
+
+namespace MiniMap::Services
+{
+#if !defined(MODLOADER_CLIENT_BUILD)
+    ILog& Logger() noexcept
+    {
+        return g_log;
+    }
+#endif
 }
 
 extern "C" __declspec(dllexport) PluginInfo* GetPluginInfo()

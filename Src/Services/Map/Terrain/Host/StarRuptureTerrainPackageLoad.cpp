@@ -74,7 +74,7 @@ namespace MiniMapTerrainSource::Host
         host.Retain = &RetainObject;
         host.Release = &ReleaseObject;
         return MiniMapLib::Services::Map::Terrain::Native::UnrealExternalPackageLoadRequest::Configure(
-            api->packageLoad, host, MiniMap::Services::Logger());
+            api->packageLoad, host);
     }
 }
 #endif

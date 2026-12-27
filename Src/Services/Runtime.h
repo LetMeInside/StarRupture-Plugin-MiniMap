@@ -25,7 +25,12 @@ namespace MiniMap::Services
 
     struct Runtime
     {
-        ILog& log;
+    private:
+#if defined(MODLOADER_CLIENT_BUILD)
+        MiniMapLib::Services::LoggerRegistration _loggerRegistration;
+#endif
+
+    public:
         // The selected adapter supplies configuration before core initialization.
         // Client services remain unbound until their migration stages.
         IConfiguration* const config;
@@ -43,13 +48,28 @@ namespace MiniMap::Services
         IViewport* const viewport;
         ITextures* const textures;
 
+#if defined(MODLOADER_CLIENT_BUILD)
+        /** Reports whether this Runtime owns the linked image's logger registration. */
+        bool HasLoggerRegistration() const noexcept
+        {
+            return _loggerRegistration.IsRegistered();
+        }
+#endif
+
         explicit Runtime(ILog& logService, IConfiguration* configuration = nullptr,
             const ClientServices* clientServices = nullptr, IInput* inputService = nullptr,
             IObjects* objectsService = nullptr, IRuntimeEvents* eventService = nullptr,
             INativeHooks* hookService = nullptr, IViewport* viewportService = nullptr,
             ITextures* textureService = nullptr) noexcept
-            : log(logService), config(configuration), client(clientServices), input(inputService), objects(objectsService),
-              events(eventService), hooks(hookService), viewport(viewportService), textures(textureService) {}
+            : config(configuration), client(clientServices), input(inputService), objects(objectsService),
+              events(eventService), hooks(hookService), viewport(viewportService), textures(textureService)
+        {
+#if defined(MODLOADER_CLIENT_BUILD)
+            _loggerRegistration.Acquire(logService);
+#else
+            static_cast<void>(logService);
+#endif
+        }
         Runtime(const Runtime&) = delete;
         Runtime& operator=(const Runtime&) = delete;
     };

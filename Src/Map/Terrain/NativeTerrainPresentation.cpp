@@ -370,7 +370,7 @@ namespace MiniMapTerrainSource
     void NativeTerrainPresentation::ProcessWithdrawals()
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapLib::TerrainProfile::Batch profile(MiniMap::Services::Logger());
+        MiniMapLib::TerrainProfile::Batch profile;
 #endif
         auto* owner = Active();
         if (!owner) return;
@@ -550,7 +550,7 @@ namespace MiniMapTerrainSource
         std::uint64_t revision, const MiniMapMap::Transform& transform, bool reconcile)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapLib::TerrainProfile::Batch profile(MiniMap::Services::Logger());
+        MiniMapLib::TerrainProfile::Batch profile;
 #endif
         ProgressScope scope(*this);
         if (!scope.Entered) return;
@@ -867,7 +867,7 @@ namespace MiniMapTerrainSource
     bool NativeTerrainPresentation::StopAndDrain(bool callbacksDetached)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapLib::TerrainProfile::Batch profile(MiniMap::Services::Logger());
+        MiniMapLib::TerrainProfile::Batch profile;
 #endif
         {
             std::lock_guard lock(g_renderMutex);

@@ -973,7 +973,7 @@ namespace MiniMap::BuildingAcquisition
         template<class... Args>
         static void LogSplinePolicy(Services::Level level, const char* format, Args... args) noexcept
         {
-            Services::Logf(Services::Logger(), level, format, args...);
+            Services::Logf( level, format, args...);
         }
 
         const std::chrono::milliseconds RetryInterval;
@@ -2193,7 +2193,7 @@ namespace MiniMap::BuildingAcquisition
             if (summary.Changed == 0)
                 return;
             {
-                MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Info,
+                MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Info,
                     "MiniMap: BuildingMapAcquiredFactsTrace reason=%s retained=%llu changed=%llu identity=%llu "
                     "spatial=%llu entityStatus=%llu definitionAvailability=%llu definitionValues=%llu interior=%llu "
                     "splineClassification=%llu splineFragment=%llu curveVersion=%llu splinePosition=%llu "
@@ -2237,7 +2237,7 @@ namespace MiniMap::BuildingAcquisition
             const Facts::Building& previous, const Facts::Building& current)
         {
             {
-                MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Info,
+                MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Info,
                     "MiniMap: BuildingMapTransformTrace index=%d serial=%d reason=%s "
                     "previous={transformStatus:%u resolvedReach:%.17g position:{%.17g,%.17g,%.17g} "
                     "normalizedQuaternion:{%.17g,%.17g,%.17g,%.17g} signedScale:{%.17g,%.17g,%.17g}} "

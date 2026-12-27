@@ -130,7 +130,7 @@ namespace
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap native texture operation failed, operation = %s, identity = %llu, nativeError = %lu, reason = structured exception",
                 operation, static_cast<unsigned long long>(identity), static_cast<unsigned long>(GetExceptionCode()));
             return false;
@@ -245,7 +245,7 @@ namespace
          */
         static void LogFailure(uint64_t identity, const char* operation, const char* reason)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap texture operation failed, operation = %s, identity = %llu, reason = %s",
                 operation, static_cast<unsigned long long>(identity), reason);
         }
@@ -285,7 +285,7 @@ namespace
                 !N::TextureAccess::QueryMipData(platform, 0, mip) || mip.SizeX != width ||
                 mip.SizeY != height || mip.SizeZ != 1 || mip.BulkSize != int64_t(bytes))
             {
-                MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                     "MiniMap native texture operation failed, operation = ValidateTransientTextureLayout, identity = %llu, expectedWidth = %d, actualWidth = %d, expectedHeight = %d, actualHeight = %d, expectedBytes = %zu, actualBytes = %lld, reason = transient texture platform or mip layout is incompatible",
                     static_cast<unsigned long long>(identity), width, platform.SizeX, height, platform.SizeY,
                     bytes, static_cast<long long>(mip.BulkSize));
@@ -306,7 +306,7 @@ namespace
             }
             if (!copied)
             {
-                MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                     "MiniMap native texture operation failed, operation = LockTransientTextureBulkData, identity = %llu, reason = bulk lock returned no writable pixel storage",
                     static_cast<unsigned long long>(identity));
             }
@@ -315,7 +315,7 @@ namespace
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
             uncertain = true;
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap native texture operation failed, operation = FillTransientTexture, identity = %llu, nativeError = %lu, reason = structured exception",
                 static_cast<unsigned long long>(identity), static_cast<unsigned long>(GetExceptionCode()));
             return false;
@@ -381,7 +381,7 @@ namespace MiniMapTexturePublication
         if (Closed) return 0;
         if (!NativeAdmission())
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap texture operation failed, operation = Prepare, reason = native texture publication admission is unavailable");
             return 0;
         }
@@ -391,7 +391,7 @@ namespace MiniMapTexturePublication
             const uint64_t expectedBytes = image.Width > 0 && image.Height > 0
                 ? uint64_t(image.Width) * uint64_t(image.Height) * 8
                 : 0;
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap texture operation failed, operation = Prepare, request = %llu, revision = %llu, width = %d, height = %d, expectedBytes = %llu, actualBytes = %zu, reason = generation or canonical image validation failed",
                 static_cast<unsigned long long>(generation.Request), static_cast<unsigned long long>(generation.Revision),
                 image.Width, image.Height, static_cast<unsigned long long>(expectedBytes), image.Pixels.size());
@@ -399,7 +399,7 @@ namespace MiniMapTexturePublication
         }
         if (!NextId || NextId == (std::numeric_limits<uint64_t>::max)())
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap texture operation failed, operation = Prepare, reason = texture publication identity space is exhausted");
             return 0;
         }
@@ -407,13 +407,13 @@ namespace MiniMapTexturePublication
         try { candidate = std::make_unique<Owner>(); Owners.push_back(std::move(candidate)); }
         catch (const std::exception& exception)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap texture operation failed, operation = Prepare, reason = %s", exception.what());
             return 0;
         }
         catch (...)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap texture operation failed, operation = Prepare, reason = unknown allocation exception");
             return 0;
         }
@@ -523,13 +523,13 @@ namespace MiniMapTexturePublication
         }
         catch (const std::exception& exception)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap texture operation failed, operation = ShutdownServicePass, reason = %s",
                 exception.what());
         }
         catch (...)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap texture operation failed, operation = ShutdownServicePass, reason = unknown exception");
         }
         // Any still-pending/uncertain fence storage and retained UObject root

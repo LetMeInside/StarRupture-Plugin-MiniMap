@@ -99,7 +99,6 @@ namespace MiniMapBuildingMapNative::Host
         static void WaitRenderFence(void* context, void* storage, bool processGameThreadTasks);
         /** Destroys the native renderer fence after the library proves retirement. */
         static void DestroyRenderFence(void* context, void* storage);
-        /** Borrows MiniMap's logger for a synchronous library logging operation. */
     };
 }
 #endif

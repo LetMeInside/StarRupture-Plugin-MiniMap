@@ -44,14 +44,14 @@ namespace MiniMapResidentMetadata
         }
         catch (const std::exception& exception)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap native metadata operation failed, operation = FindResident, objectPath = %ls, reason = %s",
                 path, exception.what());
             return false;
         }
         catch (...)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap native metadata operation failed, operation = FindResident, objectPath = %ls, reason = unknown exception",
                 path);
             return false;

@@ -326,7 +326,7 @@ namespace MiniMapUI
         g_buildingLayer = std::move(layer);
         g_buildingLayerViewportOpened = false;
 #if defined(_DEBUG) && defined(MODLOADER_CLIENT_BUILD) && MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        ::MiniMapLib::Diagnostics::BuildingMapLoadingTrace::Arm(MiniMap::Services::Logger());
+        ::MiniMapLib::Diagnostics::BuildingMapLoadingTrace::Arm();
 #endif
         return true;
     }

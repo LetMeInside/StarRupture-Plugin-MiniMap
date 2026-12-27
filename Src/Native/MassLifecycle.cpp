@@ -133,7 +133,7 @@ namespace MiniMapMassLifecycle
 		{
 			Shutdown();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            MiniMapLib::Services::Logf(S::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap: building mutation hook install failed create=%s destroy=%s",
                 HookStateName(CreateInstallState.load(std::memory_order_acquire)),
                 HookStateName(DestroyInstallState.load(std::memory_order_acquire)));
@@ -216,7 +216,7 @@ namespace MiniMapMassLifecycle
 			return;
 		}
 		LastHookStatusReport = now;
-        MiniMapLib::Services::Logf(S::Logger(), MiniMapLib::Services::Level::Info,
+        MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Info,
             "MiniMap: building_mutation_hook_status intervalMs=10000 "
             "installed={create:%s destroy:%s} "
             "removal={create:{attempted:%u registry:%d core:%d} destroy:{attempted:%u registry:%d core:%d}}",

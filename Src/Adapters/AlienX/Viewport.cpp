@@ -212,8 +212,8 @@ namespace MiniMap::Adapters::AlienX
         try { TextureRenderScope rendering; Canvas frame(*ui); entry->Render(entry->User,frame); }
         catch (...)
         {
-            S::Logger().Write(MiniMapLib::Services::Level::Error,
-                "MiniMap: viewport callback failed; frame not retried");
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "%s", "MiniMap: viewport callback failed; frame not retried");
         }
         g_renderingEntry = previous;
         { std::lock_guard lock(Mutex); --entry->InFlight; }

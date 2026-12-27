@@ -521,6 +521,5 @@ static_assert(sizeof(void*) == 0x08);
         api->texture.renderFenceDestroy(storage);
     }
 
-    /** Borrows the existing library logger for one synchronous log call. */
 }
 #endif

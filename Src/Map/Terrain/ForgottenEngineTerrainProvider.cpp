@@ -177,7 +177,7 @@ namespace MiniMapTerrainSource
         inspection = DescribeInspection(_configuration, _candidate);
         if (source.Value != inspection.Locator.Value)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap Terrain source operation failed, operation = InspectResource, source = %s, expectedSource = %s, reason = locator identity mismatch",
                 source.Value.c_str(), inspection.Locator.Value.c_str());
             return Status::Failed;
@@ -223,12 +223,12 @@ namespace MiniMapTerrainSource
         if (!resourceBytes)
         {
             const auto nativeError = static_cast<std::uint32_t>(GetLastError());
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap Terrain source operation failed, operation = SizeofResource, resource = %s, actualBytes = 0, expectedBytes = 131072, nativeError = %lu",
                 GetCandidateId(_candidate), static_cast<unsigned long>(nativeError));
             return false;
         }
-        MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+        MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
             "MiniMap Terrain source operation failed, operation = SizeofResource, resource = %s, actualBytes = %lu, expectedBytes = 131072, reason = resource size mismatch",
             GetCandidateId(_candidate), static_cast<unsigned long>(resourceBytes));
         return false;
@@ -249,7 +249,7 @@ namespace MiniMapTerrainSource
         const auto* data = static_cast<const std::uint8_t*>(LockResource(loaded));
         if (!data)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap Terrain source operation failed, operation = LockResource, resource = %s, reason = returned null data pointer",
                 GetCandidateId(_candidate));
             return false;
@@ -262,7 +262,7 @@ namespace MiniMapTerrainSource
     void ForgottenEngineTerrainProvider::SourceRetrieval::ReportNativeResourceFailure(
         const char* operation, std::uint32_t nativeError) const
     {
-        MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+        MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
             "MiniMap Terrain source operation failed, operation = %s, resource = %s, nativeError = %lu",
             operation, GetCandidateId(_candidate), static_cast<unsigned long>(nativeError));
     }
@@ -291,7 +291,7 @@ namespace MiniMapTerrainSource
     {
         if (expectedSource.State != Status::Available)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap Terrain source operation failed, operation = Retrieve, source = %s, reason = expected inspection state was not Available",
                 expectedSource.Locator.Value.c_str());
             return Status::Failed;
@@ -306,7 +306,7 @@ namespace MiniMapTerrainSource
         if (afterIngestion != Status::Available) return afterIngestion;
         if (!accepted)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap Terrain source operation failed, operation = AcceptBc1, source = %s, actualBytes = %zu, reason = service ingestion rejected source bytes",
                 current.Locator.Value.c_str(), bytes.size());
             return Status::Failed;

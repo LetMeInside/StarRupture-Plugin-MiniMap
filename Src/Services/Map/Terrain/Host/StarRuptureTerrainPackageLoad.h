@@ -31,8 +31,6 @@ namespace MiniMapTerrainSource::Host
         /** Releases a completion object through the existing NativeApi ownership contract. */
         static void ReleaseObject(void* context, void* object);
 
-        /** Ignores context and returns the logger selected by StarRupture's existing diagnostic architecture. */
-
         /** Configures the reusable carrier without permitting later fact replacement. */
         static bool ConfigureExternalPackageLoad(void* context);
     };

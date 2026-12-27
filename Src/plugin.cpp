@@ -684,8 +684,7 @@ static void OnEngineTick(
     if (gpuLayerDiagnosticsIntervalMs > 0.0)
     {
         BuildingPerformance::ReportGame(gpuLayerDiagnosticsIntervalMs,
-            g_buildingMapService->CountGpuSectionsAwaitingAdmission(), miniMapVisible,
-            ::MiniMap::Services::Logger());
+            g_buildingMapService->CountGpuSectionsAwaitingAdmission(), miniMapVisible);
         MiniMapUI::BuildingLayer::DiagnosticsSnapshot presentationDiagnostics;
         if (MiniMapUI::TakeBuildingLayerDiagnosticsSnapshot(presentationDiagnostics))
         {
@@ -702,8 +701,7 @@ static void OnEngineTick(
                 static_cast<unsigned long long>(presentationDiagnostics.AcquisitionHash),
                 static_cast<unsigned long long>(presentationDiagnostics.AcquisitionHashChanges));
         }
-        BuildingPerformance::ReportDraw(gpuLayerDiagnosticsIntervalMs, presentationDiagnostics.Draw,
-            ::MiniMap::Services::Logger());
+        BuildingPerformance::ReportDraw(gpuLayerDiagnosticsIntervalMs, presentationDiagnostics.Draw);
 
         ::MiniMapLib::Services::Map::Buildings::BuildingSpriteAtlasDiagnosticsSnapshot atlasDiagnostics;
         if (g_buildingMapService != nullptr &&
@@ -1306,7 +1304,10 @@ namespace MiniMap
     bool Initialize()
     {
 #ifdef MODLOADER_CLIENT_BUILD
-        if (!g_library.Initialize(S::Logger()))
+        const auto* const runtime = S::TryRuntime();
+        auto* const registeredLogger = MiniMapLib::Services::LoggerRegistration::GetRegisteredLogger();
+        if (runtime == nullptr || !runtime->HasLoggerRegistration() || registeredLogger == nullptr ||
+            !g_library.Initialize(*registeredLogger))
         {
             LOG_ERROR("MiniMap initialization failed, required logger configuration was rejected");
             return false;

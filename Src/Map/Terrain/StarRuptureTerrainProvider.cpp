@@ -185,7 +185,7 @@ namespace MiniMapTerrainSource
         texture = nullptr;
         if (source.Value != identity_.SourceId)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap Terrain source operation failed, operation = Inspect, source = %s, expectedSource = %s, reason = locator identity mismatch",
                 source.Value.c_str(), identity_.SourceId.c_str());
             result.State = Status::Failed;
@@ -278,7 +278,7 @@ namespace MiniMapTerrainSource
 #endif
         if (!copied || !allocation)
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap Terrain source operation failed, operation = CopyBulkData, source = %s, copySucceeded = %s, allocationPresent = %s, reason = ready texture bulk data copy failed",
                 identity_.SourceId.c_str(), copied ? "true" : "false", allocation ? "true" : "false");
             return Status::Unavailable;
@@ -290,7 +290,7 @@ namespace MiniMapTerrainSource
             static_cast<std::size_t>(mip.BulkSize));
         if (!destination.AcceptBc1(current, bytes))
         {
-            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
                 "MiniMap Terrain source operation failed, operation = AcceptBc1, source = %s, actualBytes = %zu, reason = service ingestion rejected source bytes",
                 identity_.SourceId.c_str(), bytes.size());
             return Status::Failed;

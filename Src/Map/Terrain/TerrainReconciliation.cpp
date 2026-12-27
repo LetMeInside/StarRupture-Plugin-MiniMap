@@ -203,7 +203,7 @@ namespace MiniMapTerrainSource
     bool TerrainReconciliation::Reconcile(const MiniMapMap::PresentationSample& sample, uint64_t revision)
     {
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapLib::TerrainProfile::Batch profile(MiniMap::Services::Logger());
+        MiniMapLib::TerrainProfile::Batch profile;
 #endif
         Work work;
         if (!Capture(work, sample, revision)) return false;
@@ -346,7 +346,7 @@ namespace MiniMapTerrainSource
 #endif
         std::lock_guard lock(g_renderMutex);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        if (!g_residentChunks.empty()) profile.emplace(MiniMap::Services::Logger());
+        if (!g_residentChunks.empty()) profile.emplace();
 #endif
         ScheduleRetirement({});
         RetireInactive();
