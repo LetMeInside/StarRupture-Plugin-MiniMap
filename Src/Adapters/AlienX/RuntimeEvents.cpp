@@ -1,7 +1,9 @@
 #include "RuntimeEvents.h"
 #include "Compatibility.h"
+#include <exception>
 
 #if defined(MODLOADER_CLIENT_BUILD)
+#include "plugin_helpers.h"
 namespace MiniMap::Adapters::AlienX
 {
     namespace S = Services;
@@ -122,7 +124,22 @@ namespace MiniMap::Adapters::AlienX
             ++NextToken;
             *current = entry = &Entries.back(); // Complete before possible inline replay.
         }
-        catch (...) { return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::BackendFailure, {}}}; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX runtime tick entry allocation threw reason = %s", exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX runtime tick entry allocation threw reason = unknown exception");
+            }
+            return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::BackendFailure, {}}};
+        }
         try
         {
             Submit(*entry, false); // No adapter lock across host or core execution.
@@ -130,6 +147,20 @@ namespace MiniMap::Adapters::AlienX
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX runtime tick registration threw token = %llu, reason = %s",
+                    static_cast<unsigned long long>(entry->Token.id), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX runtime tick registration threw token = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(entry->Token.id));
+            }
             std::lock_guard lock(Mutex);
             entry->Admitting = false;
             entry->Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
@@ -163,7 +194,24 @@ namespace MiniMap::Adapters::AlienX
             if (Available(entry->Type)) { Submit(*entry, true); registry = MiniMapLib::Services::RegistryRemoval::RequestReturned; }
             else error = MiniMapLib::Services::Error::Unavailable;
         }
-        catch (...) { error = MiniMapLib::Services::Error::BackendFailure; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX runtime tick removal threw token = %llu, reason = %s",
+                    static_cast<unsigned long long>(token.id), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX runtime tick removal threw token = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(token.id));
+            }
+            error = MiniMapLib::Services::Error::BackendFailure;
+        }
         std::unique_lock lock(Mutex);
         entry->Registry = registry;
         entry->RemovalError = error;
@@ -194,7 +242,25 @@ namespace MiniMap::Adapters::AlienX
             else if (entry->World) entry->World(entry->User, {world, name ? std::string_view(name) : std::string_view{}});
             else entry->Notify(entry->User);
         }
-        catch (...) {} // Never cross the native callback boundary.
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX runtime callback threw token = %llu, callbackKind = %u, world = %p, reason = %s",
+                    static_cast<unsigned long long>(entry->Token.id), static_cast<unsigned int>(kind),
+                    static_cast<void*>(world), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX runtime callback threw token = %llu, callbackKind = %u, world = %p, reason = unknown exception",
+                    static_cast<unsigned long long>(entry->Token.id), static_cast<unsigned int>(kind),
+                    static_cast<void*>(world));
+            }
+        } // Never cross the native callback boundary.
         CurrentInvocation = invocation.Previous;
         std::lock_guard lock(Mutex);
         if (kind == Kind::After && CurrentWorld == world) CurrentWorld = nullptr;

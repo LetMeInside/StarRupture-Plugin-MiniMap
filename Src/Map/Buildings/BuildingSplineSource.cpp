@@ -1,5 +1,6 @@
 // Copies native spline channels and payload data without deriving any render geometry.
 #if defined(MODLOADER_CLIENT_BUILD)
+#include "plugin_helpers.h"
 #include "BuildingSplineSource.h"
 #include "Map/RuntimeFieldAccess.h"
 #include "Native/NativeApi.h"
@@ -233,6 +234,85 @@ namespace MiniMap::BuildingAcquisition
             return reinterpret_cast<uintptr_t>(data) <= UINTPTR_MAX - spanBytes;
         }
 
+        /** Reports each independently invalid scalar or vector in one copied spline data record. */
+        static bool ValidateDataValues(const SDK::FAuAPSplineData& source,
+            const Facts::SplineData& output)
+        {
+            bool valid = true;
+            if (!Finite(output.LocationWS))
+            {
+                LOG_ERROR("MiniMap: building spline source validation failed operation = CopyData, field = locationWS, source = %p, actual = nonfinite",
+                    static_cast<const void*>(&source));
+                valid = false;
+            }
+            if (!Finite(output.RotationDegreesWS))
+            {
+                LOG_ERROR("MiniMap: building spline source validation failed operation = CopyData, field = rotationDegreesWS, source = %p, actual = nonfinite",
+                    static_cast<const void*>(&source));
+                valid = false;
+            }
+            if (!Finite(output.RecordedLength))
+            {
+                LOG_ERROR("MiniMap: building spline source validation failed operation = CopyData, field = recordedLength, source = %p, actual = %.9g, expected = finite",
+                    static_cast<const void*>(&source), output.RecordedLength);
+                valid = false;
+            }
+            return valid;
+        }
+
+        /** Reports each nonfinite position or tangent with its source point identity. */
+        static bool ValidatePointValues(const SDK::FAuAPSplineData& source,
+            const Facts::SplinePoint& point)
+        {
+            bool valid = true;
+            if (!Finite(point.Position))
+            {
+                LOG_ERROR("MiniMap: building spline source validation failed operation = CopyData, field = pointPosition, source = %p, pointIndex = %u, actual = nonfinite",
+                    static_cast<const void*>(&source), static_cast<unsigned int>(point.Index));
+                valid = false;
+            }
+            if (!Finite(point.Tangent))
+            {
+                LOG_ERROR("MiniMap: building spline source validation failed operation = CopyData, field = pointTangent, source = %p, pointIndex = %u, actual = nonfinite",
+                    static_cast<const void*>(&source), static_cast<unsigned int>(point.Index));
+                valid = false;
+            }
+            return valid;
+        }
+
+        /** Reports each nonfinite curve channel component while preserving aggregate validation status. */
+        template<class NativeCurve, class ValueType>
+        static bool ValidateCurvePointValues(const NativeCurve& source,
+            const Facts::CurvePoint<ValueType>& point, std::size_t pointIndex)
+        {
+            bool valid = true;
+            if (!Finite(point.Key))
+            {
+                LOG_ERROR("MiniMap: building spline curve validation failed operation = CopyCurve, field = key, source = %p, pointIndex = %zu, actual = %.9g, expected = finite",
+                    static_cast<const void*>(&source), pointIndex, point.Key);
+                valid = false;
+            }
+            if (!Finite(point.ValueAtKey))
+            {
+                LOG_ERROR("MiniMap: building spline curve validation failed operation = CopyCurve, field = value, source = %p, pointIndex = %zu, actual = nonfinite",
+                    static_cast<const void*>(&source), pointIndex);
+                valid = false;
+            }
+            if (!Finite(point.ArriveTangent))
+            {
+                LOG_ERROR("MiniMap: building spline curve validation failed operation = CopyCurve, field = arriveTangent, source = %p, pointIndex = %zu, actual = nonfinite",
+                    static_cast<const void*>(&source), pointIndex);
+                valid = false;
+            }
+            if (!Finite(point.LeaveTangent))
+            {
+                LOG_ERROR("MiniMap: building spline curve validation failed operation = CopyCurve, field = leaveTangent, source = %p, pointIndex = %zu, actual = nonfinite",
+                    static_cast<const void*>(&source), pointIndex);
+                valid = false;
+            }
+            return valid;
+        }
+
         /** Copies the common fragment/payload source exactly once per supplied source. */
         static bool CopyData(
             const SDK::FAuAPSplineData& source,
@@ -252,10 +332,13 @@ namespace MiniMap::BuildingAcquisition
             output.LocationWS = Value(*location);
             output.RotationDegreesWS = {rotation->Pitch, rotation->Yaw, rotation->Roll};
             output.RecordedLength = *realLength;
-            bool valid = Finite(output.LocationWS) && Finite(output.RotationDegreesWS) &&
-                Finite(output.RecordedLength);
+            bool valid = ValidateDataValues(source, output);
             if (!ValidArray(*points, g_splinePointStride))
+            {
+                LOG_ERROR("MiniMap: building spline source validation failed operation = CopyData, field = points, source = %p, actualNum = %d, actualMax = %d, actualStride = %u",
+                    static_cast<const void*>(&source), points->Num(), points->Max(), g_splinePointStride);
                 return false;
+            }
             output.Points.reserve(points->Num());
             for (int32_t index = 0; index < points->Num(); ++index)
             {
@@ -268,9 +351,15 @@ namespace MiniMap::BuildingAcquisition
                 const SDK::FVector_NetQuantize10* tangent = MiniMap::MapRuntimeAccess::Field<
                     SDK::FVector_NetQuantize10>(point, g_splinePointTangentOffset);
                 if (!pointIndex || !position || !tangent)
+                {
+                    LOG_ERROR("MiniMap: building spline source validation failed operation = CopyData, field = pointLayout, source = %p, pointIndex = %d, actualPointIndexPresent = %u, actualPositionPresent = %u, actualTangentPresent = %u, expectedOffsets = %d, %d, %d",
+                        static_cast<const void*>(&source), index, pointIndex ? 1u : 0u,
+                        position ? 1u : 0u, tangent ? 1u : 0u, g_splinePointIndexOffset,
+                        g_splinePointPositionOffset, g_splinePointTangentOffset);
                     return false;
+                }
                 Facts::SplinePoint copy{*pointIndex, Value(*position), Value(*tangent)};
-                valid = Finite(copy.Position) && Finite(copy.Tangent) && valid;
+                valid = ValidatePointValues(source, copy) && valid;
                 output.Points.push_back(std::move(copy));
             }
             output.ValueStatus = valid ? Status::Ready : Status::Invalid;
@@ -284,15 +373,24 @@ namespace MiniMap::BuildingAcquisition
             output.IsLooped = source.bIsLooped;
             output.LoopKeyOffset = source.LoopKeyOffset;
             if (!ValidArray(source.Points))
+            {
+                LOG_ERROR("MiniMap: building spline curve validation failed operation = CopyCurve, field = points, source = %p, actualNum = %d, actualMax = %d, expected = valid native array",
+                    static_cast<const void*>(&source), source.Points.Num(), source.Points.Max());
                 return false;
-            bool valid = Finite(output.LoopKeyOffset);
+            }
+            bool valid = true;
+            if (!Finite(output.LoopKeyOffset))
+            {
+                LOG_ERROR("MiniMap: building spline curve validation failed operation = CopyCurve, field = loopKeyOffset, source = %p, actual = %.9g, expected = finite",
+                    static_cast<const void*>(&source), output.LoopKeyOffset);
+                valid = false;
+            }
             output.Points.reserve(source.Points.Num());
             for (const auto& point : source.Points)
             {
                 Facts::CurvePoint<ValueType> copy{point.InVal, Value(point.OutVal),
                     Value(point.ArriveTangent), Value(point.LeaveTangent), static_cast<std::uint8_t>(point.InterpMode)};
-                valid = Finite(copy.Key) && Finite(copy.ValueAtKey) &&
-                    Finite(copy.ArriveTangent) && Finite(copy.LeaveTangent) && valid;
+                valid = ValidateCurvePointValues(source, copy, output.Points.size()) && valid;
                 output.Points.push_back(std::move(copy));
             }
             return valid;
@@ -348,6 +446,11 @@ namespace MiniMap::BuildingAcquisition
         const bool hasSource = result.CurvesInitialized ? result.Position.Points.size() >= 2 :
             result.FragmentData.Points.size() >= 2;
         result.SourceStatus = !valid ? Status::Invalid : (hasSource ? Status::Ready : Status::Missing);
+        if (!valid)
+        {
+            LOG_ERROR("MiniMap: building spline fragment copy validation failed curveVersion = %u, pointCount = %zu",
+                result.CurveVersion, result.FragmentData.Points.size());
+        }
         return result;
     }
 
@@ -371,8 +474,19 @@ namespace MiniMap::BuildingAcquisition
         static_assert(offsetof(SDK::FAuAPSplinePointData, Position) == 0x10);
         static_assert(offsetof(SDK::FAuAPSplinePointData, Tangent) == 0x28);
         const auto* native = MiniMapNative::Get();
-        if (!native || !native->player.isGameThread() || !native->splinePayload.get ||
+        const bool gameThread = native && native->player.isGameThread();
+        if (!native || !native->splinePayload.get ||
             !native->splinePayload.destroy || !native->splinePayload.payloadType)
+        {
+            LOG_ERROR("MiniMap: building spline fallback operation failed operation = CopyFallback, handle = %p, nativeApiPresent = %u, getPresent = %u, destroyPresent = %u, payloadTypePresent = %u, expected = admitted native payload APIs",
+                static_cast<const void*>(&handle), native ? 1u : 0u,
+                native && native->splinePayload.get ? 1u : 0u,
+                native && native->splinePayload.destroy ? 1u : 0u,
+                native && native->splinePayload.payloadType ? 1u : 0u);
+            facts.SourceStatus = Status::Unavailable;
+            return;
+        }
+        if (!gameThread)
         {
             facts.SourceStatus = Status::Unavailable;
             return;

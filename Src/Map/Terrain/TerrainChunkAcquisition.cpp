@@ -25,7 +25,13 @@ namespace MiniMapTerrainSource
         if (tile.RegisteredImage && tile.RegisteredImage->Type ==
             RegisteredTerrainImage::SourceType::CpuOwnedPixels)
         {
-            if (!ExtractCpuChunk(*tile.RegisteredImage, x, y, rgba)) return {};
+            if (!ExtractCpuChunk(*tile.RegisteredImage, x, y, rgba))
+            {
+                LOG_ERROR("MiniMap: terrain CPU chunk extraction failed radiationLevel = %d, grid = (%d, %d), chunk = (%d, %d), source = %s",
+                    tile.RadiationLevel, tile.GridX, tile.GridY, x, y,
+                    tile.RegisteredImage->SourceId.c_str());
+                return {};
+            }
         }
         else
         {
@@ -34,7 +40,13 @@ namespace MiniMapTerrainSource
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::Decode);
 #endif
-            if (!MiniMapTerrainChunks::DecodeBC1Chunk(compressed, rgba)) return {};
+            if (!MiniMapTerrainChunks::DecodeBC1Chunk(compressed, rgba))
+            {
+                LOG_ERROR("MiniMap: terrain BC1 chunk decode failed radiationLevel = %d, grid = (%d, %d), chunk = (%d, %d), compressedBytes = %llu",
+                    tile.RadiationLevel, tile.GridX, tile.GridY, x, y,
+                    static_cast<unsigned long long>(compressed.size()));
+                return {};
+            }
         }
         const MiniMapLib::Services::TextureSize size{256, 256};
         const MiniMapLib::Services::TextureRequest request{{}, size};
@@ -132,7 +144,12 @@ namespace MiniMapTerrainSource
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::PlatformQuery);
 #endif
-            if (!MiniMapNative::TextureAccess::QueryPlatformData(texture, platform)) return false;
+            if (!MiniMapNative::TextureAccess::QueryPlatformData(texture, platform))
+            {
+                LOG_ERROR("MiniMap: terrain platform metadata query failed radiationLevel = %d, grid = (%d, %d), texture = %p",
+                    tile.RadiationLevel, tile.GridX, tile.GridY, static_cast<void*>(texture));
+                return false;
+            }
         }
         if (!ValidPlatform(tile, platform))
         {
@@ -144,14 +161,28 @@ namespace MiniMapTerrainSource
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::MipQuery);
 #endif
-            if (!MiniMapNative::TextureAccess::QueryMipData(platform, 0, mip)) return false;
+            if (!MiniMapNative::TextureAccess::QueryMipData(platform, 0, mip))
+            {
+                LOG_ERROR("MiniMap: terrain mip metadata query failed radiationLevel = %d, grid = (%d, %d), mip = 0, platformSize = %dx%d, mipCount = %d",
+                    tile.RadiationLevel, tile.GridX, tile.GridY,
+                    platform.SizeX, platform.SizeY, platform.MipCount);
+                return false;
+            }
         }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::MipValidation);
 #endif
         const int64_t expectedBytes = static_cast<int64_t>(mip.SizeX / 4) * (mip.SizeY / 4) * 8;
-        return mip.SizeX == platform.SizeX && mip.SizeY == platform.SizeY && mip.SizeZ != 0 &&
+        const bool validMip = mip.SizeX == platform.SizeX && mip.SizeY == platform.SizeY && mip.SizeZ != 0 &&
             mip.BulkData && mip.BulkSize == expectedBytes;
+        if (!validMip)
+        {
+            LOG_ERROR("MiniMap: terrain mip metadata invalid radiationLevel = %d, grid = (%d, %d), mipSize = %dx%dx%d, bulkBytes = %lld, expectedBytes = %lld, bulkData = %s",
+                tile.RadiationLevel, tile.GridX, tile.GridY, mip.SizeX, mip.SizeY, mip.SizeZ,
+                static_cast<long long>(mip.BulkSize), static_cast<long long>(expectedBytes),
+                mip.BulkData ? "available" : "missing");
+        }
+        return validMip;
     }
 
     bool TerrainChunkAcquisition::ReadCompressed(const SourceTile& tile, int x, int y,
@@ -210,15 +241,26 @@ namespace MiniMapTerrainSource
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
             MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::BulkCopy);
 #endif
-            if (!MiniMapNative::TextureAccess::CopyBulkData(mip, &copy, false) || !copy) return false;
+            if (!MiniMapNative::TextureAccess::CopyBulkData(mip, &copy, false) || !copy)
+            {
+                LOG_ERROR("MiniMap: terrain mip bulk copy failed chunk = (%d, %d), mipSize = %dx%d, bulkBytes = %lld",
+                    x, y, mip.SizeX, mip.SizeY, static_cast<long long>(mip.BulkSize));
+                return false;
+            }
         }
         const std::unique_ptr<void, decltype(&MiniMapNative::TextureAccess::FreeBulkDataCopy)> owner(
             copy, &MiniMapNative::TextureAccess::FreeBulkDataCopy);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
         MiniMapLib::TerrainProfile::Scope profile(MiniMapLib::TerrainProfile::Phase::RequestedExtraction);
 #endif
-        return MiniMapTerrainChunks::ExtractBC1Chunk(static_cast<const uint8_t*>(copy),
+        const bool extracted = MiniMapTerrainChunks::ExtractBC1Chunk(static_cast<const uint8_t*>(copy),
             mip.SizeX, mip.SizeY, x, y, compressed);
+        if (!extracted)
+        {
+            LOG_ERROR("MiniMap: terrain BC1 chunk extraction failed chunk = (%d, %d), mipSize = %dx%d",
+                x, y, mip.SizeX, mip.SizeY);
+        }
+        return extracted;
     }
 
     MiniMapLib::Services::Texture TerrainChunkAcquisition::FinishUpload(

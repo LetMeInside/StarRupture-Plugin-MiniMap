@@ -3,6 +3,7 @@
 #include "plugin_helpers.h"
 
 #include <cstring>
+#include <exception>
 #include <limits>
 #include <utility>
 
@@ -43,7 +44,26 @@ namespace MiniMap::Adapters::AlienX
             if (length == sizeof(raw)) return {{}, {MiniMapLib::Services::Error::InvalidArgument, {}}};
             return {std::string(raw, length), {}};
         }
-        catch (...) { return {{}, {MiniMapLib::Services::Error::BackendFailure, {}}}; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX configuration ReadString threw sectionCharacters = %llu, keyCharacters = %llu, reason = %s",
+                    static_cast<unsigned long long>(name.section.size()),
+                    static_cast<unsigned long long>(name.key.size()), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX configuration ReadString threw sectionCharacters = %llu, keyCharacters = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(name.section.size()),
+                    static_cast<unsigned long long>(name.key.size()));
+            }
+            return {{}, {MiniMapLib::Services::Error::BackendFailure, {}}};
+        }
     }
 
     MiniMapLib::Services::Status Configuration::PublishSchema(std::span<const S::SettingSpec> settings)
@@ -104,7 +124,24 @@ namespace MiniMap::Adapters::AlienX
             SchemaInitialized = true;
             return {};
         }
-        catch (...) { return {MiniMapLib::Services::Error::BackendFailure, {}}; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX configuration schema publication threw settingCount = %llu, reason = %s",
+                    static_cast<unsigned long long>(settings.size()), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX configuration schema publication threw settingCount = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(settings.size()));
+            }
+            return {MiniMapLib::Services::Error::BackendFailure, {}};
+        }
     }
 
     MiniMapLib::Services::Status Configuration::ValidateStoredSchema()
@@ -118,7 +155,22 @@ namespace MiniMap::Adapters::AlienX
             self->config->ValidateConfig(self, &Schema->Schema);
             return {}; // Void host request returned; not persistence/readiness certification.
         }
-        catch (...) { return {MiniMapLib::Services::Error::BackendFailure, {}}; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX stored configuration validation threw reason = %s", exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX stored configuration validation threw reason = unknown exception");
+            }
+            return {MiniMapLib::Services::Error::BackendFailure, {}};
+        }
     }
 
     MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Registration> Configuration::Observe(S::ConfigChanged callback, void* user)
@@ -149,6 +201,18 @@ namespace MiniMap::Adapters::AlienX
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX configuration change registration threw reason = %s", exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX configuration change registration threw reason = unknown exception");
+            }
             std::lock_guard lock(ObserverMutex);
             Admitting = false;
             Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
@@ -193,7 +257,24 @@ namespace MiniMap::Adapters::AlienX
             }
             else status.error = MiniMapLib::Services::Error::Unavailable;
         }
-        catch (...) { status.error = MiniMapLib::Services::Error::BackendFailure; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX configuration change removal threw token = %llu, reason = %s",
+                    static_cast<unsigned long long>(token.id), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX configuration change removal threw token = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(token.id));
+            }
+            status.error = MiniMapLib::Services::Error::BackendFailure;
+        }
 #else
         status.error = MiniMapLib::Services::Error::Unavailable;
 #endif
@@ -225,7 +306,23 @@ namespace MiniMap::Adapters::AlienX
                 key ? std::string_view(key) : std::string_view{}},
                 value ? std::string_view(value) : std::string_view{});
         }
-        catch (...) { LOG_ERROR("MiniMap: configuration notification exception"); }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX configuration notification callback threw section = %s, key = %s, reason = %s",
+                    section ? section : "unavailable", key ? key : "unavailable", exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX configuration notification callback threw section = %s, key = %s, reason = unknown exception",
+                    section ? section : "unavailable", key ? key : "unavailable");
+            }
+        }
         {
             std::lock_guard lock(ObserverMutex);
             --InFlight;

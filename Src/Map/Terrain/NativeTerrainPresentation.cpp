@@ -165,13 +165,21 @@ namespace MiniMapTerrainSource
     bool NativeTerrainPresentation::RegisterForgottenEngineProvider()
     {
         constexpr std::array edges{3844.753, 5474.529, 5974.529, 6674.529, 7174.529, 9244.753};
-        if (forgottenCaptureDefinitions_.size() != alternateRegistrations_.size()) return false;
+        if (forgottenCaptureDefinitions_.size() != alternateRegistrations_.size())
+        {
+            LOG_ERROR("MiniMap: Forgotten Engine provider registration state mismatch definitions = %llu, registrations = %llu",
+                static_cast<unsigned long long>(forgottenCaptureDefinitions_.size()),
+                static_cast<unsigned long long>(alternateRegistrations_.size()));
+            return false;
+        }
         for (std::size_t index = 0; index < forgottenCaptureDefinitions_.size(); ++index)
         {
             const auto& definition = forgottenCaptureDefinitions_[index];
             const auto separator = definition.Source.SourceId.find_last_of('/');
             if (separator == std::string::npos || separator + 1 == definition.Source.SourceId.size())
             {
+                LOG_ERROR("MiniMap: Forgotten Engine provider source identity invalid source = %s",
+                    definition.Source.SourceId.c_str());
                 ClearForgottenEngineProviders();
                 return false;
             }
@@ -185,6 +193,8 @@ namespace MiniMapTerrainSource
                 definition, coverage);
             alternateRegistrations_[index] = service_.RegisterProvider(std::move(provider));
             if (alternateRegistrations_[index].IsRegistered()) continue;
+            LOG_ERROR("MiniMap: Forgotten Engine alternate provider registration failed index = %llu, source = %s",
+                static_cast<unsigned long long>(index), definition.Source.SourceId.c_str());
             ClearForgottenEngineProviders();
             return false;
         }
@@ -448,9 +458,19 @@ namespace MiniMapTerrainSource
         forgottenCaptureDefinitions_ = ForgottenEngineCaptureConfiguration::CreateDefinitions();
         auto provider = std::make_shared<StarRuptureTerrainProvider>(
             StarRuptureTerrainProvider::Configuration{session_.WorldId, generation, std::move(contentRevision)});
-        if (!service_.BeginSession(session_)) return false;
+        if (!service_.BeginSession(session_))
+        {
+            LOG_ERROR("MiniMap: native terrain service rejected session begin world = %s, generation = %llu",
+                session_.WorldId.c_str(), static_cast<unsigned long long>(generation));
+            return false;
+        }
         registration_ = service_.RegisterProvider(provider);
-        if (!registration_.IsRegistered()) return false;
+        if (!registration_.IsRegistered())
+        {
+            LOG_ERROR("MiniMap: native terrain provider registration failed world = %s, generation = %llu",
+                session_.WorldId.c_str(), static_cast<unsigned long long>(generation));
+            return false;
+        }
         if (!RegisterForgottenEngineProvider()) return false;
         withdrawRequested_ = true;
         clearRequestsPending_ = true;
@@ -709,7 +729,11 @@ namespace MiniMapTerrainSource
         TerrainService::ImageRequestParameters parameters)
     {
         if (requestGeneration_ == (std::numeric_limits<std::uint64_t>::max)())
+        {
+            LOG_ERROR("MiniMap: native terrain request generation exhausted world = %s, generation = %llu",
+                session_.WorldId.c_str(), static_cast<unsigned long long>(requestGeneration_));
             throw std::overflow_error("Native terrain request generation exhausted.");
+        }
         parameters.Context.RequestGeneration = ++requestGeneration_;
         const auto previous = chunk.Request.GetDelivery();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS

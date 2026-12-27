@@ -321,6 +321,10 @@ namespace MiniMapTerrain
             if (tickReceipt.acceptance == MiniMapLib::Services::Acceptance::Rejected ||
                 tickReceipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
             {
+                LOG_ERROR("MiniMap: terrain tick registration failed acceptance = %u, error = %u, detail = %s, token = %llu",
+                    static_cast<unsigned int>(tickReceipt.acceptance),
+                    static_cast<unsigned int>(tickReceipt.status.error), tickReceipt.status.detail.c_str(),
+                    static_cast<unsigned long long>(tickReceipt.token.id));
                 if (g_tickRegistration.id) MiniMap::Services::TryRuntimeEvents()->Remove(g_tickRegistration);
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
                 MiniMapTerrainDiagnostics::Shutdown();

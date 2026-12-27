@@ -357,6 +357,12 @@ namespace
             component, g_fowDataOffset);
         if (fowData == nullptr)
         {
+            if (!g_invalidStateReported)
+            {
+                LOG_ERROR("MiniMap: FOW native data field unavailable operation = ResolveFOWDataOffset, observedOffset = %d, expectedOffset = nonnegative admitted field offset",
+                    g_fowDataOffset);
+                g_invalidStateReported = true;
+            }
             return false;
         }
 
@@ -371,6 +377,12 @@ namespace
             outer,
             kSegmentCount))
         {
+            if (!g_invalidStateReported && !(outer.Num == 0 && outer.Max == 0 && outer.Data == nullptr))
+            {
+                LOG_ERROR("MiniMap: FOW outer native mask array invalid expectedNum = %d, observedNum = %d, observedMax = %d, data = %p",
+                    kSegmentCount, outer.Num, outer.Max, const_cast<void*>(outer.Data));
+                g_invalidStateReported = true;
+            }
             return false;
         }
 
@@ -396,6 +408,12 @@ namespace
                 segment,
                 kSegmentByteCount))
             {
+                if (!g_invalidStateReported)
+                {
+                    LOG_ERROR("MiniMap: FOW native mask segment invalid segmentIndex = %d, expectedBytes = %d, observedNum = %d, observedMax = %d, data = %p",
+                        segmentIndex, kSegmentByteCount, segment.Num, segment.Max, const_cast<void*>(segment.Data));
+                    g_invalidStateReported = true;
+                }
                 return false;
             }
 
@@ -1149,7 +1167,6 @@ namespace
                 g_invalidStateReported =
                     true;
             }
-
             return;
         }
 
@@ -1330,6 +1347,9 @@ namespace MiniMapFogOfWar
         if (tickReceipt.acceptance == MiniMapLib::Services::Acceptance::Rejected ||
             tickReceipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
         {
+            LOG_ERROR("MiniMap: FOW tick registration failed acceptance = %u, error = %u, detail = %s",
+                static_cast<unsigned int>(tickReceipt.acceptance),
+                static_cast<unsigned int>(tickReceipt.status.error), tickReceipt.status.detail.c_str());
             if (g_tickRegistration.id) MiniMap::Services::TryRuntimeEvents()->Remove(g_tickRegistration);
             return false;
         }

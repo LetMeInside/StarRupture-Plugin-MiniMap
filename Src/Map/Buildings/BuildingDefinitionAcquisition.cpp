@@ -1,6 +1,7 @@
 // Copies rooted authored definition and spline-profile values with per-instance metadata.
 // It converts profile FRotator values to the established neutral quaternion convention.
 #if defined(MODLOADER_CLIENT_BUILD)
+#include "plugin_helpers.h"
 #include "BuildingDefinitionAcquisition.h"
 #include "Map/RuntimeFieldAccess.h"
 #include "Native/NativeApi.h"
@@ -175,6 +176,11 @@ namespace MiniMap::BuildingAcquisition
         {
             auto* objects = Services::TryObjects();
             const auto result = objects->FindResident(type, outer, path, outer != nullptr);
+            if (result.status.error != MiniMapLib::Services::Error::None)
+            {
+                LOG_ERROR("MiniMap: building metadata lookup failed path = %ls, error = %u, detail = %s",
+                    path, static_cast<unsigned int>(result.status.error), result.status.detail.c_str());
+            }
             auto* value = result.value ? *result.value : nullptr;
             if (value)
             {
@@ -198,7 +204,16 @@ namespace MiniMap::BuildingAcquisition
             VisualizationTrait = static_cast<SDK::UClass*>(Lookup(L"/Script/MassRepresentation.MassVisualizationTrait"));
             if (!libraryType || !functionType || !BuildingData || !ConfigAsset || !Blueprint || !SplineMesh ||
                 !Walkway || !CosmeticTrait || !VisualizationTrait || !libraryType->ClassDefaultObject)
+            {
+                LOG_ERROR("MiniMap: required building metadata admission failed library = %s, function = %s, buildingData = %s, configAsset = %s, blueprint = %s, splineMesh = %s, walkway = %s, cosmeticTrait = %s, visualizationTrait = %s, libraryDefault = %s",
+                    libraryType ? "available" : "missing", functionType ? "available" : "missing",
+                    BuildingData ? "available" : "missing", ConfigAsset ? "available" : "missing",
+                    Blueprint ? "available" : "missing", SplineMesh ? "available" : "missing",
+                    Walkway ? "available" : "missing", CosmeticTrait ? "available" : "missing",
+                    VisualizationTrait ? "available" : "missing",
+                    libraryType && libraryType->ClassDefaultObject ? "available" : "missing");
                 return false;
+            }
             Library = libraryType->ClassDefaultObject;
             Roots.push_back(Library);
             MiniMapNative::Get()->asset.retainObject(Library);
@@ -206,7 +221,13 @@ namespace MiniMap::BuildingAcquisition
                 L"Conv_SoftClassReferenceToString", functionType, libraryType));
             ObjectConversion = static_cast<SDK::UFunction*>(Lookup(
                 L"Conv_SoftObjectReferenceToString", functionType, libraryType));
-            return ClassConversion && ObjectConversion;
+            if (!ClassConversion || !ObjectConversion)
+            {
+                LOG_ERROR("MiniMap: required building soft-reference conversion lookup failed classConversion = %s, objectConversion = %s",
+                    ClassConversion ? "available" : "missing", ObjectConversion ? "available" : "missing");
+                return false;
+            }
+            return true;
         }
 
         /** Balances temporary asset roots across profile traversal and any nested loads. */

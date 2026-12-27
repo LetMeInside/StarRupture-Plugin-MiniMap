@@ -1,6 +1,7 @@
 #include "Input.h"
 #include "Compatibility.h"
 #include "plugin_helpers.h"
+#include <exception>
 #include <utility>
 
 // Preserve the adapter's expected EModKey vocabulary.
@@ -82,7 +83,22 @@ namespace MiniMap::Adapters::AlienX
             ++NextToken;
             current = entry = &Entries.back();
         }
-        catch (...) { return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::BackendFailure, {}}}; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX key callback entry allocation threw reason = %s", exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX key callback entry allocation threw reason = unknown exception");
+            }
+            return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::BackendFailure, {}}};
+        }
         try
         {
             GetSelf()->hooks->Input->RegisterKeybindByName(entry->OriginalCombo.c_str(), EModKeyEvent::Pressed, NativeKey(kind));
@@ -90,6 +106,20 @@ namespace MiniMap::Adapters::AlienX
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX key callback registration threw token = %llu, reason = %s",
+                    static_cast<unsigned long long>(entry->Token.id), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX key callback registration threw token = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(entry->Token.id));
+            }
             std::lock_guard lock(Mutex);
             entry->Admitting = false;
             entry->Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
@@ -112,7 +142,22 @@ namespace MiniMap::Adapters::AlienX
             ++NextToken;
             Wheel = entry = &Entries.back();
         }
-        catch (...) { return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::BackendFailure, {}}}; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX wheel callback entry allocation threw reason = %s", exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX wheel callback entry allocation threw reason = unknown exception");
+            }
+            return {{}, MiniMapLib::Services::Acceptance::Rejected, {MiniMapLib::Services::Error::BackendFailure, {}}};
+        }
         try
         {
             GetSelf()->hooks->Input->RegisterMouseWheel(&WheelThunk, entry);
@@ -120,6 +165,20 @@ namespace MiniMap::Adapters::AlienX
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX wheel callback registration threw token = %llu, reason = %s",
+                    static_cast<unsigned long long>(entry->Token.id), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX wheel callback registration threw token = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(entry->Token.id));
+            }
             std::lock_guard lock(Mutex);
             entry->Admitting = false;
             entry->Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
@@ -158,7 +217,24 @@ namespace MiniMap::Adapters::AlienX
             }
             else error = MiniMapLib::Services::Error::Unavailable;
         }
-        catch (...) { error = MiniMapLib::Services::Error::BackendFailure; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX input callback removal threw token = %llu, reason = %s",
+                    static_cast<unsigned long long>(token.id), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX input callback removal threw token = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(token.id));
+            }
+            error = MiniMapLib::Services::Error::BackendFailure;
+        }
         std::lock_guard lock(Mutex);
         entry->Registry = registry;
         entry->RemovalError = error;
@@ -175,7 +251,23 @@ namespace MiniMap::Adapters::AlienX
             ++entry->InFlight;
         }
         try { entry->Action(entry->User); }
-        catch (...) {} // The original key dispatcher also contains callback exceptions.
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX key callback threw token = %llu, reason = %s",
+                    static_cast<unsigned long long>(entry->Token.id), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX key callback threw token = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(entry->Token.id));
+            }
+        } // The original key dispatcher also contains callback exceptions.
         std::lock_guard lock(Mutex);
         --entry->InFlight;
     }
@@ -201,7 +293,23 @@ namespace MiniMap::Adapters::AlienX
         if (event.modifiers & PluginWheelMod_RightAlt) modifiers |= std::uint32_t(S::WheelModifier::RightAlt);
         bool handled = false;
         try { handled = entry.Wheel(entry.User, {event.rawDelta, event.rawDeltaH, modifiers, event.uiCapturing}); }
-        catch (...) { LOG_ERROR("MiniMap: wheel callback exception; treated as not consumed"); }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX wheel callback threw, rawDelta = %d, rawDeltaH = %d, reason = %s",
+                    event.rawDelta, event.rawDeltaH, exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX wheel callback threw, rawDelta = %d, rawDeltaH = %d, reason = unknown exception",
+                    event.rawDelta, event.rawDeltaH);
+            }
+        }
         std::lock_guard lock(Mutex);
         --entry.InFlight;
         return handled;

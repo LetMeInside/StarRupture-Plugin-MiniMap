@@ -577,6 +577,14 @@ namespace MiniMapConfig
         // published and no consumers are registered by this preflight.
         auto toggleBeforeSchema = config->ReadRaw({"General", "ToggleMiniMap"}, kEntries[Toggle].defaultText);
         auto wheelBeforeSchema = config->ReadRaw({"Zoom", "MouseWheelKey"}, kEntries[WheelKey].defaultText);
+        if (toggleBeforeSchema.status.error != MiniMapLib::Services::Error::None)
+            LOG_ERROR("MiniMap: startup configuration read failed section = General, key = ToggleMiniMap, error = %u, detail = %s",
+                static_cast<unsigned int>(toggleBeforeSchema.status.error),
+                toggleBeforeSchema.status.detail.c_str());
+        if (wheelBeforeSchema.status.error != MiniMapLib::Services::Error::None)
+            LOG_ERROR("MiniMap: startup configuration read failed section = Zoom, key = MouseWheelKey, error = %u, detail = %s",
+                static_cast<unsigned int>(wheelBeforeSchema.status.error),
+                wheelBeforeSchema.status.detail.c_str());
         const auto schema = config->PublishSchema(kEntries);
         if (schema.error != MiniMapLib::Services::Error::None)
         {
@@ -584,8 +592,13 @@ namespace MiniMapConfig
                 LOG_ERROR("%s", schema.detail.c_str());
             return false;
         }
-        if (config->ValidateStoredSchema().error != MiniMapLib::Services::Error::None)
+        const auto validation = config->ValidateStoredSchema();
+        if (validation.error != MiniMapLib::Services::Error::None)
+        {
+            LOG_ERROR("MiniMap: stored configuration schema validation failed error = %u, detail = %s",
+                static_cast<unsigned int>(validation.error), validation.detail.c_str());
             return false;
+        }
         Settings initial;
         for (int field = 0; field < FieldCount; ++field)
         {
@@ -595,6 +608,11 @@ namespace MiniMapConfig
             const auto result = field == Toggle ? std::move(toggleBeforeSchema) :
                 field == WheelKey ? std::move(wheelBeforeSchema) :
                 config->ReadRaw({entry.section, entry.key}, entry.defaultText);
+            if (result.status.error != MiniMapLib::Services::Error::None && field != Toggle && field != WheelKey)
+                LOG_ERROR("MiniMap: startup configuration read failed section = %.*s, key = %.*s, error = %u, detail = %s",
+                    static_cast<int>(entry.section.size()), entry.section.data(),
+                    static_cast<int>(entry.key.size()), entry.key.data(),
+                    static_cast<unsigned int>(result.status.error), result.status.detail.c_str());
             const char* raw = result.value ? result.value->c_str() : "";
             Keybind owned{};
             Parsed parsed{};

@@ -294,11 +294,27 @@ namespace
     {
         if (token.id || !binding[0]) return true;
         auto* input = S::TryInput();
-        if (!input) return false;
+        if (!input)
+        {
+            LOG_ERROR("MiniMap: input service unavailable while binding action section = %.*s, key = %.*s",
+                static_cast<int>(preference.section.size()), preference.section.data(),
+                static_cast<int>(preference.key.size()), preference.key.data());
+            return false;
+        }
         const auto receipt = input->BindAction({preference, binding.data()}, callback, nullptr);
         token = receipt.token; // Retain cancellation identity even on ambiguous submission.
-        return receipt.acceptance == MiniMapLib::Services::Acceptance::AcceptedUnverified ||
+        const bool accepted = receipt.acceptance == MiniMapLib::Services::Acceptance::AcceptedUnverified ||
             receipt.acceptance == MiniMapLib::Services::Acceptance::VerifiedOperational;
+        if (!accepted)
+        {
+            LOG_ERROR("MiniMap: key action binding failed section = %.*s, key = %.*s, acceptance = %u, error = %u, detail = %s, token = %llu",
+                static_cast<int>(preference.section.size()), preference.section.data(),
+                static_cast<int>(preference.key.size()), preference.key.data(),
+                static_cast<unsigned int>(receipt.acceptance),
+                static_cast<unsigned int>(receipt.status.error), receipt.status.detail.c_str(),
+                static_cast<unsigned long long>(receipt.token.id));
+        }
+        return accepted;
     }
 
 }
@@ -433,15 +449,25 @@ namespace MiniMapUI
         if (receipt.acceptance != MiniMapLib::Services::Acceptance::AcceptedUnverified &&
             receipt.acceptance != MiniMapLib::Services::Acceptance::VerifiedOperational)
         {
-            LOG_ERROR("MiniMap: failed to register widget");
+            LOG_ERROR("MiniMap: overlay registration failed acceptance = %u, error = %u, detail = %s, token = %llu",
+                static_cast<unsigned int>(receipt.acceptance),
+                static_cast<unsigned int>(receipt.status.error), receipt.status.detail.c_str(),
+                static_cast<unsigned long long>(receipt.token.id));
             RemoveWidget();
             return false;
         }
         // Registration is separate from gameplay visibility, exactly as before.
-        viewport->SetVisible(g_widget, false);
+        const auto visibilityStatus = viewport->SetVisible(g_widget, false);
+        if (visibilityStatus.error != MiniMapLib::Services::Error::None)
+        {
+            LOG_ERROR("MiniMap: overlay initial visibility submission failed token = %llu, error = %u, detail = %s",
+                static_cast<unsigned long long>(g_widget.id),
+                static_cast<unsigned int>(visibilityStatus.error), visibilityStatus.detail.c_str());
+        }
 
         if (!S::TryInput() || !MiniMap::Adapters::AlienX::KeyInputAvailable())
         {
+            LOG_ERROR("MiniMap: UI key input service unavailable during initialization");
             RemoveWidget();
 
             return false;

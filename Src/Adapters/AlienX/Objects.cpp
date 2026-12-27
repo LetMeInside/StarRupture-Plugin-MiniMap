@@ -4,6 +4,7 @@
 #include "plugin_helpers.h"
 
 #include <algorithm>
+#include <exception>
 #include <limits>
 #include <vector>
 #include <Windows.h>
@@ -46,6 +47,8 @@ namespace
         __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION || GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR
             ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH)
         {
+            LOG_ERROR("MiniMap: AlienX resident lookup raised a structured exception address = %p, exceptionCode = 0x%08lX",
+                reinterpret_cast<void*>(address), static_cast<unsigned long>(GetExceptionCode()));
             return false;
         }
     }
@@ -60,6 +63,8 @@ namespace
         __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION || GetExceptionCode() == EXCEPTION_IN_PAGE_ERROR
             ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH)
         {
+            LOG_ERROR("MiniMap: AlienX engine allocation release raised a structured exception allocation = %p, exceptionCode = 0x%08lX",
+                allocation, static_cast<unsigned long>(GetExceptionCode()));
             return false;
         }
     }
@@ -85,7 +90,22 @@ namespace MiniMap::Adapters::AlienX
                 walker && walker->IsReady && walker->FindObjectsByClassNameInto && walker->InvokeResolvedUFunction &&
                 engine->GetStaticFindObjectByNameAddress() != 0;
         }
-        catch (...) { return false; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX object readiness query threw reason = %s", exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX object readiness query threw reason = unknown exception");
+            }
+            return false;
+        }
     }
 
     Result<SDK::UObject*> Objects::FindResident(SDK::UClass* type, SDK::UObject* outer,
@@ -109,6 +129,20 @@ namespace MiniMap::Adapters::AlienX
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX resident object lookup threw pathCharacters = %llu, reason = %s",
+                    static_cast<unsigned long long>(path.size()), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX resident object lookup threw pathCharacters = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(path.size()));
+            }
             return FailedObject(Error::BackendFailure, "resident lookup failed");
         }
     }
@@ -145,6 +179,20 @@ namespace MiniMap::Adapters::AlienX
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX class-default lookup threw classNameBytes = %llu, reason = %s",
+                    static_cast<unsigned long long>(className.size()), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX class-default lookup threw classNameBytes = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(className.size()));
+            }
             return FailedMatches(Error::BackendFailure, "AlienX class-default lookup failed");
         }
     }
@@ -164,6 +212,20 @@ namespace MiniMap::Adapters::AlienX
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX reflection invocation threw object = %p, function = %p, reason = %s",
+                    static_cast<void*>(object), static_cast<void*>(function), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX reflection invocation threw object = %p, function = %p, reason = unknown exception",
+                    static_cast<void*>(object), static_cast<void*>(function));
+            }
             return Failure(Error::BackendFailure, "AlienX reflection invocation failed");
         }
     }
@@ -185,6 +247,20 @@ namespace MiniMap::Adapters::AlienX
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX engine allocation release threw allocation = %p, reason = %s",
+                    allocation, exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX engine allocation release threw allocation = %p, reason = unknown exception",
+                    allocation);
+            }
             return {Error::OwnershipUncertain, {}};
         }
     }

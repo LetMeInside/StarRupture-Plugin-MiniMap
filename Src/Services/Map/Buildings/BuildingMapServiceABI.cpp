@@ -70,6 +70,20 @@ namespace MiniMapLib::Services::Map::Buildings
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI resource release threw world = %p, reason = %s",
+                    static_cast<void*>(MiniMapMap::GetWorld()), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI resource release threw world = %p, reason = unknown exception",
+                    static_cast<void*>(MiniMapMap::GetWorld()));
+            }
             return false;
         }
     }
@@ -201,12 +215,17 @@ namespace MiniMapLib::Services::Map::Buildings
         if (state.Collector != nullptr)
             return BUILDING_MAP_ABI_BUSY;
         if (state.NextHandle == 0)
+        {
+            LOG_ERROR("MiniMap: BuildingMap ABI collector handle allocation failed operation = CreateCollector, nextHandle = 0");
             return BUILDING_MAP_ABI_FAILED;
+        }
         try
         {
             state.Collector = state.Service->CreateCollector();
             if (state.Collector == nullptr)
             {
+                LOG_ERROR("MiniMap: BuildingMap ABI collector creation returned null world = %p",
+                    static_cast<void*>(MiniMapMap::GetWorld()));
                 return BUILDING_MAP_ABI_UNAVAILABLE;
             }
             state.CollectorHandle = state.NextHandle++;
@@ -215,6 +234,26 @@ namespace MiniMapLib::Services::Map::Buildings
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::invalid_argument&)
+            {
+            }
+            catch (const std::overflow_error&)
+            {
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI collector creation threw world = %p, reason = %s",
+                    static_cast<void*>(MiniMapMap::GetWorld()), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI collector creation threw world = %p, reason = unknown exception",
+                    static_cast<void*>(MiniMapMap::GetWorld()));
+            }
             const auto failure = CurrentExceptionResult();
             EndGameSession();
             return failure;
@@ -252,13 +291,21 @@ namespace MiniMapLib::Services::Map::Buildings
         if (state.Viewport != nullptr)
             return BUILDING_MAP_ABI_BUSY;
         if (state.NextHandle == 0)
+        {
+            LOG_ERROR("MiniMap: BuildingMap ABI viewport handle allocation failed operation = OpenViewport, nextHandle = 0");
             return BUILDING_MAP_ABI_FAILED;
+        }
         try
         {
             state.Viewport = state.Service->OpenViewport(
                 state.Collector.get(), xMapUnits, yMapUnits, widthMapUnits, heightMapUnits);
             if (state.Viewport == nullptr)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI viewport creation returned null world = %p, rect = (%.3f, %.3f, %.3f, %.3f)",
+                    static_cast<void*>(MiniMapMap::GetWorld()),
+                    xMapUnits, yMapUnits, widthMapUnits, heightMapUnits);
                 return BUILDING_MAP_ABI_FAILED;
+            }
             state.ViewportHandle = state.NextHandle++;
             *output = state.ViewportHandle;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
@@ -272,6 +319,26 @@ namespace MiniMapLib::Services::Map::Buildings
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::invalid_argument&)
+            {
+            }
+            catch (const std::overflow_error&)
+            {
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI viewport open threw rect = (%.3f, %.3f, %.3f, %.3f), reason = %s",
+                    xMapUnits, yMapUnits, widthMapUnits, heightMapUnits, exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI viewport open threw rect = (%.3f, %.3f, %.3f, %.3f), reason = unknown exception",
+                    xMapUnits, yMapUnits, widthMapUnits, heightMapUnits);
+            }
             return CurrentExceptionResult();
         }
     }
@@ -296,14 +363,40 @@ namespace MiniMapLib::Services::Map::Buildings
             return BUILDING_MAP_ABI_INVALID_ARGUMENT;
         try
         {
-            return state.Viewport->Update(
+            const bool updated = state.Viewport->Update(
                 xMapUnits, yMapUnits, widthMapUnits, heightMapUnits,
-                schedulingPreference == BUILDING_MAP_ABI_SCHEDULING_PREFERENCE_INTERACTIVE)
-                ? BUILDING_MAP_ABI_OK
-                : BUILDING_MAP_ABI_FAILED;
+                schedulingPreference == BUILDING_MAP_ABI_SCHEDULING_PREFERENCE_INTERACTIVE);
+            if (!updated)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI viewport update returned false rect = (%.3f, %.3f, %.3f, %.3f), schedulingPreference = %u",
+                    xMapUnits, yMapUnits, widthMapUnits, heightMapUnits,
+                    static_cast<unsigned int>(schedulingPreference));
+                return BUILDING_MAP_ABI_FAILED;
+            }
+            return BUILDING_MAP_ABI_OK;
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::invalid_argument&)
+            {
+            }
+            catch (const std::overflow_error&)
+            {
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI viewport update threw rect = (%.3f, %.3f, %.3f, %.3f), reason = %s",
+                    xMapUnits, yMapUnits, widthMapUnits, heightMapUnits, exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI viewport update threw rect = (%.3f, %.3f, %.3f, %.3f), reason = unknown exception",
+                    xMapUnits, yMapUnits, widthMapUnits, heightMapUnits);
+            }
             return CurrentExceptionResult();
         }
     }
@@ -329,6 +422,22 @@ namespace MiniMapLib::Services::Map::Buildings
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI section image copy threw local = (%llu, %llu), capacity = %llu, reason = %s",
+                    static_cast<unsigned long long>(localX), static_cast<unsigned long long>(localY),
+                    static_cast<unsigned long long>(capacity), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: BuildingMap ABI section image copy threw local = (%llu, %llu), capacity = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(localX), static_cast<unsigned long long>(localY),
+                    static_cast<unsigned long long>(capacity));
+            }
             return CurrentExceptionResult();
         }
     }
@@ -350,10 +459,20 @@ namespace MiniMapLib::Services::Map::Buildings
         image.Height = borrowed.PixelHeight;
         image.RowStride = uint64_t(image.Width) * 4;
         if (image.Width == 0 || image.Height == 0 || image.RowStride > UINT64_MAX / image.Height)
+        {
+            LOG_ERROR("MiniMap: BuildingMap ABI completed image dimensions invalid width = %u, height = %u, rowStride = %llu",
+                image.Width, image.Height, static_cast<unsigned long long>(image.RowStride));
             return BUILDING_MAP_ABI_FAILED;
+        }
         image.ByteCount = image.RowStride * image.Height;
         if (image.ByteCount != borrowed.Rgba8Bytes.size())
+        {
+            LOG_ERROR("MiniMap: BuildingMap ABI completed image byte count mismatch width = %u, height = %u, rowStride = %llu, observedByteCount = %llu, sourceByteCount = %llu",
+                image.Width, image.Height, static_cast<unsigned long long>(image.RowStride),
+                static_cast<unsigned long long>(image.ByteCount),
+                static_cast<unsigned long long>(borrowed.Rgba8Bytes.size()));
             return BUILDING_MAP_ABI_FAILED;
+        }
         if (capacity < image.ByteCount)
             return BUILDING_MAP_ABI_BUFFER_TOO_SMALL;
         std::memcpy(buffer, borrowed.Rgba8Bytes.data(), static_cast<size_t>(image.ByteCount));

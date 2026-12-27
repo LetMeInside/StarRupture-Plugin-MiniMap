@@ -37,6 +37,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstring>
+#include <exception>
 #include <map>
 #include <new>
 #include <optional>
@@ -1004,9 +1005,20 @@ namespace MiniMap::BuildingAcquisition
             }
             catch (...)
             {
+                try
+                {
+                    throw;
+                }
+                catch (const std::exception& exception)
+                {
+                    LOG_ERROR("MiniMap: Spline policy initialization threw operation = ReadECrBuildingID, reason = %s",
+                        exception.what());
+                }
+                catch (...)
+                {
+                    LOG_ERROR("MiniMap: Spline policy initialization threw operation = ReadECrBuildingID, reason = unknown exception");
+                }
                 SplinePolicyByBuildingId.clear();
-                Services::LogMessage(Services::Level::Error,
-                    "MiniMap: Spline policy initialization failed while reading ECrBuildingID.");
             }
         }
 
@@ -1304,6 +1316,20 @@ namespace MiniMap::BuildingAcquisition
                     }
                     catch (...)
                     {
+                        try
+                        {
+                            throw;
+                        }
+                        catch (const std::exception& exception)
+                        {
+                            LOG_ERROR("MiniMap: BuildingMap Mass chunk visitor threw manager = %p, reason = %s",
+                                const_cast<void*>(Manager), exception.what());
+                        }
+                        catch (...)
+                        {
+                            LOG_ERROR("MiniMap: BuildingMap Mass chunk visitor threw manager = %p, reason = unknown exception",
+                                const_cast<void*>(Manager));
+                        }
                         callbackFailed = true;
                     }
                 };
@@ -1315,6 +1341,20 @@ namespace MiniMap::BuildingAcquisition
             }
             catch (...)
             {
+                try
+                {
+                    throw;
+                }
+                catch (const std::exception& exception)
+                {
+                    LOG_ERROR("MiniMap: BuildingMap Mass chunk traversal threw manager = %p, reason = %s",
+                        const_cast<void*>(Manager), exception.what());
+                }
+                catch (...)
+                {
+                    LOG_ERROR("MiniMap: BuildingMap Mass chunk traversal threw manager = %p, reason = unknown exception",
+                        const_cast<void*>(Manager));
+                }
                 return false;
             }
         }
@@ -2629,6 +2669,24 @@ namespace MiniMap::BuildingAcquisition
             }
             catch (...)
             {
+                try
+                {
+                    throw;
+                }
+                catch (const std::exception& exception)
+                {
+                    LOG_ERROR("MiniMap: BuildingMap membership reconciliation threw world = %p, manager = %p, generation = %llu, request = %llu, reason = %s",
+                        static_cast<void*>(context.World), const_cast<void*>(context.Manager),
+                        static_cast<unsigned long long>(context.Session),
+                        static_cast<unsigned long long>(context.Request), exception.what());
+                }
+                catch (...)
+                {
+                    LOG_ERROR("MiniMap: BuildingMap membership reconciliation threw world = %p, manager = %p, generation = %llu, request = %llu, reason = unknown exception",
+                        static_cast<void*>(context.World), const_cast<void*>(context.Manager),
+                        static_cast<unsigned long long>(context.Session),
+                        static_cast<unsigned long long>(context.Request));
+                }
                 complete = false;
             }
             if (!IsContextCurrent(native, context))
@@ -3329,6 +3387,8 @@ namespace MiniMap::BuildingAcquisition
             occurrence.hasMapPosition = BuildingCollectorV2::HasValidMapPosition(building);
             if (!occurrence.hasMapPosition)
             {
+                LOG_ERROR("MiniMap: BuildingMap committed occurrence has no finite XY origin index = %d, serial = %d, position = (%.9g, %.9g)",
+                    building.Index, building.Serial, building.Position[0], building.Position[1]);
                 throw std::runtime_error("Committed building occurrence has no finite XY origin.");
             }
             occurrence.xMapUnits = building.Position[0];
@@ -3356,6 +3416,8 @@ namespace MiniMap::BuildingAcquisition
         {
             if (!std::isfinite(building.ResolvedReach) || building.ResolvedReach < 0.0)
             {
+                LOG_ERROR("MiniMap: BuildingMap committed occurrence has invalid resolved reach index = %d, serial = %d, resolvedReach = %.9g",
+                    building.Index, building.Serial, building.ResolvedReach);
                 throw std::runtime_error("Committed building has an invalid resolved reach.");
             }
             if (!TryGetReachedGridRange(occurrence.xMapUnits, building.ResolvedReach, lookup.SectionSize,
@@ -3626,6 +3688,26 @@ namespace MiniMap::BuildingAcquisition
             }
             catch (...)
             {
+                try
+                {
+                    throw;
+                }
+                catch (const std::exception& exception)
+                {
+                    LOG_ERROR("MiniMap: BuildingMap Section publication build threw world = %p, manager = %p, generation = %llu, requestGeneration = %llu, requestedSections = %llu, reason = %s",
+                        static_cast<void*>(World), const_cast<void*>(Manager),
+                        static_cast<unsigned long long>(Generation),
+                        static_cast<unsigned long long>(RequestGeneration),
+                        static_cast<unsigned long long>(missingRegions.size()), exception.what());
+                }
+                catch (...)
+                {
+                    LOG_ERROR("MiniMap: BuildingMap Section publication build threw world = %p, manager = %p, generation = %llu, requestGeneration = %llu, requestedSections = %llu, reason = unknown exception",
+                        static_cast<void*>(World), const_cast<void*>(Manager),
+                        static_cast<unsigned long long>(Generation),
+                        static_cast<unsigned long long>(RequestGeneration),
+                        static_cast<unsigned long long>(missingRegions.size()));
+                }
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
                 metrics.TotalMilliseconds =
                     std::chrono::duration<double, std::milli>(Clock::now() - buildStarted).count();
@@ -4308,6 +4390,10 @@ namespace MiniMap::BuildingAcquisition
         }
         catch (const std::bad_alloc&)
         {
+            LOG_ERROR("MiniMap: BuildingMap regional scan allocation failed world = %p, manager = %p, generation = %llu, requestGeneration = %llu",
+                static_cast<void*>(state_->World), const_cast<void*>(state_->Manager),
+                static_cast<unsigned long long>(state_->Generation),
+                static_cast<unsigned long long>(state_->RequestGeneration));
             // Retain the last committed dataset; failed scans remain unavailable through MembershipComplete.
             state_->MembershipComplete = false;
             state_->CommittedCoverageValid = false;

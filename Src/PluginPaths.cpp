@@ -3,6 +3,7 @@
 
 #include "PluginPaths.h"
 #include <MiniMapLib/Services/CacheRoot/CacheRoot.h>
+#include "Services/Log.h"
 
 #include <string>
 
@@ -28,6 +29,10 @@ namespace MiniMap::PluginPaths
                 GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
             if (!GetModuleHandleExW(flags, reinterpret_cast<LPCWSTR>(&PluginPaths::_moduleAnchor), &module))
             {
+                const DWORD nativeError = GetLastError();
+                MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                    "MiniMap plugin path resolution failed, operation = GetModuleHandleExW, nativeError = %lu",
+                    static_cast<unsigned long>(nativeError));
                 return result;
             }
             std::wstring path(32768, L'\0');
@@ -35,12 +40,22 @@ namespace MiniMap::PluginPaths
             const DWORD length = GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()));
             if (length == 0 || length >= path.size())
             {
+                const DWORD nativeError = length == 0 ? GetLastError() : 0;
+                MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                    "MiniMap plugin path resolution failed, operation = GetModuleFileNameW, observedLength = %lu, capacity = %llu, nativeErrorAvailable = %u, nativeError = %lu",
+                    static_cast<unsigned long>(length), static_cast<unsigned long long>(path.size()),
+                    length == 0 ? 1u : 0u, static_cast<unsigned long>(nativeError));
                 return result;
             }
             path.resize(length);
             result.Failure = "absolute extended plugin directory normalization";
             result.Succeeded = ::MiniMapLib::Services::CacheRoot::CacheRoot::MakeExtendedPath(
                 std::filesystem::path(path).parent_path(), result.Directory);
+            if (!result.Succeeded)
+            {
+                MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                    "MiniMap plugin path resolution failed, operation = MakeExtendedPath, target = plugin directory");
+            }
             return result;
         }();
         if (failure != nullptr)
@@ -67,11 +82,18 @@ namespace MiniMap::PluginPaths
         const DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
         if (length == 0 || length >= path.size())
         {
+            const DWORD nativeError = length == 0 ? GetLastError() : 0;
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap executable path resolution failed, operation = GetModuleFileNameW, observedLength = %lu, capacity = %llu, nativeErrorAvailable = %u, nativeError = %lu",
+                static_cast<unsigned long>(length), static_cast<unsigned long long>(path.size()),
+                length == 0 ? 1u : 0u, static_cast<unsigned long>(nativeError));
             return false;
         }
         path.resize(length);
         if (!::MiniMapLib::Services::CacheRoot::CacheRoot::MakeExtendedPath(path, output))
         {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap executable path resolution failed, operation = MakeExtendedPath, target = host executable");
             if (failure != nullptr)
             {
                 *failure = "absolute extended executable path normalization";

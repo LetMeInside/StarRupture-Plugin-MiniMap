@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <utility>
 
 namespace MiniMapTerrainSource::TerrainReconciliationState
@@ -129,15 +130,27 @@ namespace MiniMapTerrainSource
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: terrain chunk acquisition threw radiationLevel = %d, grid = (%d, %d), chunk = (%d, %d), receipt = %d, reason = %s",
+                    identity.RadiationLevel, identity.GridX, identity.GridY, identity.ChunkX, identity.ChunkY,
+                    resident->Owner.HasRecord() ? 1 : 0, exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: terrain chunk acquisition threw radiationLevel = %d, grid = (%d, %d), chunk = (%d, %d), receipt = %d, reason = unknown exception",
+                    identity.RadiationLevel, identity.GridX, identity.GridY, identity.ChunkX, identity.ChunkY,
+                    resident->Owner.HasRecord() ? 1 : 0);
+            }
             std::lock_guard lock(g_renderMutex);
             if (ownershipUncertain || resident->Owner.HasRecord())
             {
                 resident->State = ResidentState::Retained;
                 resident->Descriptor.Texture = {};
-                LOG_ERROR("MiniMap: terrain: acquisition retained without publication "
-                    "R%d grid=(%d, %d) chunk=(%d, %d) receipt=%d", identity.RadiationLevel,
-                    identity.GridX, identity.GridY, identity.ChunkX, identity.ChunkY,
-                    resident->Owner.HasRecord() ? 1 : 0);
                 throw;
             }
             const auto found = std::find_if(g_residentChunks.begin(), g_residentChunks.end(),

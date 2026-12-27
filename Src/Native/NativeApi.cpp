@@ -529,6 +529,8 @@ namespace MiniMapNative
             reinterpret_cast<MassApi::StaticStructFn>(addresses.splineActorPayloadStaticStruct)();
         if (!g_nativeApi.splinePayload.payloadType)
         {
+            LOG_ERROR("MiniMap: required native type lookup failed operation = splineActorPayloadStaticStruct, address = %p",
+                reinterpret_cast<void*>(addresses.splineActorPayloadStaticStruct));
             Shutdown();
             return false;
         }

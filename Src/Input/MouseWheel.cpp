@@ -79,6 +79,9 @@ namespace MiniMapMouseWheel
         g_wheelRegistration = receipt.token;
         if (receipt.acceptance == MiniMapLib::Services::Acceptance::Rejected || receipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
         {
+            LOG_ERROR("MiniMap: mouse-wheel callback registration failed acceptance = %u, error = %u, detail = %s",
+                static_cast<unsigned int>(receipt.acceptance),
+                static_cast<unsigned int>(receipt.status.error), receipt.status.detail.c_str());
             Shutdown();
             return false;
         }
@@ -100,7 +103,17 @@ namespace MiniMapMouseWheel
         {
             if (g_wheelRegistration.id)
             {
-                if (auto* input = S::TryInput()) input->Remove(g_wheelRegistration);
+                if (auto* input = S::TryInput())
+                {
+                    const auto removal = input->Remove(g_wheelRegistration);
+                    if (removal.status.error != MiniMapLib::Services::Error::None ||
+                        removal.registry == MiniMapLib::Services::RegistryRemoval::Unknown)
+                    {
+                        LOG_ERROR("MiniMap: mouse-wheel callback cleanup failed registry = %u, error = %u, detail = %s",
+                            static_cast<unsigned int>(removal.registry),
+                            static_cast<unsigned int>(removal.status.error), removal.status.detail.c_str());
+                    }
+                }
                 g_wheelRegistration = {};
             }
             return;
@@ -109,7 +122,17 @@ namespace MiniMapMouseWheel
         // Plugin/engine lifecycle teardown runs while the existing self is valid.
         // The adapter retains closed wheel records for registry snapshots;
         // unregister is not an in-flight callback barrier or a DLL-unload fix.
-        if (auto* input = S::TryInput()) input->Remove(g_wheelRegistration);
+        if (auto* input = S::TryInput())
+        {
+            const auto removal = input->Remove(g_wheelRegistration);
+            if (removal.status.error != MiniMapLib::Services::Error::None ||
+                removal.registry == MiniMapLib::Services::RegistryRemoval::Unknown)
+            {
+                LOG_ERROR("MiniMap: mouse-wheel callback cleanup failed registry = %u, error = %u, detail = %s",
+                    static_cast<unsigned int>(removal.registry),
+                    static_cast<unsigned int>(removal.status.error), removal.status.detail.c_str());
+            }
+        }
         g_wheelRegistration = {};
         g_registered = false;
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS

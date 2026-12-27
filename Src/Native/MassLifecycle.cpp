@@ -2,6 +2,7 @@
 
 // Implements production building-mutation publication and bounded typed lifecycle detours.
 #include "MassLifecycle.h"
+#include "plugin_helpers.h"
 
 #include "../Services/NativeHooks.h"
 #include "../Services/Runtime.h"
@@ -13,6 +14,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 
 namespace
 {
@@ -46,8 +48,7 @@ namespace
 
 namespace MiniMapMassLifecycle
 {
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-	/** Names a bounded hook installation state for ten-second operational status. */
+	/** Names a bounded hook installation state for operational diagnostics. */
 	const char* MassLifecycle::HookStateName(int state) noexcept
 	{
 		if (state == static_cast<int>(S::HookInstallState::Active))
@@ -60,7 +61,6 @@ namespace MiniMapMassLifecycle
 		}
 		return "rejected";
 	}
-#endif
 
 	/** Publishes the typed trampoline exactly as returned by the native hook backend. */
 	template<typename Function>
@@ -126,18 +126,31 @@ namespace MiniMapMassLifecycle
 		}
 		catch (...)
 		{
+			try
+			{
+				throw;
+			}
+			catch (const std::exception& exception)
+			{
+				LOG_ERROR("MiniMap: building mutation hook installation threw createState = %s, destroyState = %s, reason = %s",
+					HookStateName(CreateInstallState.load(std::memory_order_acquire)),
+					HookStateName(DestroyInstallState.load(std::memory_order_acquire)), exception.what());
+			}
+			catch (...)
+			{
+				LOG_ERROR("MiniMap: building mutation hook installation threw createState = %s, destroyState = %s, reason = unknown exception",
+					HookStateName(CreateInstallState.load(std::memory_order_acquire)),
+					HookStateName(DestroyInstallState.load(std::memory_order_acquire)));
+			}
 			Shutdown();
 			return false;
 		}
 		if (!createInstalled || !destroyInstalled)
 		{
-			Shutdown();
-#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-            MiniMapLib::Services::Logf( MiniMapLib::Services::Level::Error,
-                "MiniMap: building mutation hook install failed create=%s destroy=%s",
+			LOG_ERROR("MiniMap: building mutation hook install failed create = %s, destroy = %s",
                 HookStateName(CreateInstallState.load(std::memory_order_acquire)),
-                HookStateName(DestroyInstallState.load(std::memory_order_acquire)));
-#endif
+				HookStateName(DestroyInstallState.load(std::memory_order_acquire)));
+			Shutdown();
 			return false;
 		}
 		return true;
@@ -166,6 +179,22 @@ namespace MiniMapMassLifecycle
 			}
 			catch (...)
 			{
+				try
+				{
+					throw;
+				}
+				catch (const std::exception& exception)
+				{
+					LOG_ERROR("MiniMap: building mutation hook removal threw slot = %llu, handle = %llu, reason = %s",
+						static_cast<unsigned long long>(slot),
+						static_cast<unsigned long long>(HookHandles[slot].id), exception.what());
+				}
+				catch (...)
+				{
+					LOG_ERROR("MiniMap: building mutation hook removal threw slot = %llu, handle = %llu, reason = unknown exception",
+						static_cast<unsigned long long>(slot),
+						static_cast<unsigned long long>(HookHandles[slot].id));
+				}
 			}
 		}
 	}

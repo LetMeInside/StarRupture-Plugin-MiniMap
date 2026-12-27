@@ -38,6 +38,7 @@
 #include <array>
 #include <atomic>
 #include <filesystem>
+#include <exception>
 #include <limits>
 #include <memory>
 #endif
@@ -941,6 +942,19 @@ bool CacheOwnerShutdown::CloseBuildingMapConsumers()
     }
     catch (...)
     {
+        try
+        {
+            throw;
+        }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: BuildingMap ABI shutdown threw during cache owner retirement reason = %s",
+                exception.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("MiniMap: BuildingMap ABI shutdown threw during cache owner retirement reason = unknown exception");
+        }
         complete = false;
     }
     try
@@ -949,6 +963,18 @@ bool CacheOwnerShutdown::CloseBuildingMapConsumers()
     }
     catch (...)
     {
+        try
+        {
+            throw;
+        }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: UI shutdown threw during cache owner retirement reason = %s", exception.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("MiniMap: UI shutdown threw during cache owner retirement reason = unknown exception");
+        }
         complete = false;
     }
     return complete;
@@ -1002,6 +1028,20 @@ bool CacheOwnerShutdown::QuiesceAndClear()
     }
     catch (...)
     {
+        try
+        {
+            throw;
+        }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: host consumer shutdown coordination threw world = %p, reason = %s",
+                static_cast<void*>(MiniMapMap::GetWorld()), exception.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("MiniMap: host consumer shutdown coordination threw world = %p, reason = unknown exception",
+                static_cast<void*>(MiniMapMap::GetWorld()));
+        }
         hostConsumersClosed = false;
     }
 
@@ -1018,6 +1058,20 @@ bool CacheOwnerShutdown::QuiesceAndClear()
     }
     catch (...)
     {
+        try
+        {
+            throw;
+        }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: Library engine shutdown threw world = %p, reason = %s",
+                static_cast<void*>(MiniMapMap::GetWorld()), exception.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("MiniMap: Library engine shutdown threw world = %p, reason = unknown exception",
+                static_cast<void*>(MiniMapMap::GetWorld()));
+        }
         libraryRetired = false;
     }
 
@@ -1148,9 +1202,24 @@ static void OnExperienceLoadComplete()
         }
         catch (...)
         {
-            g_terrainService.RejectPrivateCaptureBatchAdmission(
-                {}, "Capture batch configuration threw before native admission.");
-            LOG_ERROR("MiniMap: Forgotten Engine capture batch admission threw; gameplay remains admitted");
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                g_terrainService.RejectPrivateCaptureBatchAdmission(
+                    {}, exception.what());
+                LOG_ERROR("MiniMap: Forgotten Engine capture batch admission failed operation = RequestBatch, world = %p, reason = %s; gameplay remains admitted",
+                    static_cast<void*>(MiniMapMap::GetWorld()), exception.what());
+            }
+            catch (...)
+            {
+                g_terrainService.RejectPrivateCaptureBatchAdmission(
+                    {}, "Unknown exception during capture batch admission.");
+                LOG_ERROR("MiniMap: Forgotten Engine capture batch admission failed operation = RequestBatch, world = %p, reason = unknown exception; gameplay remains admitted",
+                    static_cast<void*>(MiniMapMap::GetWorld()));
+            }
         }
     }
 }
@@ -1169,7 +1238,20 @@ static void OnBeforeWorldEndPlay(SDK::UWorld* world,const char*)
         }
         catch (...)
         {
-            LOG_ERROR("MiniMap: gameplay Mass lifecycle closure failed during world termination");
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: gameplay Mass lifecycle closure threw during world termination world = %p, reason = %s",
+                    static_cast<void*>(world), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: gameplay Mass lifecycle closure threw during world termination world = %p, reason = unknown exception",
+                    static_cast<void*>(world));
+            }
         }
         try
         {
@@ -1177,7 +1259,20 @@ static void OnBeforeWorldEndPlay(SDK::UWorld* world,const char*)
         }
         catch (...)
         {
-            LOG_ERROR("MiniMap: MiniMap presentation closure failed during world termination");
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: MiniMap presentation closure threw during world termination world = %p, reason = %s",
+                    static_cast<void*>(world), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: MiniMap presentation closure threw during world termination world = %p, reason = unknown exception",
+                    static_cast<void*>(world));
+            }
         }
     }
     bool terrainRetired = false;
@@ -1188,6 +1283,20 @@ static void OnBeforeWorldEndPlay(SDK::UWorld* world,const char*)
     }
     catch (...)
     {
+        try
+        {
+            throw;
+        }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: Terrain private-world retirement threw world = %p, reason = %s",
+                static_cast<void*>(world), exception.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("MiniMap: Terrain private-world retirement threw world = %p, reason = unknown exception",
+                static_cast<void*>(world));
+        }
         terrainRetired = false;
     }
     if (terrainRetired && currentGameplayWorld)
@@ -1205,6 +1314,20 @@ static void OnBeforeWorldEndPlay(SDK::UWorld* world,const char*)
     }
     catch (...)
     {
+        try
+        {
+            throw;
+        }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: Building gameplay session retirement threw world = %p, reason = %s",
+                static_cast<void*>(world), exception.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("MiniMap: Building gameplay session retirement threw world = %p, reason = unknown exception",
+                static_cast<void*>(world));
+        }
         buildingRetired = false;
     }
     if (buildingRetired)
@@ -1244,7 +1367,20 @@ static void OnAfterWorldEndPlay(
         }
         catch (...)
         {
-            LOG_ERROR("MiniMap: gameplay Mass lifecycle closure failed after world termination");
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: gameplay Mass lifecycle closure threw after world termination world = %p, reason = %s",
+                    static_cast<void*>(world), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: gameplay Mass lifecycle closure threw after world termination world = %p, reason = unknown exception",
+                    static_cast<void*>(world));
+            }
         }
         try
         {
@@ -1252,7 +1388,20 @@ static void OnAfterWorldEndPlay(
         }
         catch (...)
         {
-            LOG_ERROR("MiniMap: MiniMap presentation closure failed after world termination");
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: MiniMap presentation closure threw after world termination world = %p, reason = %s",
+                    static_cast<void*>(world), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: MiniMap presentation closure threw after world termination world = %p, reason = unknown exception",
+                    static_cast<void*>(world));
+            }
         }
     }
     bool terrainRetired = false;
@@ -1263,6 +1412,20 @@ static void OnAfterWorldEndPlay(
     }
     catch (...)
     {
+        try
+        {
+            throw;
+        }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: Terrain private-world retirement threw after gameplay EndPlay world = %p, reason = %s",
+                static_cast<void*>(world), exception.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("MiniMap: Terrain private-world retirement threw after gameplay EndPlay world = %p, reason = unknown exception",
+                static_cast<void*>(world));
+        }
         terrainRetired = false;
     }
     if (!terrainRetired)
@@ -1282,6 +1445,20 @@ static void OnAfterWorldEndPlay(
     }
     catch (...)
     {
+        try
+        {
+            throw;
+        }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: Building gameplay session retirement threw after gameplay EndPlay world = %p, reason = %s",
+                static_cast<void*>(world), exception.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("MiniMap: Building gameplay session retirement threw after gameplay EndPlay world = %p, reason = unknown exception",
+                static_cast<void*>(world));
+        }
         buildingRetired = false;
     }
     if (buildingRetired)

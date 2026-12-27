@@ -1,5 +1,6 @@
 #include "NativeHooks.h"
 #include "Compatibility.h"
+#include "Services/Log.h"
 
 #if defined(MODLOADER_CLIENT_BUILD)
 namespace MiniMap::Adapters::AlienX
@@ -24,8 +25,13 @@ namespace MiniMap::Adapters::AlienX
         entry.Backend = hooks->Install(detour.target, detour.entry, &original);
         entry.Original = original;
         if (!entry.Backend || !original)
+        {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap: AlienX native hook install returned incomplete pair target = %p, handle = %p, original = %p",
+                detour.target, entry.Backend, original);
             return {entry.Backend ? entry.Token : S::Hook{}, S::HookInstallState::BackendUnknown,
                 {MiniMapLib::Services::Error::OwnershipUncertain, "AlienX Install returned an incomplete handle/original pair"}};
+        }
         // Compatibility publication only: the entry may already be reachable.
         detour.publishOriginal(detour.owner, original);
         entry.State = S::HookInstallState::Active;

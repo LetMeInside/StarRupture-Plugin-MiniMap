@@ -8,6 +8,7 @@
 #include <Unreal/GpuReadback/UnrealGpuReadbackAdapter.h>
 #include "StarRuptureNativeGpuReadbackBindings.h"
 #include "Native/NativeApi.h"
+#include "Services/Log.h"
 
 extern std::uint32_t GNumExplicitGPUsForRendering;
 
@@ -77,6 +78,9 @@ namespace MiniMapNative::Host
         const std::uint32_t gpuCount = *api->texture.explicitGpuCount;
         if (gpuCount == 0 || gpuCount > 8)
         {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap native GPU count validation failed, operation = InitializeGpuCount, observed = %u, expected = 1..8",
+                gpuCount);
             return false;
         }
 
@@ -86,7 +90,14 @@ namespace MiniMapNative::Host
             return true;
         }
 
-        return GNumExplicitGPUsForRendering == gpuCount;
+        if (GNumExplicitGPUsForRendering != gpuCount)
+        {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap native GPU count mismatch, operation = InitializeGpuCount, observed = %u, existing = %u",
+                gpuCount, GNumExplicitGPUsForRendering);
+            return false;
+        }
+        return true;
     }
 }
 #endif

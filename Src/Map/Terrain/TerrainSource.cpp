@@ -118,6 +118,8 @@ namespace
 
         if (terrainDataSoftPtr == nullptr)
         {
+            LOG_ERROR("MiniMap: terrain data soft-reference field lookup failed operation = ResolveDevSettingsTerrainData, fieldOffset = %d, expectedOffset = nonnegative admitted field offset",
+                g_fieldOffsets.DevSettingsTerrainData);
             return nullptr;
         }
 
@@ -323,17 +325,44 @@ namespace MiniMapTerrainSource
             terrainData, g_fieldOffsets.TerrainDataSegmentSize);
         const auto* segments = MiniMap::MapRuntimeAccess::Field<
             SDK::TArray<SDK::FCrTerrainSegmentData>>(terrainData, g_fieldOffsets.TerrainDataSegments);
-        if (segmentSize == nullptr || segments == nullptr) return false;
+        if (segmentSize == nullptr || segments == nullptr)
+        {
+            LOG_ERROR("MiniMap: terrain extent metadata lookup failed segmentSizeOffset = %d, segmentSize = %s, segmentsOffset = %d, segments = %s",
+                g_fieldOffsets.TerrainDataSegmentSize, segmentSize ? "available" : "missing",
+                g_fieldOffsets.TerrainDataSegments, segments ? "available" : "missing");
+            return false;
+        }
         const double worldTileWidth = 100.0 * static_cast<double>(segmentSize->X),
             worldTileHeight = 100.0 * static_cast<double>(segmentSize->Y);
         const int segmentCount = segments->Num();
         if (!std::isfinite(worldTileWidth) || !std::isfinite(worldTileHeight) || worldTileWidth <= 0.0 ||
-            worldTileHeight <= 0.0 || segmentCount <= 0 || segments->GetDataPtr() == nullptr) return false;
+            worldTileHeight <= 0.0)
+        {
+            LOG_ERROR("MiniMap: terrain extent metadata invalid worldTileWidth = %.9g, worldTileHeight = %.9g",
+                worldTileWidth, worldTileHeight);
+            return false;
+        }
+        if (segmentCount < 0)
+        {
+            LOG_ERROR("MiniMap: terrain segment count is negative observedCount = %d", segmentCount);
+            return false;
+        }
+        if (segmentCount == 0) return false;
+        if (segments->GetDataPtr() == nullptr)
+        {
+            LOG_ERROR("MiniMap: terrain segment array has positive count and null data segmentCount = %d", segmentCount);
+            return false;
+        }
         const std::uint8_t* firstSegment = MiniMap::MapRuntimeAccess::ElementAt(
             segments->GetDataPtr(), segmentCount, 0, g_fieldOffsets.TerrainSegmentStride);
         const SDK::FIntPoint* firstGridIndex = MiniMap::MapRuntimeAccess::Field<SDK::FIntPoint>(
             firstSegment, g_fieldOffsets.SegmentGridIndex);
-        if (firstGridIndex == nullptr) return false;
+        if (firstGridIndex == nullptr)
+        {
+            LOG_ERROR("MiniMap: terrain first segment grid index lookup failed offset = %d, stride = %u",
+                g_fieldOffsets.SegmentGridIndex, g_fieldOffsets.TerrainSegmentStride);
+            return false;
+        }
         std::int64_t minimumIndexX = firstGridIndex->X,
             maximumIndexX = minimumIndexX,
             minimumIndexY = firstGridIndex->Y,
@@ -344,7 +373,12 @@ namespace MiniMapTerrainSource
                 segments->GetDataPtr(), segmentCount, segmentIndex, g_fieldOffsets.TerrainSegmentStride);
             const SDK::FIntPoint* gridIndex = MiniMap::MapRuntimeAccess::Field<SDK::FIntPoint>(
                 segment, g_fieldOffsets.SegmentGridIndex);
-            if (gridIndex == nullptr) return false;
+            if (gridIndex == nullptr)
+            {
+                LOG_ERROR("MiniMap: terrain segment grid index lookup failed segmentIndex = %d, offset = %d, stride = %u",
+                    segmentIndex, g_fieldOffsets.SegmentGridIndex, g_fieldOffsets.TerrainSegmentStride);
+                return false;
+            }
             const std::int64_t indexX = gridIndex->X, indexY = gridIndex->Y;
             minimumIndexX = (std::min)(minimumIndexX, indexX);
             maximumIndexX = (std::max)(maximumIndexX, indexX);
@@ -362,6 +396,10 @@ namespace MiniMapTerrainSource
             widthMapUnits > static_cast<long double>((std::numeric_limits<double>::max)()) ||
             heightMapUnits > static_cast<long double>((std::numeric_limits<double>::max)()))
         {
+            LOG_ERROR("MiniMap: terrain map extent computation failed minGrid = (%lld, %lld), maxGrid = (%lld, %lld), width = %.9Lg, height = %.9Lg",
+                static_cast<long long>(minimumIndexX), static_cast<long long>(minimumIndexY),
+                static_cast<long long>(maximumIndexX), static_cast<long long>(maximumIndexY),
+                widthMapUnits, heightMapUnits);
             return false;
         }
         outWidthMapUnits = static_cast<double>(widthMapUnits);
@@ -369,6 +407,8 @@ namespace MiniMapTerrainSource
         if (!std::isfinite(outWidthMapUnits) || !std::isfinite(outHeightMapUnits) ||
             outWidthMapUnits <= 0.0 || outHeightMapUnits <= 0.0)
         {
+            LOG_ERROR("MiniMap: terrain map extent conversion failed width = %.9g, height = %.9g",
+                outWidthMapUnits, outHeightMapUnits);
             outWidthMapUnits = outHeightMapUnits = 0.0;
             return false;
         }
@@ -440,6 +480,10 @@ namespace MiniMapTerrainSource
             SDK::TArray<SDK::FCrTerrainSegmentData>>(terrainData, g_fieldOffsets.TerrainDataSegments);
         if (pivot == nullptr || segmentSize == nullptr || segments == nullptr)
         {
+            LOG_ERROR("MiniMap: terrain tile metadata lookup failed pivotOffset = %d, pivot = %s, segmentSizeOffset = %d, segmentSize = %s, segmentsOffset = %d, segments = %s",
+                g_fieldOffsets.TerrainDataPivot, pivot ? "available" : "missing",
+                g_fieldOffsets.TerrainDataSegmentSize, segmentSize ? "available" : "missing",
+                g_fieldOffsets.TerrainDataSegments, segments ? "available" : "missing");
             return false;
         }
 
@@ -475,6 +519,12 @@ namespace MiniMapTerrainSource
             100.0 *
             static_cast<double>(
                 segmentSize->Y);
+
+        if (!std::isfinite(worldTileWidth) || !std::isfinite(worldTileHeight))
+        {
+            LOG_ERROR("MiniMap: terrain tile dimensions are nonfinite sourceSize = (%.9g, %.9g)",
+                worldTileWidth, worldTileHeight);
+        }
 
         if (worldTileWidth <= 0.0 ||
             worldTileHeight <= 0.0)
@@ -571,10 +621,9 @@ namespace MiniMapTerrainSource
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
                 MiniMapLib::TerrainProfile::Scope existingLog(MiniMapLib::TerrainProfile::Phase::ExistingLog);
 #endif
-                LOG_ERROR(
+                LOG_DEBUG(
                     "MiniMap: F8 diagnostic: "
-                    "player position maps outside available terrain "
-                    "or grid=(%d, %d) has no terrain record",
+                    "player position has no terrain source record at grid = (%d, %d)",
                     gridX,
                     gridY);
             }

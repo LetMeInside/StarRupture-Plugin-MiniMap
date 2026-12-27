@@ -3,6 +3,7 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "plugin_interface.h"
 #include <condition_variable>
+#include <exception>
 #include <list>
 #include <mutex>
 
@@ -32,6 +33,9 @@ namespace MiniMap::Adapters::AlienX
         std::mutex Mutex;
         std::condition_variable Drained;
         static void RenderThunk(IModLoaderImGui*) noexcept;
+        /** Logs one host operation exception with its widget token and original exception reason. */
+        static void LogOperationException(const char* operation, std::uint64_t token,
+            std::exception_ptr exception) noexcept;
         void Dispatch(IModLoaderImGui*) noexcept;
     public:
         Services::RegistrationReceipt<Services::Widget> CreateOverlay(const Services::OverlaySpec&,

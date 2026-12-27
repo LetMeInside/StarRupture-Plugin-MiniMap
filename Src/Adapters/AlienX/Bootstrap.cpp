@@ -25,6 +25,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <exception>
 #include <iterator>
 #include <optional>
 
@@ -237,6 +238,18 @@ namespace
                 fields[11].offset % alignof(SDK::FSlateBrush) == 0;
             if (!objectFieldsFit || !segmentFieldsFit)
             {
+                if (!objectFieldsFit)
+                {
+                    LOG_ERROR("MiniMap: Terrain reflected object field validation failed terrainDataOffset = %d, terrainDataSize = %u, pivotOffset = %d, segmentSizeOffset = %d, segmentsOffset = %d, gameStateOffset = %d, replicationHelperOffset = %d, radiationOffset = %d, ownerSize = %u",
+                        fields[0].offset, fields[0].resolvedSize, fields[1].offset, fields[2].offset,
+                        fields[3].offset, fields[12].offset, fields[13].offset, fields[14].offset,
+                        classSizes[0].resolvedSize);
+                }
+                if (!segmentFieldsFit)
+                {
+                    LOG_ERROR("MiniMap: Terrain reflected segment field validation failed stride = %u, gridIndexOffset = %d, textureOffset = %d, radiationTextureOffset = %d",
+                        terrainStride, fields[9].offset, fields[10].offset, fields[11].offset);
+                }
                 requiredScanner.Fail(
                     "MiniMap::TerrainFields",
                     "resolved Terrain field extent or runtime segment stride is invalid");
@@ -1910,21 +1923,17 @@ namespace
             std::size_t expectedSize,
             std::size_t expectedAlignment)
         {
+            static_cast<void>(self);
             const SDK::UScriptStruct* type = SDK::UObject::FindObject<SDK::UScriptStruct>(
                 objectPath, SDK::EClassCastFlags::ScriptStruct);
             if (type == nullptr || type->Size != static_cast<std::int32_t>(expectedSize) ||
                 type->MinAlignment != static_cast<std::int32_t>(expectedAlignment))
             {
-                if (self && self->logger && self->logger->Error)
-                {
-                    self->logger->Error(self,
-                        "MiniMap: Client admission refused: %s SDK size=0x%X align=0x%X, "
-                        "running size=0x%X align=0x%X",
-                        displayName, static_cast<unsigned>(expectedSize),
-                        static_cast<unsigned>(expectedAlignment),
-                        type ? static_cast<unsigned>(type->Size) : 0,
-                        type ? static_cast<unsigned>(type->MinAlignment) : 0);
-                }
+                LOG_ERROR("MiniMap: Client reflected type validation failed type = %s, expectedSize = 0x%X, expectedAlignment = 0x%X, observedSize = 0x%X, observedAlignment = 0x%X",
+                    displayName, static_cast<unsigned>(expectedSize),
+                    static_cast<unsigned>(expectedAlignment),
+                    type ? static_cast<unsigned>(type->Size) : 0,
+                    type ? static_cast<unsigned>(type->MinAlignment) : 0);
                 return false;
             }
             return true;
@@ -1937,15 +1946,14 @@ namespace
             const char* displayName,
             std::size_t expectedAlignment)
         {
+            static_cast<void>(self);
             const SDK::UScriptStruct* type = SDK::UObject::FindObject<SDK::UScriptStruct>(
                 objectPath, SDK::EClassCastFlags::ScriptStruct);
             if (type != nullptr && type->MinAlignment == static_cast<std::int32_t>(expectedAlignment))
                 return true;
-            if (self && self->logger && self->logger->Error)
-                self->logger->Error(self,
-                    "MiniMap: Client admission refused: %s SDK align=0x%X, running align=0x%X",
-                    displayName, static_cast<unsigned>(expectedAlignment),
-                    type ? static_cast<unsigned>(type->MinAlignment) : 0);
+            LOG_ERROR("MiniMap: Client reflected type alignment validation failed type = %s, expectedAlignment = 0x%X, observedAlignment = 0x%X",
+                displayName, static_cast<unsigned>(expectedAlignment),
+                type ? static_cast<unsigned>(type->MinAlignment) : 0);
             return false;
         }
 
@@ -2104,9 +2112,18 @@ namespace
             }
             catch (...)
             {
-                if (self && self->logger && self->logger->Error)
-                    self->logger->Error(self,
-                        "MiniMap: Client admission refused: required script-struct metadata lookup failed");
+                try
+                {
+                    throw;
+                }
+                catch (const std::exception& exception)
+                {
+                    LOG_ERROR("MiniMap: Client script-struct metadata lookup threw reason = %s", exception.what());
+                }
+                catch (...)
+                {
+                    LOG_ERROR("MiniMap: Client script-struct metadata lookup threw reason = unknown exception");
+                }
                 return false;
             }
         }
@@ -2149,9 +2166,18 @@ namespace
             }
             catch (...)
             {
-                if (self && self->logger && self->logger->Error)
-                    self->logger->Error(self,
-                        "MiniMap: Client admission refused: FMassEntityQuery metadata lookup failed");
+                try
+                {
+                    throw;
+                }
+                catch (const std::exception& exception)
+                {
+                    LOG_ERROR("MiniMap: FMassEntityQuery metadata lookup threw reason = %s", exception.what());
+                }
+                catch (...)
+                {
+                    LOG_ERROR("MiniMap: FMassEntityQuery metadata lookup threw reason = unknown exception");
+                }
                 return false;
             }
         }
@@ -2462,7 +2488,18 @@ extern "C" __declspec(dllexport) void OnPluginLoadHooks(
     }
     catch (...)
     {
-        LOG_ERROR("MiniMap: exception during native dependency initialization");
+        try
+        {
+            throw;
+        }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: native dependency initialization threw reason = %s", exception.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("MiniMap: native dependency initialization threw reason = unknown exception");
+        }
 #if defined(MODLOADER_CLIENT_BUILD)
         MiniMapNative::Shutdown();
 #endif
@@ -2471,7 +2508,7 @@ extern "C" __declspec(dllexport) void OnPluginLoadHooks(
             if (self && scanner && scanner->ReportFailure)
                 scanner->ReportFailure(self, "MiniMap::NativeDependencies", "exception during native dependency initialization");
         }
-        catch (...) {} // Never cross the exported loader boundary.
+        catch (...) { LOG_ERROR("MiniMap: native dependency failure reporting threw"); } // Never cross the exported loader boundary.
     }
 }
 
@@ -2581,7 +2618,18 @@ extern "C" __declspec(dllexport) bool PluginInit(IPluginSelf* self)
     }
     catch (...)
     {
-        LOG_ERROR("MiniMap: exception during core initialization");
+        try
+        {
+            throw;
+        }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: core initialization threw reason = %s", exception.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("MiniMap: core initialization threw reason = unknown exception");
+        }
 #if defined(MODLOADER_CLIENT_BUILD)
         if (!g_textures.CloseAcquisitions())
         {
@@ -2600,7 +2648,18 @@ extern "C" __declspec(dllexport) bool PluginInit(IPluginSelf* self)
         {
             // An interrupted cleanup is not completion. Do not unbind services
             // beneath remaining consumers or retry ambiguous native operations.
-            LOG_ERROR("MiniMap: initialization cleanup exception; runtime retained because core cleanup is incomplete");
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: initialization cleanup threw; runtime retained reason = %s", exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: initialization cleanup threw; runtime retained reason = unknown exception");
+            }
         }
     }
     return false;
@@ -2621,7 +2680,18 @@ extern "C" __declspec(dllexport) void PluginShutdown()
     }
     catch (...)
     {
-        LOG_ERROR("MiniMap: shutdown exception; runtime retained because core cleanup is incomplete");
+        try
+        {
+            throw;
+        }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: shutdown threw; runtime retained reason = %s", exception.what());
+        }
+        catch (...)
+        {
+            LOG_ERROR("MiniMap: shutdown threw; runtime retained reason = unknown exception");
+        }
         return;
     }
     ReleaseRuntime();

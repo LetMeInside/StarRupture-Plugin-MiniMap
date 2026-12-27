@@ -39,10 +39,8 @@ namespace MiniMapMassLifecycle
 	#endif
 
 	private:
-	#if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 		/** Names one bounded hook installation state for operational reporting. */
 		static const char* HookStateName(int state) noexcept;
-	#endif
 
 		/** Publishes the backend trampoline into the typed callback owner. */
 		template<typename Function>

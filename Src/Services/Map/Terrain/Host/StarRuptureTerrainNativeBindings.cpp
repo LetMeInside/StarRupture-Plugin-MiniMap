@@ -687,7 +687,12 @@ namespace MiniMapTerrainSource::Host
         if (state == ::EDataLayerRuntimeState::Activated)
             return MiniMapLib::Services::Map::Terrain::Native::RuntimeCellEffectiveState::Activated;
         if (state > ::EDataLayerRuntimeState::Activated)
+        {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap native runtime cell state is unknown, cell = %p, observed = %u",
+                cell.GetOpaque(), static_cast<unsigned int>(state));
             return MiniMapLib::Services::Map::Terrain::Native::RuntimeCellEffectiveState::Invalid;
+        }
         return MiniMapLib::Services::Map::Terrain::Native::RuntimeCellEffectiveState::NotActivated;
     }
 
@@ -1339,7 +1344,13 @@ namespace MiniMapTerrainSource::Host
         auto* sdkManager = static_cast<SDK::UDataLayerManager*>(
             StarRuptureTerrainHandleAdapter::ToSdk(manager));
         if (!sdkManager)
+        {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "Private streaming Data Layer resolution failed, operation = ValidateDataLayerManager, managerAvailable = 0, assetPackageIndex = %d, assetPackageNumber = %u, assetNameIndex = %d, assetNameNumber = %u",
+                assetPackage.ComparisonIndex, assetPackage.Number,
+                assetName.ComparisonIndex, assetName.Number);
             return {};
+        }
         const auto sdkLayers = sdkManager->GetDataLayerInstances();
         DataLayerArrayOwner allocation(const_cast<SDK::UDataLayerInstance**>(sdkLayers.GetDataPtr()));
         const SDK::FName expectedAssetName(assetName.ComparisonIndex, assetName.Number);
@@ -1354,6 +1365,10 @@ namespace MiniMapTerrainSource::Host
                 sdkManager->GetDataLayerInstanceFromAsset(asset) == layer)
                 return StarRuptureTerrainHandleAdapter::ToHandle(static_cast<SDK::UObject*>(layer));
         }
+        MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+            "Private streaming Data Layer resolution failed, operation = MatchRequiredAssetIdentity, managerAvailable = 1, assetPackageIndex = %d, assetPackageNumber = %u, assetNameIndex = %d, assetNameNumber = %u",
+            assetPackage.ComparisonIndex, assetPackage.Number,
+            assetName.ComparisonIndex, assetName.Number);
         return {};
     }
 
@@ -1721,12 +1736,31 @@ namespace MiniMapTerrainSource::Host
             return false;
         const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
             static_cast<int>(text.size()), nullptr, 0);
-        if (length <= 0 || length >= 1024)
+        if (length <= 0)
+        {
+            const DWORD nativeError = GetLastError();
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap terrain name conversion failed, operation = MultiByteToWideChar sizing, nativeError = %lu, inputBytes = %llu",
+                static_cast<unsigned long>(nativeError), static_cast<unsigned long long>(text.size()));
             return false;
+        }
+        if (length >= 1024)
+        {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap terrain name conversion rejected oversized UTF-16 output, operation = InternName, observedCharacters = %d, maximumExclusive = 1024",
+                length);
+            return false;
+        }
         std::wstring wide(static_cast<std::size_t>(length), L'\0');
         if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(),
             static_cast<int>(text.size()), wide.data(), length) != length)
+        {
+            const DWORD nativeError = GetLastError();
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap terrain name conversion failed, operation = MultiByteToWideChar output, nativeError = %lu, inputBytes = %llu",
+                static_cast<unsigned long>(nativeError), static_cast<unsigned long long>(text.size()));
             return false;
+        }
         const auto name = SDK::UKismetStringLibrary::Conv_StringToName(SDK::FString(wide.c_str()));
         comparisonIndex = name.ComparisonIndex;
         number = name.Number;
@@ -1745,12 +1779,22 @@ namespace MiniMapTerrainSource::Host
         const int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
             text.CStr(), count - 1, nullptr, 0, nullptr, nullptr);
         if (size <= 0)
+        {
+            const DWORD nativeError = GetLastError();
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap terrain name conversion failed, operation = WideCharToMultiByte sizing, nativeError = %lu, inputCharacters = %d",
+                static_cast<unsigned long>(nativeError), count - 1);
             return false;
+        }
         package.assign(static_cast<std::size_t>(size), '\0');
         if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS,
             text.CStr(), count - 1, package.data(), size, nullptr, nullptr) != size)
         {
+            const DWORD nativeError = GetLastError();
             package.clear();
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap terrain name conversion failed, operation = WideCharToMultiByte output, nativeError = %lu, inputCharacters = %d",
+                static_cast<unsigned long>(nativeError), count - 1);
             return false;
         }
         return true;

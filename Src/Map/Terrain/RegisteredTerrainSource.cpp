@@ -11,6 +11,7 @@
 #include "plugin_helpers.h"
 #include <array>
 #include <cstdint>
+#include <exception>
 #include <span>
 #include <utility>
 #include <vector>
@@ -143,8 +144,17 @@ namespace MiniMapTerrainSource
         {
             if (!DecodeForgottenEngineResource(floorIndex, resource.Image)) return false;
         }
+        catch (const std::exception& exception)
+        {
+            LOG_ERROR("MiniMap: embedded Forgotten Engine image decode or allocation threw floor = %s, elevationCm = %.3f, reason = %s",
+                resource.FloorId, resource.ElevationCm, exception.what());
+            FailForgottenEngineResource(floorIndex, "embedded PNG decode or allocation failed");
+            return false;
+        }
         catch (...)
         {
+            LOG_ERROR("MiniMap: embedded Forgotten Engine image decode or allocation threw floor = %s, elevationCm = %.3f, reason = unknown exception",
+                resource.FloorId, resource.ElevationCm);
             FailForgottenEngineResource(floorIndex, "embedded PNG decode or allocation failed");
             return false;
         }

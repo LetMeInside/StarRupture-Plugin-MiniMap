@@ -63,6 +63,13 @@ namespace MiniMapTerrainSource::Host
         if (!api || !api->player.isGameThread || !api->world.isGarbageCollectingAndLocking ||
             !api->captureAdmission.findWorldInPackage || !api->asset.retainObject || !api->asset.releaseObject)
         {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap external package load configuration missing callback, playerThread = %s, garbageCollection = %s, findWorld = %s, retain = %s, release = %s",
+                api && api->player.isGameThread ? "available" : "missing",
+                api && api->world.isGarbageCollectingAndLocking ? "available" : "missing",
+                api && api->captureAdmission.findWorldInPackage ? "available" : "missing",
+                api && api->asset.retainObject ? "available" : "missing",
+                api && api->asset.releaseObject ? "available" : "missing");
             return false;
         }
 
@@ -73,8 +80,14 @@ namespace MiniMapTerrainSource::Host
         host.FindWorld = &FindWorldInPackage;
         host.Retain = &RetainObject;
         host.Release = &ReleaseObject;
-        return MiniMapLib::Services::Map::Terrain::Native::UnrealExternalPackageLoadRequest::Configure(
+        const bool configured = MiniMapLib::Services::Map::Terrain::Native::UnrealExternalPackageLoadRequest::Configure(
             api->packageLoad, host);
+        if (!configured)
+        {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap external package load configuration rejected immutable host binding");
+        }
+        return configured;
     }
 }
 #endif

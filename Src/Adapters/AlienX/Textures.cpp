@@ -2,12 +2,14 @@
 
 #include "Textures.h"
 #include "Bootstrap.h"
+#include "plugin_helpers.h"
 #include "Native/NativeApi.h"
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
 #include <MiniMapLib/Services/Map/Buildings/BuildingMapPerformanceDiagnostics.h>
 #endif
 #include <objbase.h>
 #include <cstring>
+#include <exception>
 #include <limits>
 #include <stdexcept>
 
@@ -26,7 +28,22 @@ namespace MiniMap::Adapters::AlienX
             if (TextureRenderScope::Active()) return false;
             const auto* api = MiniMapNative::Get();
             try { return api && api->player.isGameThread && api->player.isGameThread(); }
-            catch (...) { return false; }
+            catch (...)
+            {
+                try
+                {
+                    throw;
+                }
+                catch (const std::exception& exception)
+                {
+                    LOG_ERROR("MiniMap: AlienX texture game-thread query threw reason = %s", exception.what());
+                }
+                catch (...)
+                {
+                    LOG_ERROR("MiniMap: AlienX texture game-thread query threw reason = unknown exception");
+                }
+                return false;
+            }
         }
         bool ValidSize(MiniMapLib::Services::TextureSize size) noexcept
         {
@@ -155,10 +172,29 @@ namespace MiniMap::Adapters::AlienX
         try
         {
             const auto count = operation.Functions.slots();
-            if (count < 0) return {{MiniMapLib::Services::Error::BackendFailure, {}}, 0};
+            if (count < 0)
+            {
+                LOG_ERROR("MiniMap: AlienX texture free-slot query returned negative count = %d", count);
+                return {{MiniMapLib::Services::Error::BackendFailure, {}}, 0};
+            }
             return {{}, std::uint32_t(count)};
         }
-        catch (...) { return {{MiniMapLib::Services::Error::BackendFailure, {}}, 0}; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX texture free-slot query threw reason = %s", exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX texture free-slot query threw reason = unknown exception");
+            }
+            return {{MiniMapLib::Services::Error::BackendFailure, {}}, 0};
+        }
     }
 
     Textures::Record* Textures::Find(std::uint64_t id) noexcept
@@ -230,7 +266,23 @@ namespace MiniMap::Adapters::AlienX
             record->Functions = operation.Functions;
             Attach(output, record->Receipt); // Preallocated, nonthrowing output linkage.
         }
-        catch (...) { return MiniMapLib::Services::UploadState::Rejected; } // No Load call entered.
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX texture upload bookkeeping threw before backend acquisition reason = %s",
+                    exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX texture upload bookkeeping threw before backend acquisition reason = unknown exception");
+            }
+            return MiniMapLib::Services::UploadState::Rejected;
+        } // No Load call entered.
 
         PluginTextureHandle handle = nullptr;
         try
@@ -247,10 +299,30 @@ namespace MiniMap::Adapters::AlienX
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX texture load threw identity = %llu, name = %s, reason = %s",
+                    static_cast<unsigned long long>(record->Receipt->key), record->Name.c_str(), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX texture load threw identity = %llu, name = %s, reason = unknown exception",
+                    static_cast<unsigned long long>(record->Receipt->key), record->Name.c_str());
+            }
             std::lock_guard lock(LedgerMutex);
             record->Ownership = State::UploadUncertain; record->Busy = false;
             record->Failure = Evidence::LoadException;
             return MiniMapLib::Services::UploadState::OwnershipUncertain; // No identifiable binding to free.
+        }
+        if (!handle)
+        {
+            LOG_ERROR("MiniMap: AlienX texture load returned no handle identity = %llu, name = %s, size = %ux%u",
+                static_cast<unsigned long long>(record->Receipt->key), record->Name.c_str(),
+                input.width, input.height);
         }
         {
             std::lock_guard lock(LedgerMutex);
@@ -275,11 +347,39 @@ namespace MiniMap::Adapters::AlienX
             }
         }
         try { operation.Functions.size(handle, &width, &height); }
-        catch (...) { failure = Evidence::SizeException; }
+        catch (...)
+        {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX texture size query threw identity = %llu, name = %s, reason = %s",
+                    static_cast<unsigned long long>(record->Receipt->key), record->Name.c_str(), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX texture size query threw identity = %llu, name = %s, reason = unknown exception",
+                    static_cast<unsigned long long>(record->Receipt->key), record->Name.c_str());
+            }
+            failure = Evidence::SizeException;
+        }
         if (failure == Evidence::None && (width <= 0 || height <= 0)) failure = Evidence::InvalidSize;
         if (failure == Evidence::None && record->Required &&
             (std::uint32_t(width) != record->Required->width || std::uint32_t(height) != record->Required->height))
             failure = Evidence::RequiredSizeMismatch;
+        if (failure == Evidence::InvalidSize)
+        {
+            LOG_ERROR("MiniMap: AlienX texture size validation failed identity = %llu, name = %s, observed = (%d, %d)",
+                static_cast<unsigned long long>(record->Receipt->key), record->Name.c_str(), width, height);
+        }
+        if (failure == Evidence::RequiredSizeMismatch)
+        {
+            LOG_ERROR("MiniMap: AlienX texture size mismatch identity = %llu, name = %s, expected = (%u, %u), observed = (%d, %d)",
+                static_cast<unsigned long long>(record->Receipt->key), record->Name.c_str(),
+                record->Required->width, record->Required->height, width, height);
+        }
         {
             // Gate precedes LedgerMutex everywhere they are both needed. A
             // concurrent observed interface loss cannot be followed by re-admission.
@@ -328,6 +428,20 @@ namespace MiniMap::Adapters::AlienX
         try { record.Functions.free(record.Handle); } // Exact acquisition binding; no ledger lock.
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: AlienX texture release threw identity = %llu, reason = %s",
+                    static_cast<unsigned long long>(record.Receipt->key), exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: AlienX texture release threw identity = %llu, reason = unknown exception",
+                    static_cast<unsigned long long>(record.Receipt->key));
+            }
             std::lock_guard lock(LedgerMutex);
             record.Busy = false; record.ReleaseThrew = true;
             // The attempt state remains ReleaseUncertain even if a prior

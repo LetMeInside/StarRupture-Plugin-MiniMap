@@ -227,6 +227,9 @@ namespace
         const auto* neutralTag = native.mass.neutralTagStaticStruct();
         if (enemyTag == nullptr || neutralTag == nullptr)
         {
+            LOG_ERROR("MiniMap: Alien Actors required Mass tag lookup failed enemyTag = %s, neutralTag = %s",
+                enemyTag == nullptr ? "missing" : "available",
+                neutralTag == nullptr ? "missing" : "available");
             return false;
         }
         // Same shared-manager constructor and requirements base as Foundables.
@@ -311,7 +314,8 @@ namespace
             (handles.Num != 0 && handles.Data == nullptr))
         {
             ClearSnapshot();
-            LOG_DEBUG("MiniMap: Alien Actors received invalid handle array");
+            LOG_ERROR("MiniMap: Alien Actors native query returned invalid handle array num = %d, max = %d, data = %p, maximum = %zu",
+                handles.Num, handles.Max, static_cast<void*>(handles.Data), kMaximumReasonableHandleCount);
             return;
         }
 
@@ -434,6 +438,9 @@ namespace MiniMapAlienActors
         if (tickReceipt.acceptance == MiniMapLib::Services::Acceptance::Rejected ||
             tickReceipt.acceptance == MiniMapLib::Services::Acceptance::BackendUnknown)
         {
+            LOG_ERROR("MiniMap: Alien Actors tick registration failed acceptance = %u, error = %u, detail = %s",
+                static_cast<unsigned int>(tickReceipt.acceptance),
+                static_cast<unsigned int>(tickReceipt.status.error), tickReceipt.status.detail.c_str());
             if (g_tickRegistration.id) MiniMap::Services::TryRuntimeEvents()->Remove(g_tickRegistration);
             return false;
         }

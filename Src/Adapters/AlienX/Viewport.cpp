@@ -1,8 +1,10 @@
 #include "Viewport.h"
 #if defined(MODLOADER_CLIENT_BUILD)
+#include "plugin_helpers.h"
 #include "Bootstrap.h"
 #include "Textures.h"
 #include "Services/Log.h"
+#include <exception>
 #include <limits>
 #include <stdexcept>
 #include <vector>
@@ -42,7 +44,24 @@ namespace
                 {
                     --Clips[i];
                     try { Ui.DL_PopClipRect(List(i == 0 ? MiniMapLib::Services::DrawLayer::Window : MiniMapLib::Services::DrawLayer::Foreground)); }
-                    catch (...) { break; }
+                    catch (...)
+                    {
+                        try
+                        {
+                            throw;
+                        }
+                        catch (const std::exception& exception)
+                        {
+                            LOG_ERROR("MiniMap: AlienX canvas cleanup failed operation = DL_PopClipRect, layer = %u, reason = %s",
+                                static_cast<unsigned int>(i), exception.what());
+                        }
+                        catch (...)
+                        {
+                            LOG_ERROR("MiniMap: AlienX canvas cleanup failed operation = DL_PopClipRect, layer = %u, reason = unknown exception",
+                                static_cast<unsigned int>(i));
+                        }
+                        break;
+                    }
                 }
         }
         MiniMapLib::Services::Vec2 WindowPosition() const override
@@ -103,6 +122,27 @@ namespace
 
 namespace MiniMap::Adapters::AlienX
 {
+    void Viewport::LogOperationException(const char* operation, std::uint64_t token,
+        std::exception_ptr exception) noexcept
+    {
+        try
+        {
+            std::rethrow_exception(exception);
+        }
+        catch (const std::exception& exception)
+        {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap: viewport operation failed, operation = %s, token = %llu, reason = %s",
+                operation, static_cast<unsigned long long>(token), exception.what());
+        }
+        catch (...)
+        {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "MiniMap: viewport operation failed, operation = %s, token = %llu, reason = unknown exception",
+                operation, static_cast<unsigned long long>(token));
+        }
+    }
+
     MiniMapLib::Services::RegistrationReceipt<MiniMapLib::Services::Widget> Viewport::CreateOverlay(const MiniMapLib::Services::OverlaySpec& spec,
         MiniMapLib::Services::RenderFn render, void* user)
     {
@@ -145,6 +185,7 @@ namespace MiniMap::Adapters::AlienX
         }
         catch (...)
         {
+            LogOperationException("RegisterWidget", entry->Token.id, std::current_exception());
             std::lock_guard lock(Mutex); entry->Admitting = false;
             entry->Registry = MiniMapLib::Services::RegistryRemoval::Unknown;
             return {entry->Token, MiniMapLib::Services::Acceptance::BackendUnknown, {MiniMapLib::Services::Error::BackendFailure, "Widget submission interrupted"}};
@@ -160,7 +201,12 @@ namespace MiniMap::Adapters::AlienX
         }
         if (!handle || !set) return {MiniMapLib::Services::Error::Unavailable, "Widget unavailable"};
         try { set(handle, visible); return {}; }
-        catch (...) { return {MiniMapLib::Services::Error::BackendFailure, "Widget visibility submission interrupted"}; }
+        catch (...)
+        {
+            LogOperationException(visible ? "SetWidgetVisible(true)" : "SetWidgetVisible(false)",
+                token.id, std::current_exception());
+            return {MiniMapLib::Services::Error::BackendFailure, "Widget visibility submission interrupted"};
+        }
     }
     MiniMapLib::Services::Removal Viewport::Remove(MiniMapLib::Services::Widget token)
     {
@@ -189,6 +235,7 @@ namespace MiniMap::Adapters::AlienX
             }
             catch (...)
             {
+                LogOperationException("UnregisterWidget", token.id, std::current_exception());
                 std::lock_guard lock(Mutex); entry->RemovalError = MiniMapLib::Services::Error::BackendFailure;
             } // Unknown, never blindly resubmit an interrupted unregister.
         }
@@ -212,8 +259,7 @@ namespace MiniMap::Adapters::AlienX
         try { TextureRenderScope rendering; Canvas frame(*ui); entry->Render(entry->User,frame); }
         catch (...)
         {
-            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
-                "%s", "MiniMap: viewport callback failed; frame not retried");
+            LogOperationException("RenderViewportFrame", entry->Token.id, std::current_exception());
         }
         g_renderingEntry = previous;
         { std::lock_guard lock(Mutex); --entry->InFlight; }

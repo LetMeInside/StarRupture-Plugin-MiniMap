@@ -32,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <exception>
 #include <mutex>
 #include <limits>
 #include <span>
@@ -291,12 +292,19 @@ namespace
 
         if (!decoded)
         {
+            LOG_ERROR("MiniMap: POI BC3 icon decode failed name = %s, size = %dx%d, payloadBytes = %lld",
+                name, mipData.SizeX, mipData.SizeY, static_cast<long long>(mipData.BulkSize));
             return false;
         }
 
         const auto freeSlots = textures->ObserveFreeSlots();
-        if (freeSlots.status.error != MiniMapLib::Services::Error::None ||
-            freeSlots.count == 0)
+        if (freeSlots.status.error != MiniMapLib::Services::Error::None)
+        {
+            LOG_ERROR("MiniMap: POI icon free-slot query failed name = %s, error = %u, detail = %s",
+                name, static_cast<unsigned int>(freeSlots.status.error), freeSlots.status.detail.c_str());
+            return false;
+        }
+        if (freeSlots.count == 0)
         {
             return false;
         }
@@ -653,6 +661,7 @@ namespace
         }
         catch (...)
         {
+            LOG_ERROR("MiniMap: POI icon cache allocation failed for name = %s", name);
             // No backend acquisition has started, so the next eligible poll may retry.
             return {};
         }
@@ -673,6 +682,18 @@ namespace
         }
         catch (...)
         {
+            try
+            {
+                throw;
+            }
+            catch (const std::exception& exception)
+            {
+                LOG_ERROR("MiniMap: POI icon load threw for name = %s, reason = %s", name, exception.what());
+            }
+            catch (...)
+            {
+                LOG_ERROR("MiniMap: POI icon load threw for name = %s, reason = unknown exception", name);
+            }
             if (entry->second.Owner.HasRecord())
             {
                 // Any exception after service receipt acquisition is fail-closed.
