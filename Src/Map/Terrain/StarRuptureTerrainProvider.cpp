@@ -8,6 +8,7 @@
 #include <MiniMapLib/Services/Map/Terrain/TerrainProfile.h>
 #include "Map/Map.h"
 #include "Native/NativeApi.h"
+#include "Services/Log.h"
 #include "SDK/Engine_classes.hpp"
 #include <memory>
 #include <stdexcept>
@@ -184,6 +185,9 @@ namespace MiniMapTerrainSource
         texture = nullptr;
         if (source.Value != identity_.SourceId)
         {
+            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                "MiniMap Terrain source operation failed, operation = Inspect, source = %s, expectedSource = %s, reason = locator identity mismatch",
+                source.Value.c_str(), identity_.SourceId.c_str());
             result.State = Status::Failed;
             return result;
         }
@@ -273,13 +277,25 @@ namespace MiniMapTerrainSource
         copying.End();
 #endif
         if (!copied || !allocation)
+        {
+            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                "MiniMap Terrain source operation failed, operation = CopyBulkData, source = %s, copySucceeded = %s, allocationPresent = %s, reason = ready texture bulk data copy failed",
+                identity_.SourceId.c_str(), copied ? "true" : "false", allocation ? "true" : "false");
             return Status::Unavailable;
+        }
         const std::unique_ptr<void, decltype(&MiniMapNative::TextureAccess::FreeBulkDataCopy)> copy(
             allocation, &MiniMapNative::TextureAccess::FreeBulkDataCopy);
         if (!IsCopyCurrent(texture, current)) return Status::SourceChanged;
         const auto bytes = std::span<const std::uint8_t>(static_cast<const std::uint8_t*>(copy.get()),
             static_cast<std::size_t>(mip.BulkSize));
-        return destination.AcceptBc1(current, bytes) ? Status::Available : Status::Failed;
+        if (!destination.AcceptBc1(current, bytes))
+        {
+            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                "MiniMap Terrain source operation failed, operation = AcceptBc1, source = %s, actualBytes = %zu, reason = service ingestion rejected source bytes",
+                identity_.SourceId.c_str(), bytes.size());
+            return Status::Failed;
+        }
+        return Status::Available;
     }
 }
 #endif

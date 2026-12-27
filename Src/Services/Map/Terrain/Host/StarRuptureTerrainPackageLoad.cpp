@@ -7,12 +7,6 @@
 
 namespace MiniMapTerrainSource::Host
 {
-    /** Returns the logger selected by the existing StarRupture diagnostic architecture. */
-    MiniMapLib::Services::ILog* StarRuptureTerrainPackageLoad::GetDiagnosticLog(void*)
-    {
-        return MiniMap::Services::TryLog();
-    }
-
     /** Configures stable native facts and creates one inert Library-owned request. */
     std::unique_ptr<MiniMapLib::Services::Map::Terrain::Native::IPackageLoadRequest>
         StarRuptureTerrainPackageLoad::Create()
@@ -79,9 +73,8 @@ namespace MiniMapTerrainSource::Host
         host.FindWorld = &FindWorldInPackage;
         host.Retain = &RetainObject;
         host.Release = &ReleaseObject;
-        host.GetDiagnosticLog = &GetDiagnosticLog;
         return MiniMapLib::Services::Map::Terrain::Native::UnrealExternalPackageLoadRequest::Configure(
-            api->packageLoad, host);
+            api->packageLoad, host, MiniMap::Services::Logger());
     }
 }
 #endif

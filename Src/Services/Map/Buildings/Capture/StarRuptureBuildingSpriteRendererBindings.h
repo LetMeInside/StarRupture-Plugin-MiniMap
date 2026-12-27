@@ -100,7 +100,6 @@ namespace MiniMapBuildingMapNative::Host
         /** Destroys the native renderer fence after the library proves retirement. */
         static void DestroyRenderFence(void* context, void* storage);
         /** Borrows MiniMap's logger for a synchronous library logging operation. */
-        static MiniMapLib::Services::ILog* GetLogger(void* context);
     };
 }
 #endif

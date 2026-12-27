@@ -92,7 +92,6 @@ namespace MiniMapTerrainSource::Host
         MiniMapLib::Services::Map::Terrain::Native::TerrainBindings bindings;
         _nativeHooks = &hooks;
         bindings.CreatePackageLoadRequest = &StarRuptureTerrainPackageLoad::Create;
-        bindings.LogDiagnostic = &LogTerrainDiagnostic;
         bindings.WorldPartitions.Context = nullptr;
         bindings.WorldPartitions.Enumerate = &EnumerateWorldPartitions;
         bindings.WorldPartitions.IsInitialized = &IsPartitionInitialized;
@@ -302,38 +301,6 @@ namespace MiniMapTerrainSource::Host
         const MiniMapLib::Services::Map::Terrain::Native::WorldPartitionAdmissionAccess&)
     {
         return _admissionHook.Stop();
-    }
-
-    /** Supplies only the existing host log callback for rejections before hook-backed admission. */
-    MiniMapLib::Services::Map::Terrain::Native::TerrainBindings
-        StarRuptureTerrainNativeBindings::DiagnosticBindings() noexcept
-    {
-        MiniMapLib::Services::Map::Terrain::Native::TerrainBindings bindings;
-        bindings.LogDiagnostic = &LogTerrainDiagnostic;
-        return bindings;
-    }
-
-    /** Preserves terrain diagnostic severity through MiniMap's existing logger. */
-    void StarRuptureTerrainNativeBindings::LogTerrainDiagnostic(
-        void*, MiniMapLib::Services::Map::Terrain::Native::DiagnosticSeverity severity, const char* message)
-    {
-        if (auto* log = MiniMap::Services::TryLog())
-            MiniMapLib::Services::Logf(*log,
-                severity == MiniMapLib::Services::Map::Terrain::Native::DiagnosticSeverity::Error
-                    ? MiniMapLib::Services::Level::Error
-                    : severity == MiniMapLib::Services::Map::Terrain::Native::DiagnosticSeverity::Warning
-                        ? MiniMapLib::Services::Level::Warn
-                        : MiniMapLib::Services::Level::Info,
-                "%s", message);
-    }
-
-    /** Retains the profiling logger's original Info/Warning callback contract. */
-    void StarRuptureTerrainNativeBindings::LogPrivateStreamingDiagnostic(
-        void* context, bool warning, const char* message)
-    {
-        LogTerrainDiagnostic(context, warning
-            ? MiniMapLib::Services::Map::Terrain::Native::DiagnosticSeverity::Warning
-            : MiniMapLib::Services::Map::Terrain::Native::DiagnosticSeverity::Info, message);
     }
 
     /** Resolves the current admission fingerprint at the original session-submission point. */

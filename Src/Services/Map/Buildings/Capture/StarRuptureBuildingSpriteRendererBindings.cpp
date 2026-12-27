@@ -211,7 +211,6 @@ static_assert(sizeof(void*) == 0x08);
         bindings.PollRenderFence = &PollRenderFence;
         bindings.WaitRenderFence = &WaitRenderFence;
         bindings.DestroyRenderFence = &DestroyRenderFence;
-        bindings.GetLogger = &GetLogger;
         bindings.Readback = StarRuptureBuildingSpriteReadbackBindings::Create(bindings.Context);
         return bindings;
     }
@@ -523,9 +522,5 @@ static_assert(sizeof(void*) == 0x08);
     }
 
     /** Borrows the existing library logger for one synchronous log call. */
-    MiniMapLib::Services::ILog* StarRuptureBuildingSpriteRendererBindings::GetLogger(void*)
-    {
-        return MiniMap::Services::TryLog();
-    }
 }
 #endif

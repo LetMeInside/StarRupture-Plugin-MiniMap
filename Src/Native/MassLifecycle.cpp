@@ -133,13 +133,10 @@ namespace MiniMapMassLifecycle
 		{
 			Shutdown();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-			if (auto* log = S::TryLog())
-			{
-				MiniMapLib::Services::Logf(*log, MiniMapLib::Services::Level::Error,
-					"MiniMap: building mutation hook install failed create=%s destroy=%s",
-					HookStateName(CreateInstallState.load(std::memory_order_acquire)),
-					HookStateName(DestroyInstallState.load(std::memory_order_acquire)));
-			}
+            MiniMapLib::Services::Logf(S::Logger(), MiniMapLib::Services::Level::Error,
+                "MiniMap: building mutation hook install failed create=%s destroy=%s",
+                HookStateName(CreateInstallState.load(std::memory_order_acquire)),
+                HookStateName(DestroyInstallState.load(std::memory_order_acquire)));
 #endif
 			return false;
 		}
@@ -219,21 +216,18 @@ namespace MiniMapMassLifecycle
 			return;
 		}
 		LastHookStatusReport = now;
-		if (auto* log = S::TryLog())
-		{
-			MiniMapLib::Services::Logf(*log, MiniMapLib::Services::Level::Info,
-				"MiniMap: building_mutation_hook_status intervalMs=10000 "
-				"installed={create:%s destroy:%s} "
-				"removal={create:{attempted:%u registry:%d core:%d} destroy:{attempted:%u registry:%d core:%d}}",
-				HookStateName(CreateInstallState.load(std::memory_order_acquire)),
-				HookStateName(DestroyInstallState.load(std::memory_order_acquire)),
-				static_cast<unsigned>(HookRemovalRequested[0].load(std::memory_order_acquire)),
-				HookRemovalRegistryState[0].load(std::memory_order_acquire),
-				HookRemovalCoreState[0].load(std::memory_order_acquire),
-				static_cast<unsigned>(HookRemovalRequested[1].load(std::memory_order_acquire)),
-				HookRemovalRegistryState[1].load(std::memory_order_acquire),
-				HookRemovalCoreState[1].load(std::memory_order_acquire));
-		}
+        MiniMapLib::Services::Logf(S::Logger(), MiniMapLib::Services::Level::Info,
+            "MiniMap: building_mutation_hook_status intervalMs=10000 "
+            "installed={create:%s destroy:%s} "
+            "removal={create:{attempted:%u registry:%d core:%d} destroy:{attempted:%u registry:%d core:%d}}",
+            HookStateName(CreateInstallState.load(std::memory_order_acquire)),
+            HookStateName(DestroyInstallState.load(std::memory_order_acquire)),
+            static_cast<unsigned>(HookRemovalRequested[0].load(std::memory_order_acquire)),
+            HookRemovalRegistryState[0].load(std::memory_order_acquire),
+            HookRemovalCoreState[0].load(std::memory_order_acquire),
+            static_cast<unsigned>(HookRemovalRequested[1].load(std::memory_order_acquire)),
+            HookRemovalRegistryState[1].load(std::memory_order_acquire),
+            HookRemovalCoreState[1].load(std::memory_order_acquire));
 	}
 #endif
 

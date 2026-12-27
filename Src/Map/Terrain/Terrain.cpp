@@ -227,8 +227,7 @@ namespace MiniMapTerrain
 
         g_zoomWorldGeneration = MiniMapMap::GetWorldGeneration();
 #if MINIMAP_DEVELOPMENT_DIAGNOSTICS
-        MiniMapLib::TerrainProfile::Reset(nullptr,
-            &MiniMapTerrainSource::Host::StarRuptureTerrainNativeBindings::LogPrivateStreamingDiagnostic);
+        MiniMapLib::TerrainProfile::Reset();
 #endif
         g_updateAccumulator =
             kUpdateIntervalSeconds;

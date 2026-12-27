@@ -44,9 +44,6 @@ namespace MiniMapTerrainSource::Host
         /** Borrows MiniMap's hook service and binds the existing package callback carrier factory. */
         static MiniMapLib::Services::Map::Terrain::Native::TerrainBindings Bind(
             MiniMap::Services::INativeHooks& hooks) noexcept;
-        /** Creates the existing log binding for rejections before hook-backed capture admission. */
-        static MiniMapLib::Services::Map::Terrain::Native::TerrainBindings DiagnosticBindings() noexcept;
-
         /** Supplies the SDK detour entry and opaque original-call adapter to the reusable hook owner. */
         static void* AdmissionDetourEntry() noexcept;
         static std::uintptr_t GetAdmissionHookTarget(void* context);
@@ -60,9 +57,6 @@ namespace MiniMapTerrainSource::Host
         static bool RetireWorldPartitionAdmission(void* context,
             const MiniMapLib::Services::Map::Terrain::Native::RuntimeStateAccess& runtime,
             const MiniMapLib::Services::Map::Terrain::Native::WorldPartitionAdmissionAccess& admission);
-        static void LogTerrainDiagnostic(void* context,
-            MiniMapLib::Services::Map::Terrain::Native::DiagnosticSeverity severity, const char* message);
-        static void LogPrivateStreamingDiagnostic(void* context, bool warning, const char* message);
         /** Resolves the generated actor, scene, source, world and HLOD subsystem classes. */
         static MiniMapLib::Services::Map::Terrain::Native::ClassHandle ResolveActorClass(void* context);
         static MiniMapLib::Services::Map::Terrain::Native::ClassHandle ResolveSceneComponentClass(void* context);

@@ -2,13 +2,14 @@
 #include "Compatibility.h"
 
 #include <string>
+#include <exception>
 
 namespace MiniMap::Adapters::AlienX
 {
     void Log::Write(Services::Level level, std::string_view utf8) noexcept
     {
         auto* self = GetSelf();
-        if (!self || !self->logger || !self->logger->Log) return;
+        if (!self || !self->logger || !self->logger->Log) std::terminate();
         PluginLogLevel nativeLevel;
         switch (level)
         {
@@ -17,7 +18,7 @@ namespace MiniMap::Adapters::AlienX
         case Services::Level::Info: nativeLevel = PluginLogLevel::Info; break;
         case Services::Level::Warn: nativeLevel = PluginLogLevel::Warn; break;
         case Services::Level::Error: nativeLevel = PluginLogLevel::Error; break;
-        default: return;
+        default: std::terminate();
         }
         try
         {

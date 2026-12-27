@@ -973,8 +973,7 @@ namespace MiniMap::BuildingAcquisition
         template<class... Args>
         static void LogSplinePolicy(Services::Level level, const char* format, Args... args) noexcept
         {
-            if (auto* log = Services::TryLog())
-                Services::Logf(*log, level, format, args...);
+            Services::Logf(Services::Logger(), level, format, args...);
         }
 
         const std::chrono::milliseconds RetryInterval;
@@ -2193,9 +2192,8 @@ namespace MiniMap::BuildingAcquisition
         {
             if (summary.Changed == 0)
                 return;
-            if (auto* log = MiniMap::Services::TryLog())
             {
-                MiniMapLib::Services::Logf(*log, MiniMapLib::Services::Level::Info,
+                MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Info,
                     "MiniMap: BuildingMapAcquiredFactsTrace reason=%s retained=%llu changed=%llu identity=%llu "
                     "spatial=%llu entityStatus=%llu definitionAvailability=%llu definitionValues=%llu interior=%llu "
                     "splineClassification=%llu splineFragment=%llu curveVersion=%llu splinePosition=%llu "
@@ -2238,9 +2236,8 @@ namespace MiniMap::BuildingAcquisition
         static void ReportTransformChange(AcquisitionReason reason,
             const Facts::Building& previous, const Facts::Building& current)
         {
-            if (auto* log = MiniMap::Services::TryLog())
             {
-                MiniMapLib::Services::Logf(*log, MiniMapLib::Services::Level::Info,
+                MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Info,
                     "MiniMap: BuildingMapTransformTrace index=%d serial=%d reason=%s "
                     "previous={transformStatus:%u resolvedReach:%.17g position:{%.17g,%.17g,%.17g} "
                     "normalizedQuaternion:{%.17g,%.17g,%.17g,%.17g} signedScale:{%.17g,%.17g,%.17g}} "

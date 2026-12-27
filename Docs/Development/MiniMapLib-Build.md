@@ -24,3 +24,16 @@ The canonical archive build does not require Unreal Engine sources, generated he
 StarRupture's Client integration uses those consumer-compiled adapters. Its preparation supplies the matching Unreal Engine root and generates consumer-side compatibility inputs, including the RHIGPUReadback header and UnifiedError declaration overlay. Client preflight also validates the required MassEntity generated headers. These inputs are required for the consumer adapters, not for `MiniMapLib.lib`.
 
 The repository workflow selects its dependency revisions and prepares the Unreal consumer inputs before building the canonical library and applicable MiniMap configurations. CI dispatch and remote results remain owner-controlled.
+
+## Operational logging integration requirement
+
+Provide the existing `MiniMapLib::Services::ILog` through the host's supported logging facility before operational services begin. StarRupture's AlienX adapter already implements this interface. Keep the host logger valid through shared-service initialization, callbacks, asynchronous work, and retirement. Existing native logger callbacks must remain wired and return a valid logger wherever their work can fail.
+
+Do not substitute a no-op logger or make operational error reporting dependent on development diagnostics. Report genuine operational failures in Debug and Release, while retaining conditional development timing and trace events. Treat missing logger wiring as an integration defect.
+
+`Library::Initialize(ILog&)` is the one consumer initialization entry point and propagates its logger to Library-owned services. Keep the existing AlienX `ILog` implementation alive through asynchronous work and retirement. Services report directly through that instance; no separate logging facility is used. Library constructs, initializes and owns at most one optional Building service per instance from existing game-specific dependencies. The M7H.2 record describes the remaining operational and runtime qualification limits.
+# Mandatory MiniMapLib logger
+
+StarRupture initializes its existing AlienX `ILog` implementation through `Library::Initialize()` before operational Library calls. Library propagates that same logger to owned services. Services report directly through it; native bindings carry no redundant service logger callbacks. Independently constructed components borrow the configured logger directly and retain no separate logging system.
+
+The approved logging consolidation removes public callback fields from Terrain and Building bindings and Terrain profiling state, including the callback-based profiling reset. This is an intentional source and ABI incompatibility. Rebuild both canonical MiniMapLib Debug and Release archives and the StarRupture consumer against those archives. Existing version identifiers and archive configurations remain unchanged.

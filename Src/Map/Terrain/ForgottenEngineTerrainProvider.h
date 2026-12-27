@@ -4,6 +4,8 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 #include <MiniMapLib/Services/Map/Terrain/ITerrainDataProvider.h>
 
+#include <cstdint>
+
 namespace MiniMapTerrainSource
 {
     /** Inert, externally constructed FE1 Alternate provider. Operations require
@@ -76,10 +78,17 @@ namespace MiniMapTerrainSource
              */
             Status InspectResource(const SourceLocator& source, Inspection& inspection,
                 std::span<const std::uint8_t>* bytes) const;
+            /** Loads and validates resource bytes for retrieval, reporting each native failure. */
+            bool LoadResourceBytes(void* module, void* resource,
+                std::span<const std::uint8_t>& bytes) const;
+            /** Confirms the embedded source has its exact expected BC1 byte length. */
+            bool ValidateResourceSize(void* module, void* resource) const;
+            /** Reports a native resource operation with the candidate identity and Windows error. */
+            void ReportNativeResourceFailure(const char* operation, std::uint32_t nativeError) const;
             /** Compares every inspection field, including exact locator, layout and logical page. */
             static bool SameInspection(const Inspection& left, const Inspection& right) noexcept;
-            const Configuration configuration_;
-            const Candidate candidate_;
+            const Configuration _configuration;
+            const Candidate _candidate;
         };
 
         /** Validates identity strings, the single supported instance and candidate without native calls. */
@@ -106,7 +115,7 @@ namespace MiniMapTerrainSource
             const Configuration& configuration);
 
         static int resourceModuleAnchor_;
-        const Configuration configuration_;
+        const Configuration _configuration;
     };
 }
 #endif

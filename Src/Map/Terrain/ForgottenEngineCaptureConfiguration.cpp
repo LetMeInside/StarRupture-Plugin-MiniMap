@@ -250,8 +250,7 @@ namespace MiniMapTerrainSource
         if (!hooks || !gameplayWorld || definitions.size() != 5)
         {
             terrainService.RejectPrivateCaptureBatchAdmission(
-                definitions, "Capture batch world or native hooks are unavailable.",
-                Host::StarRuptureTerrainNativeBindings::DiagnosticBindings());
+                definitions, "Capture batch world or native hooks are unavailable.");
             return false;
         }
         for (auto& definition : definitions)

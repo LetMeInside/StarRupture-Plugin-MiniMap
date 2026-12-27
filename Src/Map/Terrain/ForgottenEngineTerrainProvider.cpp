@@ -4,6 +4,7 @@
 #if defined(MODLOADER_CLIENT_BUILD)
 #include "Map/Map.h"
 #include "Native/NativeApi.h"
+#include "Services/Log.h"
 #include "SDK/Engine_classes.hpp"
 #include "resource.h"
 #include <windows.h>
@@ -19,9 +20,9 @@ namespace MiniMapTerrainSource
 
     /** Construction validates copied metadata only; the module is not inspected here. */
     ForgottenEngineTerrainProvider::ForgottenEngineTerrainProvider(Configuration configuration)
-        : configuration_(std::move(configuration))
+        : _configuration(std::move(configuration))
     {
-        ValidateConfiguration(configuration_);
+        ValidateConfiguration(_configuration);
     }
 
     /** Restricts world names to a safe subset so the complete collection is valid without cache helpers. */
@@ -136,8 +137,8 @@ namespace MiniMapTerrainSource
     /** Coverage comes from application policy, not resource registration or the gameplay-status flag. */
     ForgottenEngineTerrainProvider::Coverage ForgottenEngineTerrainProvider::DescribeCoverage() const
     {
-        Coverage coverage{"StarRupture.ForgottenEngineTerrain", configuration_.WorldId, CoverageRole::Alternate, {}};
-        for (const auto& region : configuration_.Regions) coverage.Regions.push_back(region.Coverage);
+        Coverage coverage{"StarRupture.ForgottenEngineTerrain", _configuration.WorldId, CoverageRole::Alternate, {}};
+        for (const auto& region : _configuration.Regions) coverage.Regions.push_back(region.Coverage);
         return coverage;
     }
 
@@ -145,17 +146,17 @@ namespace MiniMapTerrainSource
     ForgottenEngineTerrainProvider::SourceDescription ForgottenEngineTerrainProvider::DescribeSource(
         const SourceQuery& query)
     {
-        if (query.WorldId != configuration_.WorldId ||
+        if (query.WorldId != _configuration.WorldId ||
             !query.PhysicalPosition.IsFinite() || !query.SamplePosition.IsFinite() ||
-            GetSessionStatus(configuration_) != Retrieval::Status::Available) return {};
-        for (const auto& region : configuration_.Regions)
+            GetSessionStatus(_configuration) != Retrieval::Status::Available) return {};
+        for (const auto& region : _configuration.Regions)
         {
             if (region.Coverage.Id != query.RegionId) continue;
             if (!region.Artwork) return {};
             const auto candidate = *region.Artwork;
-            const auto inspection = DescribeInspection(configuration_, candidate);
+            const auto inspection = DescribeInspection(_configuration, candidate);
             RetrievalSource retrieval{inspection.Locator,
-                std::make_shared<SourceRetrieval>(configuration_, candidate), GetRegistration()};
+                std::make_shared<SourceRetrieval>(_configuration, candidate), GetRegistration()};
             return {inspection.Source, std::move(retrieval), inspection.Page};
         }
         return {};
@@ -163,8 +164,8 @@ namespace MiniMapTerrainSource
 
     /** Owns only immutable copied strings/scalars; destruction performs no native or GPU operation. */
     ForgottenEngineTerrainProvider::SourceRetrieval::SourceRetrieval(Configuration configuration, Candidate candidate)
-        : configuration_(std::move(configuration))
-        , candidate_(candidate)
+        : _configuration(std::move(configuration))
+        , _candidate(candidate)
     {
     }
 
@@ -173,28 +174,97 @@ namespace MiniMapTerrainSource
         const SourceLocator& source, Inspection& inspection, std::span<const std::uint8_t>* bytes) const
     {
         if (bytes) *bytes = {};
-        inspection = DescribeInspection(configuration_, candidate_);
-        if (source.Value != inspection.Locator.Value) return Status::Failed;
-        const auto status = GetSessionStatus(configuration_);
+        inspection = DescribeInspection(_configuration, _candidate);
+        if (source.Value != inspection.Locator.Value)
+        {
+            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                "MiniMap Terrain source operation failed, operation = InspectResource, source = %s, expectedSource = %s, reason = locator identity mismatch",
+                source.Value.c_str(), inspection.Locator.Value.c_str());
+            return Status::Failed;
+        }
+        const auto status = GetSessionStatus(_configuration);
         if (status != Status::Available) return status;
         HMODULE module = nullptr;
         const DWORD flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
         if (!GetModuleHandleExW(flags, reinterpret_cast<LPCWSTR>(&resourceModuleAnchor_), &module))
+        {
+            const auto nativeError = static_cast<std::uint32_t>(GetLastError());
+            ReportNativeResourceFailure("GetModuleHandleExW", nativeError);
             return Status::Failed;
+        }
         const HRSRC resource = FindResourceW(module,
-            MAKEINTRESOURCEW(GetResourceId(candidate_)), RT_RCDATA);
-        if (!resource || SizeofResource(module, resource) != 131'072u) return Status::Failed;
+            MAKEINTRESOURCEW(GetResourceId(_candidate)), RT_RCDATA);
+        if (!resource)
+        {
+            const auto nativeError = static_cast<std::uint32_t>(GetLastError());
+            ReportNativeResourceFailure("FindResourceW", nativeError);
+            return Status::Failed;
+        }
+        if (!ValidateResourceSize(module, resource)) return Status::Failed;
         if (bytes)
         {
-            const HGLOBAL loaded = LoadResource(module, resource);
-            const auto* data = loaded ? static_cast<const std::uint8_t*>(LockResource(loaded)) : nullptr;
-            if (!data) return Status::Failed;
-            *bytes = {data, 131'072u};
+            std::span<const std::uint8_t> resourceData;
+            if (!LoadResourceBytes(module, resource, resourceData)) return Status::Failed;
+            *bytes = resourceData;
         }
-        const auto current = GetSessionStatus(configuration_);
+        const auto current = GetSessionStatus(_configuration);
         if (current != Status::Available) return current;
         inspection.State = Status::Available;
         return Status::Available;
+    }
+
+    /** Reports zero size with its immediate native error and nonzero layout mismatch directly. */
+    bool ForgottenEngineTerrainProvider::SourceRetrieval::ValidateResourceSize(
+        void* module, void* resource) const
+    {
+        SetLastError(ERROR_SUCCESS);
+        const DWORD resourceBytes = SizeofResource(static_cast<HMODULE>(module), static_cast<HRSRC>(resource));
+        if (resourceBytes == 131'072u) return true;
+        if (!resourceBytes)
+        {
+            const auto nativeError = static_cast<std::uint32_t>(GetLastError());
+            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                "MiniMap Terrain source operation failed, operation = SizeofResource, resource = %s, actualBytes = 0, expectedBytes = 131072, nativeError = %lu",
+                GetCandidateId(_candidate), static_cast<unsigned long>(nativeError));
+            return false;
+        }
+        MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            "MiniMap Terrain source operation failed, operation = SizeofResource, resource = %s, actualBytes = %lu, expectedBytes = 131072, reason = resource size mismatch",
+            GetCandidateId(_candidate), static_cast<unsigned long>(resourceBytes));
+        return false;
+    }
+
+    /** Loads exactly sized resource bytes while preserving each Windows failure origin. */
+    bool ForgottenEngineTerrainProvider::SourceRetrieval::LoadResourceBytes(
+        void* module, void* resource, std::span<const std::uint8_t>& bytes) const
+    {
+        SetLastError(ERROR_SUCCESS);
+        const HGLOBAL loaded = LoadResource(static_cast<HMODULE>(module), static_cast<HRSRC>(resource));
+        if (!loaded)
+        {
+            const auto nativeError = static_cast<std::uint32_t>(GetLastError());
+            ReportNativeResourceFailure("LoadResource", nativeError);
+            return false;
+        }
+        const auto* data = static_cast<const std::uint8_t*>(LockResource(loaded));
+        if (!data)
+        {
+            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                "MiniMap Terrain source operation failed, operation = LockResource, resource = %s, reason = returned null data pointer",
+                GetCandidateId(_candidate));
+            return false;
+        }
+        bytes = {data, 131'072u};
+        return true;
+    }
+
+    /** Emits the native resource operation and immediate Windows error for this candidate. */
+    void ForgottenEngineTerrainProvider::SourceRetrieval::ReportNativeResourceFailure(
+        const char* operation, std::uint32_t nativeError) const
+    {
+        MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+            "MiniMap Terrain source operation failed, operation = %s, resource = %s, nativeError = %lu",
+            operation, GetCandidateId(_candidate), static_cast<unsigned long>(nativeError));
     }
 
     /** No pointer escapes inspection; all returned source/page/layout evidence is copied. */
@@ -219,16 +289,29 @@ namespace MiniMapTerrainSource
     Retrieval::Status ForgottenEngineTerrainProvider::SourceRetrieval::Retrieve(
         const Inspection& expectedSource, Ingestion& destination)
     {
-        if (expectedSource.State != Status::Available) return Status::Failed;
+        if (expectedSource.State != Status::Available)
+        {
+            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                "MiniMap Terrain source operation failed, operation = Retrieve, source = %s, reason = expected inspection state was not Available",
+                expectedSource.Locator.Value.c_str());
+            return Status::Failed;
+        }
         Inspection current;
         std::span<const std::uint8_t> bytes;
         const auto status = InspectResource(expectedSource.Locator, current, &bytes);
         if (status != Status::Available) return status;
         if (!SameInspection(expectedSource, current)) return Status::SourceChanged;
         const bool accepted = destination.AcceptBc1(current, bytes);
-        const auto afterIngestion = GetSessionStatus(configuration_);
+        const auto afterIngestion = GetSessionStatus(_configuration);
         if (afterIngestion != Status::Available) return afterIngestion;
-        return accepted ? Status::Available : Status::Failed;
+        if (!accepted)
+        {
+            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                "MiniMap Terrain source operation failed, operation = AcceptBc1, source = %s, actualBytes = %zu, reason = service ingestion rejected source bytes",
+                current.Locator.Value.c_str(), bytes.size());
+            return Status::Failed;
+        }
+        return Status::Available;
     }
 }
 #endif

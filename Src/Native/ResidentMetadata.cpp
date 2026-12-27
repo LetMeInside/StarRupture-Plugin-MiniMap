@@ -3,7 +3,9 @@
 #include "NativeApi.h"
 #include "Services/Objects.h"
 #include "Services/Runtime.h"
+#include "Services/Log.h"
 #include <Windows.h>
+#include <exception>
 
 namespace
 {
@@ -40,7 +42,20 @@ namespace MiniMapResidentMetadata
             result = reinterpret_cast<uintptr_t>(*found.value);
             return true;
         }
-        catch (...) { return false; }
+        catch (const std::exception& exception)
+        {
+            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                "MiniMap native metadata operation failed, operation = FindResident, objectPath = %ls, reason = %s",
+                path, exception.what());
+            return false;
+        }
+        catch (...)
+        {
+            MiniMapLib::Services::Logf(MiniMap::Services::Logger(), MiniMapLib::Services::Level::Error,
+                "MiniMap native metadata operation failed, operation = FindResident, objectPath = %ls, reason = unknown exception",
+                path);
+            return false;
+        }
     }
 
     bool Available()

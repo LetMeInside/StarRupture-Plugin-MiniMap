@@ -2219,11 +2219,9 @@ namespace
 
 namespace MiniMap::Services
 {
-    ILog* TryLog() noexcept
+    ILog& Logger() noexcept
     {
-        if (const auto* runtime = TryRuntime()) return &runtime->log;
-        // Explicit scan/bootstrap path: no partially initialized Runtime.
-        return g_self ? &g_log : nullptr;
+        return g_log;
     }
 }
 

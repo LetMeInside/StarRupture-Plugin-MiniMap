@@ -32,7 +32,6 @@ namespace MiniMapTerrainSource::Host
         static void ReleaseObject(void* context, void* object);
 
         /** Ignores context and returns the logger selected by StarRupture's existing diagnostic architecture. */
-        static MiniMapLib::Services::ILog* GetDiagnosticLog(void* context);
 
         /** Configures the reusable carrier without permitting later fact replacement. */
         static bool ConfigureExternalPackageLoad(void* context);
