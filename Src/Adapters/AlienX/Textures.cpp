@@ -118,6 +118,48 @@ namespace MiniMap::Adapters::AlienX
         return AcquisitionsOpen && Connected();
     }
 
+    MiniMapLib::Services::TextureReadiness Textures::ObserveReadiness(
+        MiniMapLib::Services::Texture texture) const noexcept
+    {
+        Operation operation(*const_cast<Textures*>(this), Kind::Draw);
+        if (!operation.Admitted)
+        {
+            LOG_ERROR("MiniMap texture readiness failed operation = ObserveReadiness, texture = %llu, reason = texture drawing is closed",
+                static_cast<unsigned long long>(texture.id));
+            return MiniMapLib::Services::TextureReadiness::Failed;
+        }
+        const char* failureReason = "texture identity has no admitted owner";
+        {
+            std::lock_guard lock(LedgerMutex);
+            for (const Record& record : Ledger)
+            {
+                if (record.Receipt->key != texture.id)
+                {
+                    continue;
+                }
+                if (record.Busy && (record.Ownership == State::Reserved ||
+                    record.Ownership == State::Acquired))
+                {
+                    return MiniMapLib::Services::TextureReadiness::Pending;
+                }
+                if (record.Ownership == State::Validated && record.Handle &&
+                    record.Receipt->view.load(std::memory_order_acquire) == texture.id)
+                {
+                    return MiniMapLib::Services::TextureReadiness::Ready;
+                }
+                failureReason = record.Ownership == State::UploadUncertain
+                    ? "texture upload ownership is uncertain"
+                    : record.Ownership == State::ReleaseUncertain || record.Ownership == State::Withdrawing
+                        ? "texture release ownership is uncertain"
+                        : "texture identity is not draw admitted";
+                break;
+            }
+        }
+        LOG_ERROR("MiniMap texture readiness failed operation = ObserveReadiness, texture = %llu, reason = %s",
+            static_cast<unsigned long long>(texture.id), failureReason);
+        return MiniMapLib::Services::TextureReadiness::Failed;
+    }
+
     Textures::Operation::Operation(Textures& owner, Kind kind) noexcept : Owner(owner)
     {
         std::lock_guard lock(Owner.Gate);

@@ -88,6 +88,8 @@ namespace MiniMap::Adapters::AlienX
         bool CloseAcquisitions() noexcept; // False on same-operation teardown.
         bool Stop() noexcept; // No sweep; false means retain adapter/runtime.
         bool Available() const noexcept override;
+        MiniMapLib::Services::TextureReadiness ObserveReadiness(
+            MiniMapLib::Services::Texture texture) const noexcept override;
         Services::FreeSlots ObserveFreeSlots() noexcept override;
         Services::UploadState UploadRGBA(std::span<const std::uint8_t>, Services::TextureSize,
             const Services::TextureRequest&, Services::OwnedTexture&) noexcept override;

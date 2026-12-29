@@ -86,13 +86,18 @@ namespace
         {
             MiniMap::Adapters::AlienX::GetTextures().ImageQuad(Ui, List(l), t, p, u, c);
         }
-        bool TexturedTriangles(MiniMapLib::Services::DrawLayer l, MiniMapLib::Services::Texture t,
+        MiniMapLib::Services::TexturedTriangleResult TexturedTriangles(
+            MiniMapLib::Services::DrawLayer l, MiniMapLib::Services::Texture t,
             std::span<const MiniMapLib::Services::TexturedTriangleVertex> vertices,
             std::span<const std::uint16_t> indices) override
         {
             if (vertices.empty() || vertices.size() > 65535 || indices.empty() || indices.size() % 3 != 0 ||
                 indices.size() > (std::numeric_limits<std::uint32_t>::max)())
-                return false;
+            {
+                LOG_ERROR("MiniMap canvas submission failed operation = TexturedTriangles, texture = %llu, reason = invalid vertex or triangle index count",
+                    static_cast<unsigned long long>(t.id));
+                return MiniMapLib::Services::TexturedTriangleResult::Failed;
+            }
 
             TexturedTriangleVertices.resize(vertices.size());
             for (std::size_t index = 0; index < vertices.size(); ++index)
@@ -103,7 +108,13 @@ namespace
             const auto result = MiniMap::Adapters::AlienX::GetTextures().TexturedTriangles(Ui, List(l), t,
                 TexturedTriangleVertices.data(), static_cast<std::uint32_t>(TexturedTriangleVertices.size()),
                 indices.data(), static_cast<std::uint32_t>(indices.size()));
-            return result == PluginDrawResult_Ok;
+            if (result != PluginDrawResult_Ok)
+            {
+                LOG_ERROR("MiniMap canvas submission failed operation = TexturedTriangles, texture = %llu, reason = host rejected the batch, hostResult = %u",
+                    static_cast<unsigned long long>(t.id), static_cast<unsigned int>(result));
+                return MiniMapLib::Services::TexturedTriangleResult::Failed;
+            }
+            return MiniMapLib::Services::TexturedTriangleResult::Recorded;
         }
         void FilledRect(MiniMapLib::Services::DrawLayer l, MiniMapLib::Services::Vec2 a, MiniMapLib::Services::Vec2 b, MiniMapLib::Services::Color c, float r) override
         { Ui.DL_AddRectFilled(List(l), a.x,a.y,b.x,b.y,c,r,PluginDrawFlags_RoundCornersAll); }
