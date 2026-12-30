@@ -97,7 +97,6 @@ namespace MiniMapTerrainSource::Host
         bindings.WorldPartitions.IsInitialized = &IsPartitionInitialized;
         bindings.WorldPartitions.Uninitialize = &UninitializePartition;
         bindings.WorldPartitions.CanStream = &CanStream;
-        bindings.WorldPartitions.IsStreamingEnabled = &IsPartitionStreamingEnabled;
         bindings.WorldPartitions.EnableServerStreaming = &EnablePartitionServerStreaming;
         bindings.WorldPartitions.EnableServerStreamingOut = &EnablePartitionServerStreamingOut;
         bindings.WorldPartitions.IsServerStreamingEnabled = &IsServerStreamingEnabled;
@@ -1472,14 +1471,6 @@ namespace MiniMapTerrainSource::Host
     {
         return MiniMapNative::Get()->captureAdmission.canStream(
             StarRuptureTerrainHandleAdapter::ToSdk(partition));
-    }
-
-    /** Reads the SDK partition's original streaming eligibility field. */
-    bool StarRuptureTerrainNativeBindings::IsPartitionStreamingEnabled(void*,
-        MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition)
-    {
-        const auto* sdkPartition = StarRuptureTerrainHandleAdapter::ToSdk(partition);
-        return sdkPartition->bEnableStreaming;
     }
 
     /** Sets the same server streaming mode before world initialization. */

@@ -343,9 +343,6 @@ namespace MiniMapTerrainSource::Host
             MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition);
         /** Queries the existing native streamability predicate. */
         static bool CanStream(void* context, MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition);
-        /** Reads the SDK's existing partition streaming eligibility field. */
-        static bool IsPartitionStreamingEnabled(
-            void* context, MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition);
         /** Sets server streaming to the same enabled mode before world initialization. */
         static void EnablePartitionServerStreaming(
             void* context, MiniMapLib::Services::Map::Terrain::Native::WorldPartitionHandle partition);
