@@ -61,7 +61,7 @@ namespace MiniMapBuildingMapNative::Host
             const MiniMapLib::Services::Map::Buildings::Capture::BuildingActorSpawnTransform& transform,
             bool multiplyWithRoot);
         /** Calls the generated actor-bounds wrapper and copies its vector outputs. */
-        static void GetActorBounds(void* context, const void* actor,
+        static bool GetActorBounds(void* context, const void* actor,
             double center[3], double extent[3]);
         /** Destroys one actor through the resolved native wrapper. */
         static bool DestroyActor(void* context, void* actor, bool netForce,

@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cmath>
 #include <limits>
 #include <type_traits>
 
@@ -380,10 +381,17 @@ static_assert(sizeof(void*) == 0x08);
     }
 
     /** Calls the original UKismetSystemLibrary wrapper and copies its FVector outputs to neutral XYZ. */
-    void StarRuptureBuildingSpriteRendererBindings::GetActorBounds(void* context,
+    bool StarRuptureBuildingSpriteRendererBindings::GetActorBounds(void* context,
         const void* actor, double center[3], double extent[3])
     {
         (void)context;
+        if (!actor || !center || !extent)
+        {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "Building sprite visual bounds failed, operation = ResolveBoundsInputs, actorAvailable = %u, centerAvailable = %u, extentAvailable = %u",
+                actor ? 1u : 0u, center ? 1u : 0u, extent ? 1u : 0u);
+            return false;
+        }
         SDK::FVector nativeCenter{};
         SDK::FVector nativeExtent{};
         SDK::UKismetSystemLibrary::GetActorBounds(
@@ -394,6 +402,17 @@ static_assert(sizeof(void*) == 0x08);
         extent[0] = nativeExtent.X;
         extent[1] = nativeExtent.Y;
         extent[2] = nativeExtent.Z;
+        const bool validBounds = std::isfinite(center[0]) && std::isfinite(center[1]) &&
+            std::isfinite(center[2]) && std::isfinite(extent[0]) && std::isfinite(extent[1]) &&
+            std::isfinite(extent[2]) && extent[0] > 0.0 && extent[1] > 0.0 && extent[2] >= 0.0;
+        if (!validBounds)
+        {
+            MiniMapLib::Services::Logf(MiniMapLib::Services::Level::Error,
+                "Building sprite visual bounds failed, operation = ValidateActorBounds, center = (%.9g, %.9g, %.9g), extent = (%.9g, %.9g, %.9g), expected = finite center and positive XY extents",
+                center[0], center[1], center[2], extent[0], extent[1], extent[2]);
+            return false;
+        }
+        return true;
     }
 
     /** Preserves the resolved actor-destruction arguments and success result. */
